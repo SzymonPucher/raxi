@@ -31,6 +31,7 @@ export interface HUDUpdateData {
   playerYaw: number;
   routeWaypoints: Array<{ x: number; z: number }>;
   waitingPassengers: WaitingPassenger[];
+  controlScheme?: 'keyboard' | 'gamepad';
 }
 
 export interface LocationLabel {
@@ -117,6 +118,7 @@ export class HUD {
   private readonly locationLandmarkEl: HTMLDivElement;
   private readonly locationStreetEl: HTMLDivElement;
   private lastLocKey = '';
+  private lastControlScheme: 'keyboard' | 'gamepad' = 'keyboard';
   private lastDraftDone = -1;
   private lastPowersHtml = '';
   private lastFareHtml = '';
@@ -459,6 +461,23 @@ export class HUD {
 
     // Controls hint
     this.controlsHintEl.style.display = settings.showControls ? 'block' : 'none';
+    const scheme = data.controlScheme ?? 'keyboard';
+    if (scheme !== this.lastControlScheme) {
+      this.lastControlScheme = scheme;
+      if (scheme === 'gamepad') {
+        this.controlsHintEl.innerHTML = `
+          <kbd>RT</kbd>/<kbd>LT</kbd> Drive &nbsp;<kbd>LS</kbd> Steer &nbsp;<kbd>RS</kbd> Camera &nbsp;<kbd>A</kbd> Drift &nbsp;<kbd>B</kbd> Nitro<br/>
+          <kbd>X</kbd>/<kbd>LB</kbd> &amp; <kbd>Y</kbd>/<kbd>RB</kbd> Powers &nbsp;<kbd>D-Pad ←/→</kbd> Blinkers &nbsp;<kbd>L3</kbd> Horn<br/>
+          <kbd>D-Pad ↓</kbd> 180° Turn (&lt;10 km/h) &nbsp;<kbd>D-Pad ↑</kbd> Shop &nbsp;<kbd>R3</kbd> Look Back &nbsp;<kbd>View</kbd> Reset &nbsp;<kbd>Menu</kbd> Pause
+        `;
+      } else {
+        this.controlsHintEl.innerHTML = `
+          <kbd>WASD</kbd> Drive &nbsp;<kbd>Space</kbd> Drift &nbsp;<kbd>Shift</kbd> Nitro<br/>
+          <kbd>Q</kbd>/<kbd>E</kbd> Powers &nbsp;<kbd>Z</kbd>/<kbd>X</kbd> Blinkers &nbsp;<kbd>H</kbd> Horn<br/>
+          <kbd>T</kbd> 180° Turn (&lt;10 km/h) &nbsp;<kbd>B</kbd> Shop Break &nbsp;<kbd>C</kbd> Look Back &nbsp;<kbd>R</kbd> Reset &nbsp;<kbd>P</kbd> Pause
+        `;
+      }
+    }
 
     // Street & Landmark indicator
     const loc = getLocationLabel(data.map, data.playerX, data.playerZ, data.playerYaw);

@@ -1951,6 +1951,7 @@ export class Game {
           playerYaw: this.vehicle.getYaw(),
           routeWaypoints: this.routeWaypoints,
           waitingPassengers: this.spawner.waiting,
+          controlScheme: this.input.lastActiveDevice === 'gamepad' ? 'gamepad' : 'keyboard',
         },
         realDt
       );

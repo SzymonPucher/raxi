@@ -179,6 +179,33 @@ export class UIManager {
 
     if (this.focusables.length === 0) return;
 
+    const focused = this.focusables[this.focusIdx];
+
+    if (focused instanceof HTMLInputElement && focused.type === 'range') {
+      if (input.uiLeft || input.uiRight) {
+        const min = Number(focused.min || 0);
+        const max = Number(focused.max || 100);
+        const step = Number(focused.step || 5);
+        const cur = Number(focused.value);
+        const next = Math.max(min, Math.min(max, cur + (input.uiRight ? step : -step)));
+        focused.value = String(next);
+        focused.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+    }
+
+    if (focused instanceof HTMLSelectElement) {
+      if (input.uiLeft || input.uiRight || input.uiConfirm) {
+        const len = focused.options.length;
+        if (len > 0) {
+          const delta = input.uiLeft ? -1 : 1;
+          focused.selectedIndex = (focused.selectedIndex + delta + len) % len;
+          focused.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return;
+      }
+    }
+
     if (input.uiDown || input.uiRight) {
       this.focusIdx = (this.focusIdx + 1) % this.focusables.length;
       this.applyFocusVisual();
@@ -186,13 +213,17 @@ export class UIManager {
       this.focusIdx = (this.focusIdx - 1 + this.focusables.length) % this.focusables.length;
       this.applyFocusVisual();
     } else if (input.uiConfirm) {
-      this.focusables[this.focusIdx]?.click();
+      focused?.click();
     }
   }
 
   private applyFocusVisual(): void {
     this.focusables.forEach((el, idx) => {
-      el.classList.toggle('focused', idx === this.focusIdx);
+      const isFocused = idx === this.focusIdx;
+      el.classList.toggle('focused', isFocused);
+      if (isFocused && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest' });
+      }
     });
   }
 }

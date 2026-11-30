@@ -166,15 +166,15 @@ export function renderHowToPlay(container: HTMLElement, cb: ScreenCallbacks): HT
         <div>
           <h3 style="color:var(--taxi-yellow);margin:0 0 6px">🔧 GARAGE BREAKS</h3>
           <p>With no passenger on board, press <b>B</b> to enter <b>Break Mode</b>: the shift timer freezes! Follow the cyan GPS route to any of the 4 <b>Raxi Garages</b> to spend your wallet on powers, repairs, or cleansing curses.</p>
-          <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">⌨️ CONTROLS</h3>
+          <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">⌨️ CONTROLS &amp; 🎮 XBOX</h3>
           <table class="raxi-table">
-            <tr><td><b>W / S / A / D</b> or Arrows</td><td>Drive & Steer</td></tr>
-            <tr><td><b>Space</b></td><td>Drift Mode (tight corner slide!)</td></tr>
-            <tr><td><b>Q / E / Shift</b></td><td>Active Powers / Nitro</td></tr>
-            <tr><td><b>Z / X</b></td><td>Left / Right Blinker</td></tr>
-            <tr><td><b>H / C</b></td><td>Horn / Look Back</td></tr>
-            <tr><td><kbd>T</kbd></td><td>180° Turn (&lt;10 km/h)</td></tr>
-            <tr><td><b>B / Hold R / Esc</b></td><td>Shop Break / Reset / Pause</td></tr>
+            <tr><td><b>W/S/A/D</b> · <b>RT/LT + LS</b></td><td>Drive &amp; Steer</td></tr>
+            <tr><td><b>Space</b> · <b>A</b></td><td>Drift Mode (tight corner slide!)</td></tr>
+            <tr><td><b>Q / E / Shift</b> · <b>X / Y / B</b></td><td>Power 1 / Power 2 / Nitro (LB/RB also Powers)</td></tr>
+            <tr><td><b>Z / X</b> · <b>D-Pad ←/→</b></td><td>Left / Right Blinker</td></tr>
+            <tr><td><b>H / C</b> · <b>L3 / R3</b></td><td>Horn / Look Back (<b>RS</b> Orbit Cam)</td></tr>
+            <tr><td><kbd>T</kbd> · <b>D-Pad ↓</b></td><td>180° Turn (&lt;10 km/h)</td></tr>
+            <tr><td><b>B / R / Esc</b> · <b>↑ / View / Menu</b></td><td>Shop Break / Reset / Pause</td></tr>
           </table>
         </div>
       </div>

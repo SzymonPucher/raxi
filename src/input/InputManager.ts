@@ -10,6 +10,7 @@ export class InputManager {
   public readonly touch: TouchDevice;
   private readonly devices: InputDevice[];
   private current: InputState = createEmptyInputState();
+  public lastActiveDevice: 'keyboard' | 'gamepad' | 'touch' = 'keyboard';
 
   constructor(bindings?: KeyBindings) {
     this.keyboard = new KeyboardDevice(bindings);
@@ -18,10 +19,51 @@ export class InputManager {
     this.devices = [this.keyboard, this.gamepad, this.touch];
   }
 
+  private hasAnyInput(partial: Partial<InputState>): boolean {
+    if (
+      (partial.throttle !== undefined && Math.abs(partial.throttle) > 0.01) ||
+      (partial.brake !== undefined && Math.abs(partial.brake) > 0.01) ||
+      (partial.steer !== undefined && Math.abs(partial.steer) > 0.01)
+    ) {
+      return true;
+    }
+    return Boolean(
+      partial.handbrake ||
+        partial.boost ||
+        partial.ability1 ||
+        partial.ability2 ||
+        partial.horn ||
+        partial.indicatorLeft ||
+        partial.indicatorRight ||
+        partial.shopBreak ||
+        partial.lookBack ||
+        partial.cameraLeft ||
+        partial.cameraRight ||
+        partial.resetCar ||
+        partial.turnAround ||
+        partial.pause ||
+        partial.uiUp ||
+        partial.uiDown ||
+        partial.uiLeft ||
+        partial.uiRight ||
+        partial.uiConfirm ||
+        partial.uiBack ||
+        partial.slot1 ||
+        partial.slot2 ||
+        partial.slot3 ||
+        partial.slot4
+    );
+  }
+
   update(dt: number): InputState {
     const merged = createEmptyInputState();
     for (const dev of this.devices) {
       const partial = dev.poll(dt);
+      if (this.hasAnyInput(partial)) {
+        if (dev === this.gamepad) this.lastActiveDevice = 'gamepad';
+        else if (dev === this.touch) this.lastActiveDevice = 'touch';
+        else if (dev === this.keyboard) this.lastActiveDevice = 'keyboard';
+      }
       if (partial.throttle !== undefined && Math.abs(partial.throttle) > Math.abs(merged.throttle)) {
         merged.throttle = partial.throttle;
       }
