@@ -8,6 +8,7 @@ import { EventBus, GameState } from './EventBus';
 import { Loop } from './Loop';
 import { Rng } from './Rng';
 import { DebugPanel } from '../debug/DebugPanel';
+import { applyShaderTweaks } from './ShaderTweaks';
 import { EffectsManager } from '../fx/EffectsManager';
 import {
   ActiveFare,
@@ -140,6 +141,7 @@ export class Game {
   private stopLabel = '';
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
+    applyShaderTweaks();
     // 1. Renderer & fixed daytime lighting (§6.3)
     const preset = GRAPHICS_PRESETS[this.storage.settings.graphicsPreset];
     this.renderer = new THREE.WebGLRenderer({
@@ -362,6 +364,9 @@ export class Game {
     );
     this.vehicleVisual = new VehicleVisual(this.vehicle);
     this.scene.add(this.vehicleVisual.root);
+    // Only static colliders around the taxi need to be live in the physics broad phase.
+    const streamBody = this.vehicle.body;
+    this.physics.setStreamingFocus(() => streamBody.translation());
 
     this.chaseCam = new ChaseCamera(this.camera, this.physics);
     this.chaseCam.shakeEnabled = this.storage.settings.cameraShake;

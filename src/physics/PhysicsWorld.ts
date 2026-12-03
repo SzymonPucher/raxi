@@ -18,12 +18,46 @@ export interface CollisionContactEvent {
   totalForceMagnitude: number;
 }
 
+interface StreamedCollider {
+  collider: RAPIER.Collider;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  enabled: boolean;
+}
+
+/**
+ * Static colliders smaller than this (largest XZ half-extent, metres) are streamed in/out
+ * around the player instead of living in the broad phase permanently.
+ */
+const STREAM_MAX_HALF_EXTENT = 120;
+/** Grid cell size used to look up streamed colliders. */
+const STREAM_CELL = 64;
+
 export class PhysicsWorld {
   public world!: RAPIER.World;
   public eventQueue!: RAPIER.EventQueue;
   private staticBody!: RAPIER.RigidBody;
   private colliderTags = new Map<number, ColliderTag>();
   private static initialized = false;
+
+  /**
+   * Static-collider streaming (§perf): Mikołów registers ~8,000 static fence/wall/building
+   * colliders, and Rapier pays for every one of them on each step (≈3 ms/step) even though
+   * only the handful around the player can ever be touched. Small static colliders are kept
+   * in a coarse grid and only those within `streamRadius` of the focus point are enabled.
+   * Nothing else in the game queries far-away static geometry (all raycasts originate at the
+   * player car / chase camera), so gameplay is unaffected.
+   */
+  public streamRadius = 160;
+  private streamFocus: (() => { x: number; z: number }) | null = null;
+  private readonly streamGrid = new Map<number, StreamedCollider[]>();
+  private streamActive: StreamedCollider[] = [];
+  private streamCellX = Number.NaN;
+  private streamCellZ = Number.NaN;
+  private readonly streamRecenter = 16;
+  private streamNeedsFullSync = false;
 
   static async initRapier(): Promise<void> {
     if (PhysicsWorld.initialized) return;
@@ -49,7 +83,134 @@ export class PhysicsWorld {
     return this.colliderTags.get(handle);
   }
 
+  /**
+   * Sets the point static colliders are streamed around (normally the player car). Until a
+   * focus is set every static collider stays enabled.
+   */
+  setStreamingFocus(focus: (() => { x: number; z: number }) | null): void {
+    const hadFocus = this.streamFocus !== null;
+    this.streamFocus = focus;
+    this.streamCellX = Number.NaN;
+    this.streamCellZ = Number.NaN;
+    if (focus && !hadFocus) this.streamNeedsFullSync = true;
+    if (!focus) {
+      for (const list of this.streamGrid.values()) {
+        for (const s of list) {
+          if (!s.enabled) {
+            s.enabled = true;
+            s.collider.setEnabled(true);
+          }
+        }
+      }
+      this.streamActive = [];
+    }
+  }
+
+  /** Number of static colliders currently managed by streaming / currently enabled. */
+  getStreamingStats(): { streamed: number; enabled: number } {
+    let streamed = 0;
+    let enabled = 0;
+    for (const list of this.streamGrid.values()) {
+      streamed += list.length;
+      for (const s of list) if (s.enabled) enabled++;
+    }
+    return { streamed, enabled };
+  }
+
+  private registerStreamed(collider: RAPIER.Collider, minX: number, maxX: number, minZ: number, maxZ: number): void {
+    if (Math.max(maxX - minX, maxZ - minZ) * 0.5 > STREAM_MAX_HALF_EXTENT) return;
+    const cx = Math.floor((minX + maxX) * 0.5 / STREAM_CELL);
+    const cz = Math.floor((minZ + maxZ) * 0.5 / STREAM_CELL);
+    const key = this.cellKey(cx, cz);
+    let list = this.streamGrid.get(key);
+    if (!list) {
+      list = [];
+      this.streamGrid.set(key, list);
+    }
+    const entry: StreamedCollider = { collider, minX, maxX, minZ, maxZ, enabled: true };
+    list.push(entry);
+    if (this.streamFocus) {
+      // Created after streaming started: let the next update decide.
+      this.streamActive.push(entry);
+      this.streamCellX = Number.NaN;
+    }
+  }
+
+  private cellKey(cx: number, cz: number): number {
+    return (cx + 32768) * 65536 + (cz + 32768);
+  }
+
+  /** Enables static colliders near the focus point and disables far ones. */
+  updateStreaming(): void {
+    if (!this.streamFocus || this.streamGrid.size === 0) return;
+    const f = this.streamFocus();
+    const rcx = Math.floor(f.x / this.streamRecenter);
+    const rcz = Math.floor(f.z / this.streamRecenter);
+    if (rcx === this.streamCellX && rcz === this.streamCellZ) return;
+    this.streamCellX = rcx;
+    this.streamCellZ = rcz;
+
+    // Evaluate around the centre of the recentre cell; add its half-diagonal to the radius
+    // so anything within `streamRadius` of the true focus is always enabled.
+    const fx = (rcx + 0.5) * this.streamRecenter;
+    const fz = (rcz + 0.5) * this.streamRecenter;
+    const r = this.streamRadius + this.streamRecenter * 0.7072;
+    const r2 = r * r;
+    const reach = r + STREAM_MAX_HALF_EXTENT;
+    const minCx = Math.floor((fx - reach) / STREAM_CELL);
+    const maxCx = Math.floor((fx + reach) / STREAM_CELL);
+    const minCz = Math.floor((fz - reach) / STREAM_CELL);
+    const maxCz = Math.floor((fz + reach) / STREAM_CELL);
+
+    const next: StreamedCollider[] = [];
+    const want = new Set<StreamedCollider>();
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const list = this.streamGrid.get(this.cellKey(cx, cz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          const dx = fx < s.minX ? s.minX - fx : fx > s.maxX ? fx - s.maxX : 0;
+          const dz = fz < s.minZ ? s.minZ - fz : fz > s.maxZ ? fz - s.maxZ : 0;
+          if (dx * dx + dz * dz <= r2) {
+            want.add(s);
+            next.push(s);
+          }
+        }
+      }
+    }
+
+    if (this.streamNeedsFullSync) {
+      // First update after a focus is set: every collider starts enabled.
+      this.streamNeedsFullSync = false;
+      for (const list of this.streamGrid.values()) {
+        for (const s of list) {
+          const on = want.has(s);
+          if (s.enabled !== on) {
+            s.enabled = on;
+            s.collider.setEnabled(on);
+          }
+        }
+      }
+    } else {
+      for (const s of this.streamActive) {
+        if (s.enabled && !want.has(s)) {
+          s.enabled = false;
+          s.collider.setEnabled(false);
+        }
+      }
+      for (const s of next) {
+        if (!s.enabled) {
+          s.enabled = true;
+          s.collider.setEnabled(true);
+        }
+      }
+    }
+    this.streamActive = next;
+  }
+
   step(dt: number, onContact?: (ev: CollisionContactEvent) => void): void {
+    this.updateStreaming();
     this.world.timestep = dt;
     this.world.step(this.eventQueue);
 
@@ -78,6 +239,10 @@ export class PhysicsWorld {
     filterGroups: number,
     excludeBody?: RAPIER.RigidBody
   ): { toi: number; normal: { x: number; y: number; z: number }; collider: RAPIER.Collider } | null {
+    // Keep streaming current even before the first step after a teleport (Rapier's query
+    // pipeline picks newly enabled colliders up on the next step; static geometry within the
+    // stream radius is enabled long before the car can reach it during normal driving).
+    this.updateStreaming();
     const ray = new RAPIER.Ray(origin, dir);
     const groups = makeCollisionGroups(0xffff, filterGroups);
     const hit = this.world.castRayAndGetNormal(
@@ -118,6 +283,11 @@ export class PhysicsWorld {
     }
     const col = this.world.createCollider(colDesc, this.staticBody);
     this.registerTag(col, tag);
+    const c = Math.abs(Math.cos(rotY));
+    const sn = Math.abs(Math.sin(rotY));
+    const ex = c * hx + sn * hz;
+    const ez = sn * hx + c * hz;
+    this.registerStreamed(col, x - ex, x + ex, z - ez, z + ez);
     return col;
   }
 
@@ -133,10 +303,26 @@ export class PhysicsWorld {
       .setRestitution(0.0);
     const col = this.world.createCollider(colDesc, this.staticBody);
     this.registerTag(col, tag);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < vertices.length; i += 3) {
+      const vx = vertices[i];
+      const vz = vertices[i + 2];
+      if (vx < minX) minX = vx;
+      if (vx > maxX) maxX = vx;
+      if (vz < minZ) minZ = vz;
+      if (vz > maxZ) maxZ = vz;
+    }
+    if (vertices.length > 0) this.registerStreamed(col, minX, maxX, minZ, maxZ);
     return col;
   }
 
   dispose(): void {
+    this.streamFocus = null;
+    this.streamGrid.clear();
+    this.streamActive = [];
     this.eventQueue.free();
     this.world.free();
     this.colliderTags.clear();

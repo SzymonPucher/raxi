@@ -544,6 +544,12 @@ export function buildTerrain(
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
+  // Draw the ground after every other opaque object: roads, plazas and parking overlays sit on
+  // it with a negative polygon offset and buildings/props stand on it, so drawing it last lets
+  // the depth test reject the (otherwise fully shaded) ground pixels hidden beneath them.
+  // Output is identical: every overlay is offset towards the camera, so draw order never
+  // decides a depth tie.
+  mesh.renderOrder = 1;
   group.add(mesh);
 
   // Optional crisp white pitch markings on sports fields (purely visual, 1 draw call, zero colliders)

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticChildMeshes } from '../world/StaticBatching';
 import { BALANCE } from '../core/config/balance';
 import { Rng } from '../core/Rng';
 import { WaitingPassenger } from '../gameplay/PassengerSpawner';
@@ -192,6 +193,11 @@ function buildWaitingPassengerCharacter(typeId: PassengerTypeId, shirtColorHex: 
     bowTie.position.set(0, 1.44, 0.17);
     root.add(bowTie);
   }
+
+  // Collapse the ~20 rigid primitives into one mesh per material (arms stay animatable groups).
+  mergeStaticChildMeshes(root);
+  mergeStaticChildMeshes(leftArm);
+  mergeStaticChildMeshes(waveArm);
 
   return { root, waveArm };
 }
