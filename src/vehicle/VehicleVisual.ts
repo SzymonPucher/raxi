@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticChildMeshes } from '../world/StaticBatching';
 import { ArcadeVehicle } from './ArcadeVehicle';
 
 function createTaxiStripeTexture(): THREE.CanvasTexture {
@@ -358,11 +359,16 @@ export class VehicleVisual {
         spoke.rotation.x = (s * Math.PI) / 3;
         wheelGroup.add(spoke);
       }
+      mergeStaticChildMeshes(wheelGroup);
       pivot.add(wheelGroup);
       this.root.add(pivot);
       this.wheelPivots.push(pivot);
       this.wheelMeshes.push(wheelGroup);
     }
+
+    // Collapse the rigid body trim (bumpers, handles, lamps, grille, …) into one mesh per
+    // material: ~40 draw calls -> ~12, with identical shading. Flames toggle visibility, so stay.
+    mergeStaticChildMeshes(this.bodyTiltGroup, [this.flameLeft, this.flameRight]);
   }
 
   update(alpha: number, dt: number): void {
