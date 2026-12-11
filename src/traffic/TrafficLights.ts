@@ -10,17 +10,31 @@ interface IntersectionLight {
   y: number;
   z: number;
   offset: number;
-  nsBulbMat: THREE.MeshBasicMaterial;
-  ewBulbMat: THREE.MeshBasicMaterial;
+  /** Bulb instance indices facing N-S / E-W traffic. */
+  nsBulbs: number[];
+  ewBulbs: number[];
+  /** Last colours written (avoids re-uploading unchanged instance colours every step). */
+  nsHex: number;
+  ewHex: number;
 }
+
+const POLE_CORNERS: ReadonlyArray<readonly [number, number]> = [
+  [9.5, 9.5],
+  [-9.5, -9.5],
+];
 
 /**
  * 4-phase intersection traffic lights (§7.1, §9.5).
+ *
+ * Rendered with 3 InstancedMeshes for the whole map (poles, heads, bulbs) instead of
+ * 6 meshes per pole; bulb phase colours are written as per-instance colours.
  */
 export class TrafficLights {
   public readonly group = new THREE.Group();
   private readonly lights = new Map<string, IntersectionLight>();
   private elapsed = 0;
+  private readonly bulbs: THREE.InstancedMesh | null = null;
+  private readonly tmpColor = new THREE.Color();
 
   private readonly greenDur = BALANCE.trafficLightGreenDuration;
   private readonly yellowDur = BALANCE.trafficLightYellowDuration;
@@ -31,47 +45,49 @@ export class TrafficLights {
     poleGeo.translate(0, 3.0, 0);
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x263238 });
     const boxGeo = new THREE.BoxGeometry(0.65, 1.3, 0.65);
+    boxGeo.translate(0, 5.8, 0);
     const bulbGeo = new THREE.SphereGeometry(0.28, 6, 6);
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    const signalNodes = [...map.graph.nodes.values()].filter((n) => n.hasTrafficLight);
+    const poleCount = signalNodes.length * POLE_CORNERS.length;
+    if (poleCount === 0) return;
+
+    const poles = new THREE.InstancedMesh(poleGeo, poleMat, poleCount);
+    const heads = new THREE.InstancedMesh(boxGeo, poleMat, poleCount);
+    const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, poleCount * 4);
+    const m = new THREE.Matrix4();
 
     let idx = 0;
-    for (const node of map.graph.nodes.values()) {
-      if (!node.hasTrafficLight) continue;
+    let pole = 0;
+    let bulb = 0;
+    for (const node of signalNodes) {
       const offset = (idx * 5.3) % this.cycleDur;
       idx++;
-
-      const nsBulbMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
-      const ewBulbMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+      const nsBulbs: number[] = [];
+      const ewBulbs: number[] = [];
 
       // Place two diagonal corner poles per signalized intersection
-      for (const [ox, oz] of [
-        [9.5, 9.5],
-        [-9.5, -9.5],
-      ]) {
-        const g = new THREE.Group();
-        g.position.set(node.x + ox, node.y, node.z + oz);
+      for (const [ox, oz] of POLE_CORNERS) {
+        const px = node.x + ox;
+        const pz = node.z + oz;
+        m.makeTranslation(px, node.y, pz);
+        poles.setMatrixAt(pole, m);
+        heads.setMatrixAt(pole, m);
+        pole++;
 
-        const pole = new THREE.Mesh(poleGeo, poleMat);
-        g.add(pole);
-
-        const head = new THREE.Mesh(boxGeo, poleMat);
-        head.position.y = 5.8;
-        g.add(head);
-
-        // N-S facing lamps (+Z / -Z)
-        const nsBulb1 = new THREE.Mesh(bulbGeo, nsBulbMat);
-        nsBulb1.position.set(0, 5.8, 0.36);
-        const nsBulb2 = new THREE.Mesh(bulbGeo, nsBulbMat);
-        nsBulb2.position.set(0, 5.8, -0.36);
-        g.add(nsBulb1, nsBulb2);
-
-        // E-W facing lamps (+X / -X)
-        const ewBulb1 = new THREE.Mesh(bulbGeo, ewBulbMat);
-        ewBulb1.position.set(0.36, 5.8, 0);
-        const ewBulb2 = new THREE.Mesh(bulbGeo, ewBulbMat);
-        ewBulb2.position.set(-0.36, 5.8, 0);
-        g.add(ewBulb1, ewBulb2);
-
-        this.group.add(g);
+        // N-S facing lamps (+Z / -Z), then E-W facing lamps (+X / -X)
+        for (const [bx, bz, list] of [
+          [0, 0.36, nsBulbs],
+          [0, -0.36, nsBulbs],
+          [0.36, 0, ewBulbs],
+          [-0.36, 0, ewBulbs],
+        ] as const) {
+          m.makeTranslation(px + bx, node.y + 5.8, pz + bz);
+          bulbs.setMatrixAt(bulb, m);
+          list.push(bulb);
+          bulb++;
+        }
       }
 
       this.lights.set(node.id, {
@@ -80,10 +96,20 @@ export class TrafficLights {
         y: node.y,
         z: node.z,
         offset,
-        nsBulbMat,
-        ewBulbMat,
+        nsBulbs,
+        ewBulbs,
+        nsHex: -1,
+        ewHex: -1,
       });
     }
+
+    for (const inst of [poles, heads, bulbs]) {
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      this.group.add(inst);
+    }
+    this.bulbs = bulbs;
+    this.updateVisuals();
   }
 
   reset(): void {
@@ -118,14 +144,28 @@ export class TrafficLights {
   }
 
   private updateVisuals(): void {
+    const bulbs = this.bulbs;
+    if (!bulbs) return;
+    let dirty = false;
     for (const light of this.lights.values()) {
       const phase = this.getPhase(light.nodeId);
       const nsHex =
         phase === 'ns_green' ? 0x00e676 : phase === 'ns_yellow' ? 0xffea00 : 0xff1744;
       const ewHex =
         phase === 'ew_green' ? 0x00e676 : phase === 'ew_yellow' ? 0xffea00 : 0xff1744;
-      light.nsBulbMat.color.setHex(nsHex);
-      light.ewBulbMat.color.setHex(ewHex);
+      if (nsHex !== light.nsHex) {
+        light.nsHex = nsHex;
+        this.tmpColor.setHex(nsHex);
+        for (const i of light.nsBulbs) bulbs.setColorAt(i, this.tmpColor);
+        dirty = true;
+      }
+      if (ewHex !== light.ewHex) {
+        light.ewHex = ewHex;
+        this.tmpColor.setHex(ewHex);
+        for (const i of light.ewBulbs) bulbs.setColorAt(i, this.tmpColor);
+        dirty = true;
+      }
     }
+    if (dirty && bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
   }
 }

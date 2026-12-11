@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { Rng } from '../core/Rng';
 import { CG } from '../physics/collisionGroups';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
+import {
+  makeDistanceCulled,
+  tileLargeStaticMeshes,
+  tileStaticInstancedMeshes,
+  updateDistanceCulling,
+} from './StaticBatching';
 import { ChunkBuilder, SpatialChunk, updateChunkVisibility } from './Chunks';
 import {
   CustomBuildingDef,
@@ -573,6 +579,11 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     }
   };
 
+  // 11. Split map-wide terrain/road meshes and instanced trees/lamps into spatial tiles so
+  //     camera & shadow-camera frustum culling can skip everything off-screen (identical visuals).
+  tileLargeStaticMeshes(terrainGroup);
+  const propCells = makeDistanceCulled(tileStaticInstancedMeshes(props.group));
+
   return {
     root,
     chunks,
@@ -582,6 +593,8 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     roadWorksBarricades,
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
+      // Same reach as a building chunk (centre within drawDistance + 180 m).
+      updateDistanceCulling(propCells, playerX, playerZ, drawDistance + 180);
     },
     setRoadWorksVisible,
   };

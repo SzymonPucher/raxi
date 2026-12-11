@@ -35,6 +35,15 @@ npm run lint       # ESLint check
 npm run build      # Production static build -> dist/ (deployable to itch.io / GitHub Pages)
 ```
 
+### Performance benchmarks
+Both scripts drive a seeded shift with scripted input in headless Chromium (Playwright) against a running `npm run preview` (default `http://localhost:4173/`):
+```bash
+node scripts/bench.mjs [url] [raxi_city|mikolow] [seconds]            # real-time loop: average FPS, draw calls, triangles
+node scripts/bench-frames.mjs [url] [raxi_city|mikolow] [frames]      # deterministic per-frame CPU cost (1 fixed step + 1 render)
+SYNC=1 node scripts/bench-frames.mjs [url] [raxi_city|mikolow] [frames] # same, waiting for the GPU each frame (1280x720)
+```
+`BREAKDOWN=1` adds a per-subsystem ms/frame breakdown to `bench.mjs`. Playwright must be resolvable (e.g. `NODE_PATH=$(npm root -g)` with a global install).
+
 ### Restricted Settings (Google Sign-In)
 The **Restricted** section inside Settings uses Google Identity Services. The default OAuth 2.0 Web Client ID can be overridden via `VITE_GOOGLE_CLIENT_ID` (in `.env.local` or GitHub Actions `vars.VITE_GOOGLE_CLIENT_ID`). Make sure your Google Cloud OAuth client includes your app origins under **Authorized JavaScript origins** (e.g. `https://szymonpucher.github.io` and `http://localhost:5173`).
 
