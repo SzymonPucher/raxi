@@ -675,6 +675,40 @@ function createGableRoofSlopesGeometry(w: number, h: number, d: number): THREE.B
 }
 
 /**
+ * Four-slope hipped roof: two trapezoid slopes along the long axis + two triangular hips.
+ * Ridge length = long side - short side (clamped at 0, i.e. a pyramid for squares).
+ */
+function createHippedRoofGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
+  const alongX = w >= d;
+  const len = alongX ? w : d;
+  const span = alongX ? d : w;
+  const hl = len * 0.5;
+  const hs = span * 0.5;
+  const r = Math.max(0, hl - hs);
+
+  const verts = new Float32Array([
+    // +Z trapezoid slope
+    -hl, 0, hs, hl, 0, hs, r, h, 0,
+    -hl, 0, hs, r, h, 0, -r, h, 0,
+    // -Z trapezoid slope
+    hl, 0, -hs, -hl, 0, -hs, -r, h, 0,
+    hl, 0, -hs, -r, h, 0, r, h, 0,
+    // +X hip triangle
+    hl, 0, hs, hl, 0, -hs, r, h, 0,
+    // -X hip triangle
+    -hl, 0, -hs, -hl, 0, hs, -r, h, 0,
+  ]);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  if (!alongX) {
+    geo.rotateY(Math.PI * 0.5);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
  * Creates the two triangular gable end walls matching `createGableRoofSlopesGeometry`.
  */
 function createGableEndsGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
@@ -924,7 +958,15 @@ function buildCustomBuildings(
       const roofColor = b.roofColor ?? domekRoofPalette[idx % domekRoofPalette.length];
       const aspect = Math.max(b.w, b.d) / Math.max(1, Math.min(b.w, b.d));
 
-      if (aspect < 1.18) {
+      const domekRoof = b.roofStyle ?? (aspect < 1.18 ? 'hipped' : 'gable');
+      if (domekRoof === 'flat') {
+        // Modern flat-roof "cube" house: thin parapet + dark membrane cap, no chimney stack
+        addBox(0, topY + 0.22, 0, b.w + 0.18, 0.45, b.d + 0.18, tintHex(b.color, 0.9), 'landmarks');
+        addBox(0, topY + 0.3, 0, b.w - 0.3, 0.2, b.d - 0.3, roofColor, 'landmarks');
+      } else if (domekRoof === 'hipped' && aspect >= 1.18) {
+        // Four-slope hipped tile roof with a short ridge along the long axis
+        addPart(createHippedRoofGeometry(b.w + 0.65, roofH * 0.9, b.d + 0.65), 0, topY - 0.05, 0, 'landmarks', roofColor);
+      } else if (domekRoof === 'hipped') {
         // Hipped pyramid tile roof for square suburban houses
         const hip = new THREE.ConeGeometry(Math.hypot(b.w, b.d) * 0.54, roofH, 4);
         hip.rotateY(Math.PI * 0.25);
@@ -943,7 +985,9 @@ function buildCustomBuildings(
       }
 
       // Small suburban chimney
-      addBox(b.w * 0.18, topY + roofH * 0.72, 0, 0.65, 1.5, 0.65, 0x703b30, 'landmarks');
+      if (domekRoof !== 'flat') {
+        addBox(b.w * 0.18, topY + roofH * 0.72, 0, 0.65, 1.5, 0.65, 0x703b30, 'landmarks');
+      }
     } else if (b.style === 'brick') {
       // Classic Silesian red-brick civic/historic building: brick body + sandstone stringcourses + pitched slate/clay roof
       addBox(0, centerY + b.h * 0.5, 0, b.w, b.h, b.d, b.color, 'buildings', 11, 12.5);
