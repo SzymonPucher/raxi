@@ -30,6 +30,13 @@ reference only (no imagery, traced footprints or sampled pixels go into the repo
 | 2 | ul. Długa | hipped/gable mix, claret + charcoal |
 | 3 | ul. Jodłowa | steep gables, dark grey |
 | 4 | ul. Brzoskwiniowa | newer gabled houses, a few flat cubes |
+| 5 | ul. Słoneczna | gable-led, charcoal/claret, light grey |
+| 6 | ul. Wschodnia | hipped, mostly dark grey |
+| 7 | ul. Kolonia Wojewódzka | dense pre-war colony, red gables |
+| 8 | ul. Wiśniowa | hipped/gable, grey + claret |
+| 9 | ul. Marii Skłodowskiej-Curie | gables, grey and red |
+| 10 | ul. Rafała Wojaczka | terraced rows, red gables |
+| 11 | ul. Orzechowa | hipped, grey tiles |
 
 ## To do (approximate centre lat,lon)
 

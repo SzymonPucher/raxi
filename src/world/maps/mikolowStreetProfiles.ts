@@ -107,6 +107,83 @@ export const MIKOLOW_STREET_PROFILES: readonly StreetBuildingProfile[] = [
       facadePalette: [PLASTER_WHITE, PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM],
     },
   },
+  {
+    street: 'ul. Słoneczna',
+    observed:
+      'Detached 1-2 storey houses, gables slightly ahead of hipped roofs; charcoal, claret and some light-grey sheet roofs; white and cream plaster with a few pastel peach walls.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['gable', 5], ['hipped', 4], ['flat', 1]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_CLARET, ROOF_BRICK_RED, ROOF_LIGHT_GREY, ROOF_GRAPHITE],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_PEACH, PLASTER_GREY],
+    },
+  },
+  {
+    street: 'ul. Wschodnia',
+    observed:
+      'Quiet lane of square detached houses with hipped roofs, mostly dark grey tiles, a couple of terracotta and one teal metal roof; white/beige plaster.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 7], ['gable', 3]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_GRAPHITE, ROOF_TERRACOTTA, ROOF_GREEN, ROOF_CLARET],
+      facadePalette: [PLASTER_WHITE, PLASTER_BEIGE, PLASTER_CREAM, PLASTER_GREY],
+    },
+  },
+  {
+    street: 'ul. Kolonia Wojewódzka',
+    observed:
+      'Dense pre-war workers colony: closely spaced gabled houses, many brick-red and terracotta tiled roofs mixed with charcoal; sandy and beige plaster, some exposed brick tones.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['gable', 8], ['hipped', 2]],
+      roofPalette: [ROOF_BRICK_RED, ROOF_BRICK_RED, ROOF_TERRACOTTA, ROOF_CLARET, ROOF_CHARCOAL, ROOF_BROWN],
+      facadePalette: [PLASTER_SAND, PLASTER_BEIGE, PLASTER_CREAM, PLASTER_PEACH, PLASTER_GREY],
+    },
+  },
+  {
+    street: 'ul. Wiśniowa',
+    observed:
+      'Detached houses in leafy gardens, hipped and gabled roofs in dark grey and claret, occasional light-grey; white and light grey plaster.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 5], ['gable', 5]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_CLARET, ROOF_CLARET, ROOF_LIGHT_GREY],
+      facadePalette: [PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM],
+    },
+  },
+  {
+    street: 'ul. Marii Skłodowskiej-Curie',
+    observed:
+      'Larger plots with gabled and hipped houses, grey and brick-red tiles, light plaster; open meadow on the west side.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['gable', 6], ['hipped', 4]],
+      roofPalette: [ROOF_GRAPHITE, ROOF_CHARCOAL, ROOF_BRICK_RED, ROOF_CLARET],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_BEIGE],
+    },
+  },
+  {
+    street: 'ul. Rafała Wojaczka',
+    observed:
+      'Rows of semi-detached and terraced houses with continuous gabled roofs in brick red and terracotta; cream and sand plaster.',
+    house: {
+      storeys: [2, 2],
+      roofs: [['gable', 9], ['hipped', 1]],
+      roofPalette: [ROOF_BRICK_RED, ROOF_TERRACOTTA, ROOF_BRICK_RED, ROOF_CLARET],
+      facadePalette: [PLASTER_CREAM, PLASTER_SAND, PLASTER_BEIGE, PLASTER_WHITE],
+    },
+  },
+  {
+    street: 'ul. Orzechowa',
+    observed:
+      'Short street of detached houses with mostly hipped grey roofs and a few red ones; white plaster.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 6], ['gable', 4]],
+      roofPalette: [ROOF_GRAPHITE, ROOF_CHARCOAL, ROOF_LIGHT_GREY, ROOF_CLARET],
+      facadePalette: [PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM],
+    },
+  },
 ];
 
 export const STREET_PROFILE_COLORS = {
