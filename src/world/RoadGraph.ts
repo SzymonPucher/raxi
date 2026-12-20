@@ -19,6 +19,10 @@ export interface RoadEdge {
   speedLimit: number; // m/s
   width: number; // total paved width in meters
   sidewalkWidth?: number; // sidewalk/curb width per side in meters
+  /** Optional sidewalk width (m) on the LEFT side looking from `from -> to` (0 = no sidewalk) */
+  sidewalkLeftWidth?: number;
+  /** Optional sidewalk width (m) on the RIGHT side looking from `from -> to` (0 = no sidewalk) */
+  sidewalkRightWidth?: number;
   name?: string; // optional real street name
   isShortcut?: boolean;
   isOneWay?: boolean;

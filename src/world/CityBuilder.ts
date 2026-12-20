@@ -1045,6 +1045,123 @@ function buildCustomBuildings(
   }
 }
 
+/**
+ * Appends a terrain-sloped rectangular beam/wall spanning from (ax, yA, az) to (bx, yB, bz)
+ * with vertical end faces, vertical height `h`, and perpendicular thickness `thickness`.
+ * When the span is flat (`|yB - yA| < 0.025`), fast-paths to `chunks.addOrientedBox`.
+ */
+function addSlopedFenceSpan(
+  chunks: ChunkBuilder,
+  materialKey: string,
+  ax: number,
+  yA: number,
+  az: number,
+  bx: number,
+  yB: number,
+  bz: number,
+  thickness: number,
+  h: number,
+  colorHex: number,
+  uvVal: number,
+  omitBottom = false,
+  omitEnds = false
+): void {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len = Math.hypot(dx, dz);
+  if (len < 0.02) return;
+
+  const mx = (ax + bx) * 0.5;
+  const mz = (az + bz) * 0.5;
+  const dy = yB - yA;
+
+  if (Math.abs(dy) < 0.025) {
+    const yaw = Math.atan2(dx, dz);
+    chunks.addOrientedBox(
+      mx,
+      mz,
+      materialKey,
+      mx,
+      (yA + yB) * 0.5,
+      mz,
+      thickness,
+      h,
+      len,
+      yaw,
+      colorHex,
+      uvVal,
+      omitBottom,
+      omitEnds
+    );
+    return;
+  }
+
+  const ux = dx / len;
+  const uz = dz / len;
+  const rx = -uz;
+  const rz = ux;
+  const ht = thickness * 0.5;
+  const hh = h * 0.5;
+
+  const aLBx = ax - rx * ht, aLBy = yA - hh, aLBz = az - rz * ht;
+  const aRBx = ax + rx * ht, aRBy = yA - hh, aRBz = az + rz * ht;
+  const aRTx = ax + rx * ht, aRTy = yA + hh, aRTz = az + rz * ht;
+  const aLTx = ax - rx * ht, aLTy = yA + hh, aLTz = az - rz * ht;
+
+  const bLBx = bx - rx * ht, bLBy = yB - hh, bLBz = bz - rz * ht;
+  const bRBx = bx + rx * ht, bRBy = yB - hh, bRBz = bz + rz * ht;
+  const bRTx = bx + rx * ht, bRTy = yB + hh, bRTz = bz + rz * ht;
+  const bLTx = bx - rx * ht, bLTy = yB + hh, bLTz = bz - rz * ht;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+
+  const pushQuad = (
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    x2: number, y2: number, z2: number,
+    x3: number, y3: number, z3: number,
+    nx: number, ny: number, nz: number
+  ) => {
+    positions.push(
+      x0, y0, z0, x1, y1, z1, x2, y2, z2,
+      x0, y0, z0, x2, y2, z2, x3, y3, z3
+    );
+    for (let k = 0; k < 6; k++) {
+      normals.push(nx, ny, nz);
+      uvs.push(uvVal, uvVal);
+    }
+  };
+
+  const slopeLen = Math.hypot(len, dy);
+  const topNy = len / slopeLen;
+  const topNu = -dy / slopeLen;
+
+  // Right face (+r)
+  pushQuad(aRBx, aRBy, aRBz, bRBx, bRBy, bRBz, bRTx, bRTy, bRTz, aRTx, aRTy, aRTz, rx, 0, rz);
+  // Left face (-r)
+  pushQuad(bLBx, bLBy, bLBz, aLBx, aLBy, aLBz, aLTx, aLTy, aLTz, bLTx, bLTy, bLTz, -rx, 0, -rz);
+  // Top sloped face
+  pushQuad(aLTx, aLTy, aLTz, aRTx, aRTy, aRTz, bRTx, bRTy, bRTz, bLTx, bLTy, bLTz, ux * topNu, topNy, uz * topNu);
+  // Bottom sloped face
+  if (!omitBottom) {
+    pushQuad(aRBx, aRBy, aRBz, aLBx, aLBy, aLBz, bLBx, bLBy, bLBz, bRBx, bRBy, bRBz, -ux * topNu, -topNy, -uz * topNu);
+  }
+  // End caps
+  if (!omitEnds) {
+    pushQuad(aLBx, aLBy, aLBz, aRBx, aRBy, aRBz, aRTx, aRTy, aRTz, aLTx, aLTy, aLTz, -ux, 0, -uz);
+    pushQuad(bRBx, bRBy, bRBz, bLBx, bLBy, bLBz, bLTx, bLTy, bLTz, bRTx, bRTy, bRTz, ux, 0, uz);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  chunks.addGeometry(mx, mz, materialKey, geo, colorHex);
+  geo.dispose();
+}
+
 function buildFences(
   map: MapDefinition,
   chunks: ChunkBuilder,
@@ -1057,7 +1174,23 @@ function buildFences(
     const pts = f.points;
     if (pts.length < 2) continue;
 
-    const h = f.height ?? (f.style === 'hedge' ? 1.35 : f.style === 'concrete_panel' ? 1.65 : 1.3);
+    const h =
+      f.height ??
+      (f.style === 'hedge'
+        ? 1.35
+        : f.style === 'concrete_panel'
+          ? 1.65
+          : f.style === 'guardrail'
+            ? 0.78
+            : f.style === 'pedestrian_railing'
+              ? 1.1
+              : f.style === 'bollard'
+                ? 0.85
+                : f.style === 'concrete_barrier'
+                  ? 0.92
+                  : f.style === 'noise_barrier'
+                    ? 4.0
+                    : 1.3);
     const mainCol =
       f.color ??
       (f.style === 'hedge'
@@ -1068,14 +1201,38 @@ function buildFences(
             ? 0x3a5a40
             : f.style === 'concrete_panel'
               ? 0xb5b2aa
-              : 0x32363b);
+              : f.style === 'guardrail'
+                ? 0xb8c0c8
+                : f.style === 'pedestrian_railing'
+                  ? 0xd93829
+                  : f.style === 'bollard'
+                    ? 0xf2f4f7
+                    : f.style === 'concrete_barrier'
+                      ? 0x9b9fa3
+                      : f.style === 'noise_barrier'
+                        ? 0x6f8075
+                        : 0x32363b);
     const postCol =
       f.postColor ??
       (f.style === 'wood_picket'
         ? 0x6b4226
         : f.style === 'concrete_panel'
           ? 0x8e8b84
-          : 0x45494f);
+          : f.style === 'guardrail'
+            ? 0x6c757d
+            : f.style === 'pedestrian_railing'
+              ? f.color === undefined || f.color === 0xd93829
+                ? 0xf2f4f7
+                : 0x6c757d
+              : f.style === 'bollard'
+                ? f.color === undefined || f.color === 0xf2f4f7
+                  ? 0xd93829
+                  : 0x454a52
+                : f.style === 'concrete_barrier'
+                  ? 0x7e8388
+                  : f.style === 'noise_barrier'
+                    ? 0x4a525a
+                    : 0x45494f);
 
     for (let i = 0; i < pts.length - 1; i++) {
       const [x0, z0] = pts[i];
@@ -1085,32 +1242,155 @@ function buildFences(
       const len = Math.hypot(dx, dz);
       if (len < 0.8) continue;
 
-      const mx = (x0 + x1) * 0.5;
-      const mz = (z0 + z1) * 0.5;
       const yaw = Math.atan2(dx, dz);
-      const y0 = map.heightMap.sample(x0, z0);
-      const y1 = map.heightMap.sample(x1, z1);
-      const my = (y0 + y1) * 0.5;
 
-      if (f.style === 'hedge') {
-        chunks.addOrientedBox(mx, mz, 'fences', mx, my + h * 0.5, mz, 0.65, h, len, yaw, mainCol, uvVal, true, false);
-      } else if (f.style === 'concrete_panel') {
-        chunks.addOrientedBox(mx, mz, 'fences', mx, my + h * 0.5, mz, 0.16, h, len, yaw, mainCol, uvVal, true, false);
-      } else {
-        // Posts every ~2.6m + horizontal rails + vertical pickets/mesh
-        const postCount = Math.max(2, Math.round(len / 2.6) + 1);
-        const postH = h + 0.08;
-        for (let p = 0; p < postCount; p++) {
-          const t = p / (postCount - 1);
+      if (f.style === 'bollard') {
+        // Row of Polish U-12c street bollards spaced ~1.65m (NO horizontal rails so pedestrians pass through)
+        const count = Math.max(2, Math.round(len / 1.65) + 1);
+        for (let p = 0; p < count; p++) {
+          if (i > 0 && p === 0) continue;
+          const t = p / (count - 1);
           const px = x0 + dx * t;
           const pz = z0 + dz * t;
           const py = map.heightMap.sample(px, pz);
-          chunks.addOrientedBox(px, pz, 'fences', px, py + postH * 0.5, pz, 0.14, postH, 0.14, yaw, postCol, uvVal, true, false);
+          // Slim upright bollard post + base plinth + reflective/accent band near top
+          chunks.addOrientedBox(px, pz, 'fences', px, py + 0.04, pz, 0.15, 0.08, 0.15, yaw, 0x3a3f45, uvVal, true, false);
+          chunks.addOrientedBox(px, pz, 'fences', px, py + h * 0.5, pz, 0.11, h, 0.11, yaw, mainCol, uvVal, true, false);
+          chunks.addOrientedBox(px, pz, 'fences', px, py + h * 0.78, pz, 0.125, 0.15, 0.125, yaw, postCol, uvVal, false, false);
+          physics.createStaticBox(
+            px,
+            py + h * 0.5,
+            pz,
+            0.12,
+            h * 0.5,
+            0.12,
+            { kind: 'building' },
+            CG.STATIC_WORLD,
+            yaw
+          );
+        }
+        continue;
+      }
+
+      // Subdivide long segments into terrain-conforming spans so rails/beams/walls hug slopes cleanly
+      const spanStep =
+        f.style === 'guardrail'
+          ? 2.0
+          : f.style === 'pedestrian_railing'
+            ? 1.5
+            : f.style === 'noise_barrier'
+              ? 3.0
+              : f.style === 'concrete_barrier' || f.style === 'concrete_panel' || f.style === 'hedge'
+                ? 4.0
+                : 2.6;
+      const spanCount = Math.max(1, Math.round(len / spanStep));
+      const postCount = spanCount + 1;
+      const samplePts: Array<{ x: number; y: number; z: number }> = [];
+      for (let p = 0; p <= spanCount; p++) {
+        const t = p / spanCount;
+        const px = x0 + dx * t;
+        const pz = z0 + dz * t;
+        samplePts.push({ x: px, y: map.heightMap.sample(px, pz), z: pz });
+      }
+
+      if (f.style === 'hedge') {
+        for (let s = 0; s < spanCount; s++) {
+          const a = samplePts[s];
+          const b = samplePts[s + 1];
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.5, a.z, b.x, b.y + h * 0.5, b.z, 0.65, h, mainCol, uvVal, true, s > 0 && s < spanCount - 1);
+        }
+      } else if (f.style === 'concrete_panel') {
+        for (let s = 0; s < spanCount; s++) {
+          const a = samplePts[s];
+          const b = samplePts[s + 1];
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.5, a.z, b.x, b.y + h * 0.5, b.z, 0.16, h, mainCol, uvVal, true, s > 0 && s < spanCount - 1);
+        }
+      } else if (f.style === 'guardrail') {
+        // Polish galvanized W-beam crash barrier: steel I-posts every ~2.0m + terrain-sloped W-beam rail
+        for (let p = 0; p < postCount; p++) {
+          if (i > 0 && p === 0) continue;
+          const pt = samplePts[p];
+          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + 0.08, pt.z, 0.14, 0.16, 0.14, yaw, 0x495057, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + h * 0.5, pt.z, 0.09, h, 0.11, yaw, postCol, uvVal, true, false);
+        }
+        const railOff = h * 0.7;
+        for (let s = 0; s < spanCount; s++) {
+          const a = samplePts[s];
+          const b = samplePts[s + 1];
+          const isInner = s > 0 && s < spanCount - 1;
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + railOff, a.z, b.x, b.y + railOff, b.z, 0.14, 0.28, mainCol, uvVal, false, isInner);
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + railOff + 0.08, a.z, b.x, b.y + railOff + 0.08, b.z, 0.17, 0.055, 0xd0d7de, uvVal, false, true);
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + railOff - 0.08, a.z, b.x, b.y + railOff - 0.08, b.z, 0.17, 0.055, 0x8f98a2, uvVal, false, true);
+        }
+      } else if (f.style === 'pedestrian_railing') {
+        // Polish U-11a / U-12a tubular steel pedestrian safety railing
+        for (let p = 0; p < postCount; p++) {
+          if (i > 0 && p === 0) continue;
+          const pt = samplePts[p];
+          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + h * 0.5, pt.z, 0.075, h, 0.075, yaw, postCol, uvVal, true, false);
+        }
+        for (let s = 0; s < spanCount; s++) {
+          const a = samplePts[s];
+          const b = samplePts[s + 1];
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.94, a.z, b.x, b.y + h * 0.94, b.z, 0.065, 0.065, mainCol, uvVal, false, true);
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.54, a.z, b.x, b.y + h * 0.54, b.z, 0.055, 0.055, postCol, uvVal, false, true);
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.18, a.z, b.x, b.y + h * 0.18, b.z, 0.055, 0.055, mainCol, uvVal, false, true);
+        }
+        // Vertical infill bars (distance-culled with fencePickets)
+        const barCount = Math.max(2, Math.floor(len / 0.36));
+        const barH = h * 0.74;
+        for (let k = 1; k < barCount; k++) {
+          const t = k / barCount;
+          const px = x0 + dx * t;
+          const pz = z0 + dz * t;
+          const py = map.heightMap.sample(px, pz);
+          chunks.addOrientedBox(px, pz, 'fencePickets', px, py + h * 0.56, pz, 0.035, barH, 0.035, yaw, mainCol, uvVal, true, false);
+        }
+      } else if (f.style === 'concrete_barrier') {
+        // Jersey-style concrete road barrier / retaining wall (wider base + narrower upper wall)
+        const baseH = h * 0.36;
+        const midH = h * 0.24;
+        const topH = h * 0.42;
+        for (let s = 0; s < spanCount; s++) {
+          const a = samplePts[s];
+          const b = samplePts[s + 1];
+          const isInner = s > 0 && s < spanCount - 1;
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + baseH * 0.5 - 0.08, a.z, b.x, b.y + baseH * 0.5 - 0.08, b.z, 0.46, baseH + 0.16, postCol, uvVal, true, isInner);
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + baseH + midH * 0.5, a.z, b.x, b.y + baseH + midH * 0.5, b.z, 0.34, midH, mainCol, uvVal, true, isInner);
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + baseH + midH + topH * 0.5, a.z, b.x, b.y + baseH + midH + topH * 0.5, b.z, 0.22, topH, mainCol, uvVal, true, isInner);
+        }
+      } else if (f.style === 'noise_barrier') {
+        // Tall highway acoustic sound screen: concrete plinth + acoustic panels + steel H-posts every ~3.0m
+        const plinthH = 0.55;
+        const panelH = Math.max(0.8, h - plinthH);
+        const postH = h + 0.12;
+        for (let p = 0; p < postCount; p++) {
+          if (i > 0 && p === 0) continue;
+          const pt = samplePts[p];
+          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + postH * 0.5 - 0.08, pt.z, 0.3, postH + 0.16, 0.22, yaw, postCol, uvVal, true, false);
+        }
+        for (let s = 0; s < spanCount; s++) {
+          const a = samplePts[s];
+          const b = samplePts[s + 1];
+          const isInner = s > 0 && s < spanCount - 1;
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + plinthH * 0.5 - 0.1, a.z, b.x, b.y + plinthH * 0.5 - 0.1, b.z, 0.34, plinthH + 0.2, 0x8d9296, uvVal, true, isInner);
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + plinthH + panelH * 0.5, a.z, b.x, b.y + plinthH + panelH * 0.5, b.z, 0.2, panelH, mainCol, uvVal, true, isInner);
+          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h - 0.06, a.z, b.x, b.y + h - 0.06, b.z, 0.26, 0.14, postCol, uvVal, false, isInner);
+        }
+      } else {
+        // Posts every ~2.6m + terrain-sloped horizontal rails + vertical pickets/mesh
+        const postH = h + 0.08;
+        for (let p = 0; p < postCount; p++) {
+          const pt = samplePts[p];
+          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + postH * 0.5, pt.z, 0.14, postH, 0.14, yaw, postCol, uvVal, true, false);
         }
 
-        // Top and bottom rails (end caps buried inside end posts -> omitEnds = true)
-        for (const ry of [h * 0.25, h * 0.85]) {
-          chunks.addOrientedBox(mx, mz, 'fences', mx, my + ry, mz, 0.06, 0.08, len, yaw, mainCol, uvVal, false, true);
+        for (let s = 0; s < spanCount; s++) {
+          const a = samplePts[s];
+          const b = samplePts[s + 1];
+          for (const ry of [h * 0.25, h * 0.85]) {
+            addSlopedFenceSpan(chunks, 'fences', a.x, a.y + ry, a.z, b.x, b.y + ry, b.z, 0.06, 0.08, mainCol, uvVal, false, true);
+          }
         }
 
         if (f.style === 'metal_palisade' || f.style === 'wood_picket') {
@@ -1127,17 +1407,31 @@ function buildFences(
         }
       }
 
-      physics.createStaticBox(
-        mx,
-        my + h * 0.5,
-        mz,
-        0.18,
-        h * 0.5,
-        len * 0.5,
-        { kind: 'building' },
-        CG.STATIC_WORLD,
-        yaw
-      );
+      // Terrain-following static colliders (subdivided into <= 6m spans on sloped/long segments)
+      const colliderHalfW =
+        f.style === 'concrete_barrier' ? 0.24 : f.style === 'noise_barrier' ? 0.22 : 0.18;
+      const colSpans = Math.max(1, Math.ceil(len / 6.0));
+      for (let c = 0; c < colSpans; c++) {
+        const t0 = c / colSpans;
+        const t1 = (c + 1) / colSpans;
+        const cx0 = x0 + dx * t0;
+        const cz0 = z0 + dz * t0;
+        const cx1 = x0 + dx * t1;
+        const cz1 = z0 + dz * t1;
+        const cy0 = map.heightMap.sample(cx0, cz0);
+        const cy1 = map.heightMap.sample(cx1, cz1);
+        physics.createStaticBox(
+          (cx0 + cx1) * 0.5,
+          (cy0 + cy1) * 0.5 + h * 0.5,
+          (cz0 + cz1) * 0.5,
+          colliderHalfW,
+          h * 0.5,
+          (len / colSpans) * 0.5,
+          { kind: 'building' },
+          CG.STATIC_WORLD,
+          yaw
+        );
+      }
     }
   }
 }

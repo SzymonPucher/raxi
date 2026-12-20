@@ -36,7 +36,17 @@ export type CustomBuildingStyle =
   | 'retail'
   | 'industrial';
 
-export type FenceStyle = 'metal_palisade' | 'wood_picket' | 'wire_mesh' | 'concrete_panel' | 'hedge';
+export type FenceStyle =
+  | 'metal_palisade'
+  | 'wood_picket'
+  | 'wire_mesh'
+  | 'concrete_panel'
+  | 'hedge'
+  | 'guardrail'
+  | 'pedestrian_railing'
+  | 'bollard'
+  | 'concrete_barrier'
+  | 'noise_barrier';
 
 export interface FenceDef {
   points: Array<[number, number]>;

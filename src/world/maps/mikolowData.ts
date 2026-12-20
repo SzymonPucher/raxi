@@ -26,6 +26,7 @@ import {
   MIKOLOW_STREET_VIEW_BUILDINGS,
   overlapsStreetViewBuilding,
 } from './streets';
+import { MIKOLOW_ROAD_BARRIERS, MIKOLOW_SIDEWALK_OVERRIDES } from './infrastructure';
 
 type RawNodeTuple = readonly [
   id: string,
@@ -6390,6 +6391,43 @@ function pointInPolygon(x: number, z: number, polygon: Array<[number, number]>):
   return inside;
 }
 
+function segmentsCross2D(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cx: number,
+  cz: number,
+  dx: number,
+  dz: number
+): boolean {
+  const cross = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number) =>
+    (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  const d1 = cross(cx, cz, dx, dz, ax, az);
+  const d2 = cross(cx, cz, dx, dz, bx, bz);
+  const d3 = cross(ax, az, bx, bz, cx, cz);
+  const d4 = cross(ax, az, bx, bz, dx, dz);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+function pointToSegDistSq2D(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-9) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  const cx = ax + dx * t;
+  const cz = az + dz * t;
+  return (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+}
+
 function getMikolowDistrictAt(x: number, z: number, fallback: DistrictId): DistrictId {
   for (const gz of MIKOLOW_GREEN_ZONES) {
     if (gz.kind === 'park' && pointInPolygon(x, z, gz.polygon)) {
@@ -6416,24 +6454,29 @@ export function createMikolowMapDefinition(): MapDefinition {
     hasTrafficLight: tl === 1,
   }));
 
-  const edges: Omit<RoadEdge, 'length'>[] = [...RAW_EDGES, ...MIKOLOW_AUCHAN_NW_EDGES].map((raw, idx) => ({
-    id: `mk_e_${idx}`,
-    from: raw[0],
-    to: raw[1],
-    name: raw[2],
-    roadType: raw[3],
-    lanesPerDir: raw[4],
-    speedLimit: raw[5],
-    width: raw[6],
-    sidewalkWidth: raw[7],
-    isShortcut: raw[8] === 1 ? true : undefined,
-    isOneWay: raw[9] === 1 ? true : undefined,
-    isRoundabout: raw[10] ? true : undefined,
-    roundaboutId: raw[10],
-    roundaboutCenter: raw[11]
-      ? { x: raw[11][0], z: raw[11][1], radius: raw[11][2] }
-      : undefined,
-  }));
+  const edges: Omit<RoadEdge, 'length'>[] = [...RAW_EDGES, ...MIKOLOW_AUCHAN_NW_EDGES].map((raw, idx) => {
+    const swOverride = MIKOLOW_SIDEWALK_OVERRIDES[`${raw[0]}->${raw[1]}`];
+    return {
+      id: `mk_e_${idx}`,
+      from: raw[0],
+      to: raw[1],
+      name: raw[2],
+      roadType: raw[3],
+      lanesPerDir: raw[4],
+      speedLimit: raw[5],
+      width: raw[6],
+      sidewalkWidth: raw[7],
+      sidewalkLeftWidth: swOverride ? swOverride.left : raw[7],
+      sidewalkRightWidth: swOverride ? swOverride.right : raw[7],
+      isShortcut: raw[8] === 1 ? true : undefined,
+      isOneWay: raw[9] === 1 ? true : undefined,
+      isRoundabout: raw[10] ? true : undefined,
+      roundaboutId: raw[10],
+      roundaboutCenter: raw[11]
+        ? { x: raw[11][0], z: raw[11][1], radius: raw[11][2] }
+        : undefined,
+    };
+  });
 
   const graph = new RoadGraph(nodes, edges);
 
@@ -6518,10 +6561,111 @@ export function createMikolowMapDefinition(): MapDefinition {
     ...MIKOLOW_STREET_VIEW_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
   ];
 
-  const fences: FenceDef[] = [...MIKOLOW_FENCES, ...MIKOLOW_CITY_FENCES].map((f) => ({
+  const baseFences: FenceDef[] = [...MIKOLOW_FENCES, ...MIKOLOW_CITY_FENCES].map((f) => ({
     ...f,
     points: f.points.map(([px, pz]) => [px, pz] as [number, number]),
   }));
+
+  // Precompute non-shortcut road segments and existing fence segments for barrier filtering
+  const roadCenterSegs: Array<readonly [number, number, number, number, number, number, number, number]> = [];
+  for (const e of graph.edges) {
+    if (e.isShortcut) continue;
+    const a = graph.getNode(e.from);
+    const b = graph.getNode(e.to);
+    if (!a || !b) continue;
+    roadCenterSegs.push([
+      a.x,
+      a.z,
+      b.x,
+      b.z,
+      Math.min(a.x, b.x),
+      Math.max(a.x, b.x),
+      Math.min(a.z, b.z),
+      Math.max(a.z, b.z),
+    ]);
+  }
+
+  const existingFenceSegs: Array<readonly [number, number, number, number, number, number, number, number]> = [];
+  for (const f of baseFences) {
+    for (let i = 0; i < f.points.length - 1; i++) {
+      const [ax, az] = f.points[i];
+      const [bx, bz] = f.points[i + 1];
+      existingFenceSegs.push([
+        ax,
+        az,
+        bx,
+        bz,
+        Math.min(ax, bx) - 1,
+        Math.max(ax, bx) + 1,
+        Math.min(az, bz) - 1,
+        Math.max(az, bz) + 1,
+      ]);
+    }
+  }
+
+  const filteredBarriers: FenceDef[] = [];
+  for (const barrier of MIKOLOW_ROAD_BARRIERS) {
+    if (barrier.points.length < 2) continue;
+    let currentRun: Array<[number, number]> = [];
+
+    const flushRun = () => {
+      if (currentRun.length >= 2) {
+        filteredBarriers.push({
+          ...barrier,
+          points: currentRun,
+        });
+      }
+      currentRun = [];
+    };
+
+    for (let i = 0; i < barrier.points.length - 1; i++) {
+      const [ax, az] = barrier.points[i];
+      const [bx, bz] = barrier.points[i + 1];
+      const minX = Math.min(ax, bx);
+      const maxX = Math.max(ax, bx);
+      const minZ = Math.min(az, bz);
+      const maxZ = Math.max(az, bz);
+
+      let crossesRoad = false;
+      for (const r of roadCenterSegs) {
+        if (maxX < r[4] || minX > r[5] || maxZ < r[6] || minZ > r[7]) continue;
+        if (segmentsCross2D(ax, az, bx, bz, r[0], r[1], r[2], r[3])) {
+          crossesRoad = true;
+          break;
+        }
+      }
+
+      let duplicatesExisting = false;
+      if (!crossesRoad) {
+        const mx = (ax + bx) * 0.5;
+        const mz = (az + bz) * 0.5;
+        for (const ef of existingFenceSegs) {
+          if (maxX < ef[4] || minX > ef[5] || maxZ < ef[6] || minZ > ef[7]) continue;
+          if (
+            pointToSegDistSq2D(ax, az, ef[0], ef[1], ef[2], ef[3]) <= 1.0 &&
+            pointToSegDistSq2D(bx, bz, ef[0], ef[1], ef[2], ef[3]) <= 1.0 &&
+            pointToSegDistSq2D(mx, mz, ef[0], ef[1], ef[2], ef[3]) <= 1.0
+          ) {
+            duplicatesExisting = true;
+            break;
+          }
+        }
+      }
+
+      if (!crossesRoad && !duplicatesExisting) {
+        if (currentRun.length === 0) {
+          currentRun.push([ax, az], [bx, bz]);
+        } else {
+          currentRun.push([bx, bz]);
+        }
+      } else {
+        flushRun();
+      }
+    }
+    flushRun();
+  }
+
+  const fences: FenceDef[] = [...baseFences, ...filteredBarriers];
 
   // Sidewalk pickup/dropoff spots: all 16 landmarks + real Polish street addresses
   const sidewalkSpots: SidewalkSpot[] = [];
@@ -6544,6 +6688,9 @@ export function createMikolowMapDefinition(): MapDefinition {
   for (let i = 0; i < graph.edges.length; i++) {
     const e = graph.edges[i];
     if (e.roadType === 'highway' || e.roadType === 'bridge' || e.isShortcut) continue;
+    const leftW = e.sidewalkLeftWidth ?? e.sidewalkWidth ?? 2.2;
+    const rightW = e.sidewalkRightWidth ?? e.sidewalkWidth ?? 2.2;
+    if (leftW <= 0 && rightW <= 0) continue;
     const a = graph.getNode(e.from);
     const b = graph.getNode(e.to);
     if (!a || !b) continue;
@@ -6555,13 +6702,19 @@ export function createMikolowMapDefinition(): MapDefinition {
 
     const rx = -dz / len;
     const rz = dx / len;
-    const sw = e.sidewalkWidth ?? 2.2;
-    const offset = e.width * 0.5 + Math.max(1.2, Math.min(2.2, sw * 0.55));
     const samples = len >= 90 ? [0.3, 0.7] : [0.5];
     const streetLabel = e.name ?? 'ul. Mikołowska';
 
     for (const t of samples) {
-      const side = (i % 2 === 0 ? 1 : -1) * (t > 0.5 ? 1 : -1);
+      let side = (i % 2 === 0 ? 1 : -1) * (t > 0.5 ? 1 : -1);
+      if (side > 0 && rightW <= 0) {
+        side = -1;
+      } else if (side < 0 && leftW <= 0) {
+        side = 1;
+      }
+      const sideW = side > 0 ? rightW : leftW;
+      if (sideW <= 0) continue;
+      const offset = e.width * 0.5 + Math.min(2.2, Math.max(0.7, sideW * 0.55));
       const sx = a.x + dx * t + rx * offset * side;
       const sz = a.z + dz * t + rz * offset * side;
 

@@ -105,7 +105,7 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
 
           // Sidewalk / curb border outside asphalt (|lat| > halfW)
           float fwLat = max(fwidth(absLat), 0.005);
-          float isSidewalk = smoothstep(halfW - fwLat, halfW + fwLat, absLat);
+          float isSidewalk = (curbW > 0.05) ? smoothstep(halfW - fwLat, halfW + fwLat, absLat) : 0.0;
           if (isSidewalk > 0.001) {
             if (styleCode < 0.5) {
               // Classic Raxi City sidewalk (100% unchanged)
@@ -394,6 +394,10 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     angle: number;
     halfW: number;
     curbW: number;
+    /** Sidewalk width (m) on LEFT side looking outward from this node along (ux, uz) */
+    leftCurbW: number;
+    /** Sidewalk width (m) on RIGHT side looking outward from this node along (ux, uz) */
+    rightCurbW: number;
     totalHalf: number;
     edgeLen: number;
     trim: number;
@@ -429,12 +433,22 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       const ux = dx / len;
       const uz = dz / len;
       const halfW = e.width * 0.5;
-      const curbW =
+      const defaultCurbW =
         e.sidewalkWidth !== undefined
           ? Math.max(0, e.sidewalkWidth)
           : e.roadType === 'country'
             ? 0.65
             : 1.55;
+      const edgeLeftCurbW =
+        e.sidewalkLeftWidth !== undefined ? Math.max(0, e.sidewalkLeftWidth) : defaultCurbW;
+      const edgeRightCurbW =
+        e.sidewalkRightWidth !== undefined ? Math.max(0, e.sidewalkRightWidth) : defaultCurbW;
+      // Arm vector (ux, uz) points outward from `node`. If e.from === node.id, arm left/right matches
+      // edge left/right; if e.to === node.id, the arm faces opposite to from->to so left/right swap.
+      const isForwardFromNode = e.from === node.id;
+      const leftCurbW = isForwardFromNode ? edgeLeftCurbW : edgeRightCurbW;
+      const rightCurbW = isForwardFromNode ? edgeRightCurbW : edgeLeftCurbW;
+      const curbW = Math.max(leftCurbW, rightCurbW);
       arms.push({
         edge: e,
         ux,
@@ -442,6 +456,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         angle: Math.atan2(uz, ux),
         halfW,
         curbW,
+        leftCurbW,
+        rightCurbW,
         totalHalf: halfW + curbW,
         edgeLen: len,
         trim: 0,
@@ -543,13 +559,20 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const rz = dirX;
 
     const halfW = e.width * 0.5;
-    const curbW =
+    const defaultCurbW =
       e.sidewalkWidth !== undefined
         ? Math.max(0, e.sidewalkWidth)
         : e.roadType === 'country'
           ? 0.65
           : 1.55;
-    const totalHalf = halfW + curbW;
+    const leftCurbW =
+      e.sidewalkLeftWidth !== undefined ? Math.max(0, e.sidewalkLeftWidth) : defaultCurbW;
+    const rightCurbW =
+      e.sidewalkRightWidth !== undefined ? Math.max(0, e.sidewalkRightWidth) : defaultCurbW;
+    const maxCurbW = Math.max(leftCurbW, rightCurbW);
+    const leftTotalHalf = halfW + leftCurbW;
+    const rightTotalHalf = halfW + rightCurbW;
+    const isAsymmetric = Math.abs(leftCurbW - rightCurbW) > 0.01;
 
     const et = edgeTrims.get(e.id)!;
     const startTrim = Math.min(len * 0.42, et.startTrim);
@@ -572,19 +595,30 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         const cx = a.x + dx * t;
         const cz = a.z + dz * t;
         const hC = hm.sample(cx, cz);
-        const hL = hm.sample(cx - rx * totalHalf, cz - rz * totalHalf);
-        const hR = hm.sample(cx + rx * totalHalf, cz + rz * totalHalf);
+        const hL = hm.sample(cx - rx * leftTotalHalf, cz - rz * leftTotalHalf);
+        const hR = hm.sample(cx + rx * rightTotalHalf, cz + rz * rightTotalHalf);
         minH = Math.min(minH, hC, hL, hR);
         maxH = Math.max(maxH, hC, hL, hR);
       }
       isFlat = maxH - minH < 0.08;
     }
 
-    const latOffsets = isFlat
-      ? [-totalHalf, totalHalf]
-      : curbW >= 2.0
-        ? [-totalHalf, -halfW, 0, halfW, totalHalf]
-        : [-totalHalf, 0, totalHalf];
+    let latOffsets: number[];
+    if (!isAsymmetric) {
+      const totalHalf = halfW + leftCurbW;
+      latOffsets = isFlat
+        ? [-totalHalf, totalHalf]
+        : leftCurbW >= 2.0
+          ? [-totalHalf, -halfW, 0, halfW, totalHalf]
+          : [-totalHalf, 0, totalHalf];
+    } else {
+      latOffsets = [];
+      if (leftCurbW > 0.01) latOffsets.push(-leftTotalHalf);
+      latOffsets.push(-halfW);
+      if (!isFlat) latOffsets.push(0);
+      latOffsets.push(halfW);
+      if (rightCurbW > 0.01) latOffsets.push(rightTotalHalf);
+    }
     const cols = latOffsets.length;
     const stepLen = isMikolow ? 8.0 : 10.0;
     const steps = isFlat ? 1 : Math.max(2, Math.ceil(trimmedLen / stepLen));
@@ -603,7 +637,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         Boolean(e.name && e.name.toLowerCase().includes('rynek'));
       if (e.roadType === 'highway' || e.roadType === 'country') {
         styleCode = 3.0;
-      } else if (nearRynek || curbW >= 3.0) {
+      } else if (nearRynek || maxCurbW >= 3.0) {
         styleCode = 2.0;
       } else {
         styleCode = 1.0;
@@ -627,11 +661,12 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         const vx = cx + rx * lat;
         const vz = cz + rz * lat;
         const vy = hm.sample(vx, vz) + visualLift;
+        const vertCurbW = lat < 0 ? leftCurbW : lat > 0 ? rightCurbW : maxCurbW;
 
         positions.push(vx, vy, vz);
         roadData.push(lat, distStart, distEnd, e.width);
         roadFlags.push(e.lanesPerDir, startLight, endLight);
-        roadStyle.push(curbW, shaderStartTrim, shaderEndTrim, styleCode);
+        roadStyle.push(vertCurbW, shaderStartTrim, shaderEndTrim, styleCode);
       }
     }
 
@@ -819,7 +854,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       // Predefined Dead-End / Cul-de-sac Cap
       const arm = arms[0];
       const hw = arm.halfW;
-      const tw = arm.totalHalf;
+      const maxCurb = Math.max(arm.leftCurbW, arm.rightCurbW);
       const segs = 10;
       const cIdx = hubPos.length / 3;
       hubPos.push(node.x, hm.sample(node.x, node.z) + visualLift - 0.002, node.z);
@@ -836,12 +871,15 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         hubIdx.push(cIdx, cIdx + 1 + k + 1, cIdx + 1 + k);
       }
 
-      if (tw > hw + 0.1) {
+      if (maxCurb > 0.1) {
         const fBase = filletPos.length / 3;
         for (let k = 0; k <= segs; k++) {
-          const ang = startAng + (k / segs) * Math.PI;
+          const u = k / segs;
+          const ang = startAng + u * Math.PI;
           const cosA = Math.cos(ang);
           const sinA = Math.sin(ang);
+          const curbAtK = arm.rightCurbW + (arm.leftCurbW - arm.rightCurbW) * u;
+          const tw = hw + curbAtK;
           const ix = node.x + cosA * hw;
           const iz = node.z + sinA * hw;
           const ox = node.x + cosA * tw;
@@ -857,8 +895,10 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       }
     } else if (arms.length === 2) {
       // Predefined Smooth Bend Joint (fills outer wedge without breaking sidewalks!)
-      const maxHW = Math.max(arms[0].halfW, arms[1].halfW);
-      const maxTW = Math.max(arms[0].totalHalf, arms[1].totalHalf);
+      const a0 = arms[0];
+      const a1 = arms[1];
+      const maxHW = Math.max(a0.halfW, a1.halfW);
+      const maxTW = Math.max(a0.totalHalf, a1.totalHalf);
       const rad = maxHW + 0.15;
       const segs = 12;
       const cIdx = hubPos.length / 3;
@@ -874,25 +914,64 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         hubIdx.push(cIdx, cIdx + 1 + next, cIdx + 1 + k);
       }
 
-      if (maxTW > maxHW + 0.1) {
-        const fBase = filletPos.length / 3;
-        for (let k = 0; k < segs; k++) {
-          const ang = (k / segs) * Math.PI * 2;
-          const cosA = Math.cos(ang);
-          const sinA = Math.sin(ang);
-          const ix = node.x + cosA * maxHW;
-          const iz = node.z + sinA * maxHW;
-          const ox = node.x + cosA * maxTW;
-          const oz = node.z + sinA * maxTW;
-          filletPos.push(ix, hm.sample(ix, iz) + visualLift - 0.006, iz);
-          filletPos.push(ox, hm.sample(ox, oz) + visualLift - 0.006, oz);
+      const isSymmetricBend =
+        !isMikolow ||
+        (Math.abs(a0.leftCurbW - a0.rightCurbW) < 0.05 &&
+          Math.abs(a1.leftCurbW - a1.rightCurbW) < 0.05 &&
+          Math.abs(a0.leftCurbW - a1.leftCurbW) < 0.05);
+
+      if (isSymmetricBend) {
+        if (maxTW > maxHW + 0.1) {
+          const fBase = filletPos.length / 3;
+          for (let k = 0; k < segs; k++) {
+            const ang = (k / segs) * Math.PI * 2;
+            const cosA = Math.cos(ang);
+            const sinA = Math.sin(ang);
+            const ix = node.x + cosA * maxHW;
+            const iz = node.z + sinA * maxHW;
+            const ox = node.x + cosA * maxTW;
+            const oz = node.z + sinA * maxTW;
+            filletPos.push(ix, hm.sample(ix, iz) + visualLift - 0.006, iz);
+            filletPos.push(ox, hm.sample(ox, oz) + visualLift - 0.006, oz);
+          }
+          for (let k = 0; k < segs; k++) {
+            const next = (k + 1) % segs;
+            const i0 = fBase + k * 2;
+            const i1 = fBase + next * 2;
+            filletIdx.push(i0, i1, i1 + 1, i0, i1 + 1, i0 + 1);
+          }
         }
-        for (let k = 0; k < segs; k++) {
-          const next = (k + 1) % segs;
-          const i0 = fBase + k * 2;
-          const i1 = fBase + next * 2;
-          filletIdx.push(i0, i1, i1 + 1, i0, i1 + 1, i0 + 1);
-        }
+      } else {
+        // Asymmetric bend: emit sidewalk half-rings independently per side so a 0m side stays crisp asphalt
+        const fx = a0.ux - a1.ux;
+        const fz = a0.uz - a1.uz;
+        const fwdAng = Math.hypot(fx, fz) > 0.01 ? Math.atan2(fz, fx) : a0.angle;
+        const side1Curb = Math.max(a0.rightCurbW, a1.leftCurbW);
+        const side2Curb = Math.max(a1.rightCurbW, a0.leftCurbW);
+        const halfSegs = 6;
+        const emitHalfRing = (startAngle: number, curb: number) => {
+          if (curb <= 0.1) return;
+          const outerR = maxHW + curb;
+          const fBase = filletPos.length / 3;
+          for (let k = 0; k <= halfSegs; k++) {
+            const ang = startAngle + (k / halfSegs) * Math.PI;
+            const cosA = Math.cos(ang);
+            const sinA = Math.sin(ang);
+            const ix = node.x + cosA * maxHW;
+            const iz = node.z + sinA * maxHW;
+            const ox = node.x + cosA * outerR;
+            const oz = node.z + sinA * outerR;
+            filletPos.push(ix, hm.sample(ix, iz) + visualLift - 0.006, iz);
+            filletPos.push(ox, hm.sample(ox, oz) + visualLift - 0.006, oz);
+          }
+          for (let k = 0; k < halfSegs; k++) {
+            const i0 = fBase + k * 2;
+            const i1 = fBase + (k + 1) * 2;
+            filletIdx.push(i0, i1, i1 + 1, i0, i1 + 1, i0 + 1);
+          }
+        };
+        emitHalfRing(fwdAng, side1Curb);
+        emitHalfRing(fwdAng + Math.PI, side2Curb);
       }
     } else {
       // Predefined 3+ Way Intersection Polygon with Smooth Bezier Curb Fillets!
@@ -922,16 +1001,17 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         boundaryAsphalt.push([p0Lx, p0Lz]);
         boundaryAsphalt.push([p0Rx, p0Rz]);
 
-        // Smooth Bezier fillet from p0R to p1L
+        // Smooth Bezier fillet from p0R (a0's RIGHT side) to p1L (a1's LEFT side)
         const midCornerX = (p0Rx + p1Lx) * 0.5;
         const midCornerZ = (p0Rz + p1Lz) * 0.5;
         // Pull control point slightly toward node center for concave curb return
         const ctrlX = node.x + (midCornerX - node.x) * 0.65;
         const ctrlZ = node.z + (midCornerZ - node.z) * 0.65;
 
-        const filletAvgCurb = (a0.curbW + a1.curbW) * 0.5;
+        const c0 = a0.rightCurbW;
+        const c1 = a1.leftCurbW;
         const fBase = filletPos.length / 3;
-        const hasCurb = filletAvgCurb > 0.15;
+        const hasCurb = Math.max(c0, c1) > 0.15;
 
         for (let s = 0; s <= cornerSteps; s++) {
           const u = s / cornerSteps;
@@ -949,7 +1029,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
             const tLen = Math.max(0.001, Math.hypot(tx, tz));
             const outX = -tz / tLen;
             const outZ = tx / tLen;
-            const curbAtU = a0.curbW + (a1.curbW - a0.curbW) * u;
+            const curbAtU = c0 + (c1 - c0) * u;
             const ox = bx + outX * curbAtU;
             const oz = bz + outZ * curbAtU;
             filletPos.push(bx, hm.sample(bx, bz) + visualLift - 0.001, bz);

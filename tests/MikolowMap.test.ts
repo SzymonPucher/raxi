@@ -8,6 +8,12 @@ import {
   pointInPolygon2D,
   polygonArea2D,
 } from '../src/world/maps/streets';
+import {
+  MIKOLOW_INFRASTRUCTURE_SECTORS,
+  MIKOLOW_ROAD_BARRIERS,
+  MIKOLOW_SIDEWALK_OVERRIDES,
+} from '../src/world/maps/infrastructure';
+import { FenceStyle } from '../src/world/mapData';
 
 function createMemoryLocalStorage(initial: Record<string, string> = {}): globalThis.Storage {
   const store = new Map<string, string>(Object.entries(initial));
@@ -484,6 +490,189 @@ describe('Mikołów, Poland MapDefinition', () => {
           `RAW (${r.x},${r.z}) overlaps SV (${sv.x},${sv.z})`
         ).toBe(false);
       }
+    }
+  });
+
+  it('covers 100% of non-shortcut road edges with verified asymmetric sidewalks and valid non-crossing road barriers', () => {
+    expect(MIKOLOW_INFRASTRUCTURE_SECTORS.length).toBe(6);
+
+    const nonShortcutEdges = graph.edges.filter((e) => !e.isShortcut);
+    expect(nonShortcutEdges.length).toBeGreaterThan(1500);
+
+    let asymmetricCount = 0;
+    let zeroBothCount = 0;
+    let highwayZeroCount = 0;
+    const missingKeys: string[] = [];
+
+    for (const e of nonShortcutEdges) {
+      const key = `${e.from}->${e.to}`;
+      const override = MIKOLOW_SIDEWALK_OVERRIDES[key];
+      if (!override) {
+        missingKeys.push(`${key} (${e.name ?? 'unnamed'})`);
+        continue;
+      }
+
+      expect(Number.isFinite(override.left), `${key} left finite`).toBe(true);
+      expect(Number.isFinite(override.right), `${key} right finite`).toBe(true);
+      expect(override.left, `${key} left >= 0`).toBeGreaterThanOrEqual(0);
+      expect(override.right, `${key} right >= 0`).toBeGreaterThanOrEqual(0);
+      expect(override.left, `${key} left <= 6`).toBeLessThanOrEqual(6);
+      expect(override.right, `${key} right <= 6`).toBeLessThanOrEqual(6);
+
+      expect(e.sidewalkLeftWidth).toBe(override.left);
+      expect(e.sidewalkRightWidth).toBe(override.right);
+
+      if (override.left !== override.right) asymmetricCount++;
+      if (override.left === 0 && override.right === 0) {
+        zeroBothCount++;
+        if (e.roadType === 'highway') highwayZeroCount++;
+      }
+    }
+
+    expect(missingKeys, `Uncovered Mikołów road edges: ${missingKeys.slice(0, 10).join(', ')}`).toEqual([]);
+    expect(asymmetricCount).toBeGreaterThan(200);
+    expect(zeroBothCount).toBeGreaterThan(200);
+    expect(highwayZeroCount).toBeGreaterThan(20);
+
+    // Non-landmark sidewalk spots only spawn on edges with at least one actual sidewalk
+    for (const spot of map.sidewalkSpots) {
+      if (spot.landmarkId) continue;
+      const edge = graph.edgeMap.get(spot.edgeId);
+      expect(edge).toBeDefined();
+      const lw = edge!.sidewalkLeftWidth ?? 0;
+      const rw = edge!.sidewalkRightWidth ?? 0;
+      expect(lw > 0 || rw > 0, `sidewalkSpot ${spot.address} on 0/0 edge ${edge!.id}`).toBe(true);
+    }
+
+    // Validate every roadside barrier in MIKOLOW_ROAD_BARRIERS
+    const validFenceStyles = new Set<FenceStyle>([
+      'metal_palisade',
+      'wood_picket',
+      'wire_mesh',
+      'concrete_panel',
+      'hedge',
+      'guardrail',
+      'pedestrian_railing',
+      'bollard',
+      'concrete_barrier',
+      'noise_barrier',
+    ]);
+    const requiredBarrierStyles: FenceStyle[] = [
+      'guardrail',
+      'pedestrian_railing',
+      'bollard',
+      'concrete_barrier',
+      'noise_barrier',
+    ];
+    const styleCounts = new Map<FenceStyle, number>();
+
+    expect(MIKOLOW_ROAD_BARRIERS.length).toBeGreaterThan(300);
+
+    const roadSegs = nonShortcutEdges.map((e) => {
+      const a = graph.getNode(e.from)!;
+      const b = graph.getNode(e.to)!;
+      const pad = e.width * 0.5 + 0.5;
+      return {
+        id: e.id,
+        name: e.name ?? '',
+        ax: a.x,
+        az: a.z,
+        bx: b.x,
+        bz: b.z,
+        halfW: e.width * 0.5,
+        minX: Math.min(a.x, b.x) - pad,
+        maxX: Math.max(a.x, b.x) + pad,
+        minZ: Math.min(a.z, b.z) - pad,
+        maxZ: Math.max(a.z, b.z) + pad,
+      };
+    });
+
+    const segsIntersect = (
+      ax: number,
+      az: number,
+      bx: number,
+      bz: number,
+      cx: number,
+      cz: number,
+      dx: number,
+      dz: number
+    ) => {
+      const cross = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number) =>
+        (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+      const d1 = cross(cx, cz, dx, dz, ax, az);
+      const d2 = cross(cx, cz, dx, dz, bx, bz);
+      const d3 = cross(ax, az, bx, bz, cx, cz);
+      const d4 = cross(ax, az, bx, bz, dx, dz);
+      return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    };
+
+    const ptToSegDist = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const lenSq = dx * dx + dz * dz;
+      if (lenSq < 1e-9) return Math.hypot(px - ax, pz - az);
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+      return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+    };
+
+    const segToSegDist = (
+      ax: number,
+      az: number,
+      bx: number,
+      bz: number,
+      cx: number,
+      cz: number,
+      dx: number,
+      dz: number
+    ) => {
+      if (segsIntersect(ax, az, bx, bz, cx, cz, dx, dz)) return 0;
+      return Math.min(
+        ptToSegDist(ax, az, cx, cz, dx, dz),
+        ptToSegDist(bx, bz, cx, cz, dx, dz),
+        ptToSegDist(cx, cz, ax, az, bx, bz),
+        ptToSegDist(dx, dz, ax, az, bx, bz)
+      );
+    };
+
+    const violations: string[] = [];
+
+    for (let bi = 0; bi < MIKOLOW_ROAD_BARRIERS.length; bi++) {
+      const barrier = MIKOLOW_ROAD_BARRIERS[bi];
+      expect(validFenceStyles.has(barrier.style), `barrier[${bi}] valid style`).toBe(true);
+      expect(barrier.points.length, `barrier[${bi}] >= 2 points`).toBeGreaterThanOrEqual(2);
+      styleCounts.set(barrier.style, (styleCounts.get(barrier.style) ?? 0) + 1);
+
+      for (const [px, pz] of barrier.points) {
+        expect(Number.isFinite(px), `barrier[${bi}] finite x`).toBe(true);
+        expect(Number.isFinite(pz), `barrier[${bi}] finite z`).toBe(true);
+      }
+
+      for (let pi = 0; pi < barrier.points.length - 1; pi++) {
+        const [ax, az] = barrier.points[pi];
+        const [bx, bz] = barrier.points[pi + 1];
+        expect(Math.hypot(bx - ax, bz - az), `barrier[${bi}][${pi}] non-zero length`).toBeGreaterThan(0.1);
+
+        const minX = Math.min(ax, bx);
+        const maxX = Math.max(ax, bx);
+        const minZ = Math.min(az, bz);
+        const maxZ = Math.max(az, bz);
+
+        for (const r of roadSegs) {
+          if (maxX < r.minX || minX > r.maxX || maxZ < r.minZ || minZ > r.maxZ) continue;
+          const dist = segToSegDist(ax, az, bx, bz, r.ax, r.az, r.bx, r.bz);
+          if (dist < r.halfW + 0.25) {
+            violations.push(
+              `barrier[${bi}](${barrier.style}) seg ${pi} dist=${dist.toFixed(2)}m < ${(r.halfW + 0.25).toFixed(2)}m vs ${r.id}(${r.name})`
+            );
+          }
+        }
+      }
+    }
+
+    expect(violations, `Barrier road-asphalt violations: ${violations.slice(0, 10).join('; ')}`).toEqual([]);
+
+    for (const style of requiredBarrierStyles) {
+      expect(styleCounts.get(style) ?? 0, `barrier style ${style} present`).toBeGreaterThan(0);
     }
   });
 });
