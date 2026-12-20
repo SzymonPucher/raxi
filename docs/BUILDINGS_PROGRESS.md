@@ -4,7 +4,8 @@ Goal: restyle the filler buildings of at least 30 Mikołów streets to match wha
 real street looks like, using Google Maps satellite and Street View as a visual
 reference only (no imagery, traced footprints or sampled pixels go into the repo).
 
-Status: **30 of 30 done** (24 per-street profiles here plus 6 Street View modules on main).
+Status: **every named street with filler houses is profiled**: 107 per-street profiles here, plus the 6 Street View modules on main.
+525 filler buildings sit more than 45 m from any named road and keep their generic look.
 
 ## How it works
 
@@ -67,16 +68,15 @@ ul. Pszczyńska · Rynek & ul. Jana Pawła II · ul. Stefana Okrzei · ul. Świ�
 Filler houses that overlap those Street View buildings are removed
 by `overlapsStreetViewBuilding` in `src/world/maps/streets/`.
 
-## Next candidates (beyond 30)
+## Second pass (Dec 2026): all remaining streets
 
-Centre of each street's game houses as lat,lon (houses in brackets):
+83 more streets, grouped into map views around where the game places their houses. Highlights:
 
-ul. Stroma 50.17445,18.91069 (40) · ul. Rotmistrza Witolda Pileckiego 50.16512,18.91503 (38) ·
-ul. Ludwika Waryńskiego 50.17641,18.90380 (38) · ul. Poprzeczna 50.17841,18.91290 (37) ·
-ul. Katowicka 50.17465,18.90630 (36) · ul. Osiedle Grunwaldzkie 50.16760,18.91059 (34) ·
-ul. Wyzwolenia 50.17549,18.89574 (34) · ul. Mikołaja Kopernika 50.16247,18.89243 (32) ·
-ul. Wojciecha Rybickiego 50.16314,18.89453 (32) · ul. Nowa 50.16519,18.91385 (31) ·
-ul. Cmentarna 50.16620,18.91337 (30)
+- Prefab estates restyled as blocks: Osiedle Grunwaldzkie and Słowackiego (`forceStyle: domek → blok`).
+- Osiedle Mickiewicza: 1950s 3-storey blocks with steep terracotta hipped roofs, shown as tenements (`blok → kamienica`).
+- Industrial quarters (Wyzwolenia, Jasna, Reymonta, Rybnicka, Towarowa): grey, light-grey and rusty halls, red/claret houses.
+- Newer estates (Damrota, Miła): gabled terraces in claret and dark grey; Krokusów/Bratków hillside is notably red and orange.
+- Old-town leftovers (Rynek, Jana Pawła II, Prusa, Sądowa, Wyszyńskiego, …) use one shared tenement palette.
 
-Seen in passing but not yet profiled: Stroma (red and grey, gable/hipped mix like Krótka),
-Poprzeczna (like Plebiscytowa), Kopernika and Rybickiego (like Przyjaciół: square hipped houses).
+Seen only from a distance: ul. Filaretów (2 houses), styled like neighbouring Dębowa.
+Shared building blocks (`HOUSE_KOSTKA`, `HOUSE_RED_HILLSIDE`, `TENEMENT_OLD_TOWN`, …) sit above the profile list.
