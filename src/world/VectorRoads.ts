@@ -198,26 +198,36 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
               float markTrim = min(baseTrim, edgeLen * 0.38);
               float inLaneZone = smoothstep(markTrim - 0.15, markTrim + 0.15, dEnd);
 
-              if (roadW >= 7.5) {
-                float outerLine = aaBand(absLat, halfW - 0.32, 0.075) * inLaneZone;
-                col = mix(col, vec3(0.91, 0.93, 0.95), outerLine * 0.9);
-              }
+              if (lanes > -0.5) {
+                if (roadW >= 7.5) {
+                  float outerLine = aaBand(absLat, halfW - 0.32, 0.075) * inLaneZone;
+                  col = mix(col, vec3(0.91, 0.93, 0.95), outerLine * 0.9);
+                }
 
-              if (lanes > 1.5) {
-                float wLeft = aaBand(lat, -0.13, 0.06);
-                float wRight = aaBand(lat, 0.13, 0.06);
-                float doubleWhite = max(wLeft, wRight) * inLaneZone;
-                col = mix(col, vec3(0.93, 0.95, 0.97), doubleWhite);
+                if (lanes > 2.5) {
+                  // 1-way 2-lane carriageway: single dashed white lane divider down the center
+                  float dashPhase = fract(distStart / 8.0);
+                  float dashMask = aaRange(dashPhase, 0.15, 0.55);
+                  float laneLine = aaBand(lat, 0.0, 0.07) * dashMask * inLaneZone;
+                  col = mix(col, vec3(0.91, 0.93, 0.95), laneLine * 0.92);
+                } else if (lanes > 1.5) {
+                  // 2-way 2-lane-per-dir avenue/highway: double solid white centerline + dashed lane dividers
+                  float wLeft = aaBand(lat, -0.13, 0.06);
+                  float wRight = aaBand(lat, 0.13, 0.06);
+                  float doubleWhite = max(wLeft, wRight) * inLaneZone;
+                  col = mix(col, vec3(0.93, 0.95, 0.97), doubleWhite);
 
-                float dashPhase = fract(distStart / 8.0);
-                float dashMask = aaRange(dashPhase, 0.15, 0.55);
-                float laneLine = aaBand(absLat, halfW * 0.5, 0.07) * dashMask * inLaneZone;
-                col = mix(col, vec3(0.91, 0.93, 0.95), laneLine * 0.92);
-              } else if (roadW >= 7.0) {
-                float dashPhase = fract(distStart / 6.0);
-                float dashMask = aaRange(dashPhase, 0.18, 0.58);
-                float centerDash = aaBand(lat, 0.0, 0.065) * dashMask * inLaneZone;
-                col = mix(col, vec3(0.91, 0.93, 0.95), centerDash * 0.92);
+                  float dashPhase = fract(distStart / 8.0);
+                  float dashMask = aaRange(dashPhase, 0.15, 0.55);
+                  float laneLine = aaBand(absLat, halfW * 0.5, 0.07) * dashMask * inLaneZone;
+                  col = mix(col, vec3(0.91, 0.93, 0.95), laneLine * 0.92);
+                } else if (lanes > 0.5 && roadW >= 7.0) {
+                  // 2-way 1-lane-per-dir street: dashed white centerline
+                  float dashPhase = fract(distStart / 6.0);
+                  float dashMask = aaRange(dashPhase, 0.18, 0.58);
+                  float centerDash = aaBand(lat, 0.0, 0.065) * dashMask * inLaneZone;
+                  col = mix(col, vec3(0.91, 0.93, 0.95), centerDash * 0.92);
+                }
               }
 
               if (nearLight > 0.5 && edgeLen > curbTrim * 2.0 + 7.5) {
@@ -546,6 +556,22 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     return 1.0;
   };
 
+  const getLanesMode = (edge: (typeof map.graph.edges)[number]): number => {
+    if (!isMikolow) return edge.lanesPerDir;
+    if (edge.isOneWay) {
+      return edge.lanesPerDir >= 2 ? 3.0 : 0.0;
+    }
+    return edge.lanesPerDir;
+  };
+
+  interface EdgeSideClip {
+    /** Bisector angle tangent tan(dTheta/2) on left/right side at start or end of edge */
+    startLeftTan?: number;
+    startRightTan?: number;
+    endLeftTan?: number;
+    endRightTan?: number;
+  }
+
   interface NodeArm {
     edge: (typeof map.graph.edges)[number];
     ux: number;
@@ -561,13 +587,221 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     edgeLen: number;
     trim: number;
     styleCode: number;
+    /** Active acute-fork bisector tangent on arm's left/right side looking outward from this node */
+    clipLeftTan?: number;
+    clipRightTan?: number;
+  }
+
+  interface RoundaboutInfo {
+    id: string;
+    cx: number;
+    cz: number;
+    ringW: number;
+    halfRing: number;
+    avgR: number;
+    nodeSet: Set<string>;
+    sampleRadiusAtAngle: (ang: number) => number;
+    styleCode: number;
   }
 
   const nodeArms = new Map<string, NodeArm[]>();
   const edgeTrims = new Map<string, { startTrim: number; endTrim: number }>();
+  const edgeClips = new Map<string, EdgeSideClip>();
+
+  const setEdgeClip = (
+    edgeId: string,
+    isForward: boolean,
+    armSide: 'left' | 'right',
+    tanHalf: number
+  ): void => {
+    let clip = edgeClips.get(edgeId);
+    if (!clip) {
+      clip = {};
+      edgeClips.set(edgeId, clip);
+    }
+    if (isForward) {
+      if (armSide === 'left') {
+        clip.startLeftTan = clip.startLeftTan !== undefined ? Math.min(clip.startLeftTan, tanHalf) : tanHalf;
+      } else {
+        clip.startRightTan = clip.startRightTan !== undefined ? Math.min(clip.startRightTan, tanHalf) : tanHalf;
+      }
+    } else {
+      // Looking backward along edge (to -> from): arm left = edge endRight, arm right = edge endLeft
+      if (armSide === 'left') {
+        clip.endRightTan = clip.endRightTan !== undefined ? Math.min(clip.endRightTan, tanHalf) : tanHalf;
+      } else {
+        clip.endLeftTan = clip.endLeftTan !== undefined ? Math.min(clip.endLeftTan, tanHalf) : tanHalf;
+      }
+    }
+  };
+
+  const evalClippedCrossSection = (
+    edgeId: string,
+    len: number,
+    halfW: number,
+    leftCurbW: number,
+    rightCurbW: number,
+    distStart: number
+  ): {
+    leftAsph: number;
+    rightAsph: number;
+    leftCurb: number;
+    rightCurb: number;
+    leftClipped: boolean;
+    rightClipped: boolean;
+  } => {
+    const clip = edgeClips.get(edgeId);
+    if (!clip) {
+      return {
+        leftAsph: halfW,
+        rightAsph: halfW,
+        leftCurb: leftCurbW,
+        rightCurb: rightCurbW,
+        leftClipped: false,
+        rightClipped: false,
+      };
+    }
+    const distEnd = Math.max(0, len - distStart);
+    let maxL = Infinity;
+    if (clip.startLeftTan !== undefined) maxL = Math.min(maxL, Math.max(0, distStart) * clip.startLeftTan);
+    if (clip.endLeftTan !== undefined) maxL = Math.min(maxL, distEnd * clip.endLeftTan);
+    let maxR = Infinity;
+    if (clip.startRightTan !== undefined) maxR = Math.min(maxR, Math.max(0, distStart) * clip.startRightTan);
+    if (clip.endRightTan !== undefined) maxR = Math.min(maxR, distEnd * clip.endRightTan);
+
+    const leftClipped = maxL < halfW + 0.75;
+    const rightClipped = maxR < halfW + 0.75;
+    const leftAsph = Math.max(0.02, Math.min(halfW, maxL));
+    const rightAsph = Math.max(0.02, Math.min(halfW, maxR));
+    const leftCurb = leftClipped ? 0 : Math.max(0, Math.min(leftCurbW, maxL - leftAsph));
+    const rightCurb = rightClipped ? 0 : Math.max(0, Math.min(rightCurbW, maxR - rightAsph));
+    return { leftAsph, rightAsph, leftCurb, rightCurb, leftClipped, rightClipped };
+  };
+
+  /** Evaluates clipped left/right asphalt & curb widths at distance `d` outward from `nodeId` along `arm`. */
+  const evalArmCrossSection = (
+    arm: NodeArm,
+    nodeId: string,
+    dFromNode: number
+  ): {
+    leftW: number;
+    rightW: number;
+    leftCurb: number;
+    rightCurb: number;
+    leftClipped: boolean;
+    rightClipped: boolean;
+  } => {
+    const isForward = arm.edge.from === nodeId;
+    const distStart = isForward ? dFromNode : arm.edgeLen - dFromNode;
+    const edgeLeftCurb = isForward ? arm.leftCurbW : arm.rightCurbW;
+    const edgeRightCurb = isForward ? arm.rightCurbW : arm.leftCurbW;
+    const cs = evalClippedCrossSection(
+      arm.edge.id,
+      arm.edgeLen,
+      arm.halfW,
+      edgeLeftCurb,
+      edgeRightCurb,
+      distStart
+    );
+    if (isForward) {
+      return {
+        leftW: cs.leftAsph,
+        rightW: cs.rightAsph,
+        leftCurb: cs.leftCurb,
+        rightCurb: cs.rightCurb,
+        leftClipped: cs.leftClipped,
+        rightClipped: cs.rightClipped,
+      };
+    }
+    return {
+      leftW: cs.rightAsph,
+      rightW: cs.leftAsph,
+      leftCurb: cs.rightCurb,
+      rightCurb: cs.leftCurb,
+      leftClipped: cs.rightClipped,
+      rightClipped: cs.leftClipped,
+    };
+  };
 
   for (const e of map.graph.edges) {
     edgeTrims.set(e.id, { startTrim: 0, endTrim: 0 });
+  }
+
+  // Group roundabout edges and precompute roundabout geometry BEFORE computing node/approach trims
+  const roundabouts = new Map<string, Array<(typeof map.graph.edges)[number]>>();
+  for (const e of map.graph.edges) {
+    if (e.isRoundabout && e.roundaboutId) {
+      let list = roundabouts.get(e.roundaboutId);
+      if (!list) {
+        list = [];
+        roundabouts.set(e.roundaboutId, list);
+      }
+      list.push(e);
+    }
+  }
+
+  const roundaboutNodeIds = new Set<string>();
+  const roundaboutInfos: RoundaboutInfo[] = [];
+
+  for (const [rbId, rbEdges] of roundabouts.entries()) {
+    const rbNodeSet = new Set<string>();
+    let sumW = 0;
+    for (const e of rbEdges) {
+      rbNodeSet.add(e.from);
+      rbNodeSet.add(e.to);
+      sumW += e.width;
+    }
+    const center = rbEdges[0].roundaboutCenter;
+    const rbNodes = Array.from(rbNodeSet)
+      .map((id) => map.graph.getNode(id)!)
+      .filter(Boolean);
+    if (rbNodes.length < 3) continue;
+
+    const cx = center ? center.x : rbNodes.reduce((s, n) => s + n.x, 0) / rbNodes.length;
+    const cz = center ? center.z : rbNodes.reduce((s, n) => s + n.z, 0) / rbNodes.length;
+
+    const nodePolar = rbNodes
+      .map((n) => ({
+        ang: Math.atan2(n.z - cz, n.x - cx),
+        rad: Math.hypot(n.x - cx, n.z - cz),
+      }))
+      .sort((a, b) => a.ang - b.ang);
+
+    const sampleRadiusAtAngle = (ang: number): number => {
+      if (nodePolar.length === 0) return center?.radius ?? 12;
+      let a = ang;
+      while (a < nodePolar[0].ang) a += Math.PI * 2;
+      while (a >= nodePolar[0].ang + Math.PI * 2) a -= Math.PI * 2;
+      for (let i = 0; i < nodePolar.length; i++) {
+        const p0 = nodePolar[i];
+        const p1 = nodePolar[(i + 1) % nodePolar.length];
+        const a0 = p0.ang;
+        const a1 = i + 1 < nodePolar.length ? p1.ang : p1.ang + Math.PI * 2;
+        if (a >= a0 && a <= a1) {
+          const t = (a - a0) / Math.max(0.0001, a1 - a0);
+          return p0.rad + (p1.rad - p0.rad) * t;
+        }
+      }
+      return nodePolar[0].rad;
+    };
+
+    const ringW = Math.max(7.0, sumW / rbEdges.length);
+    const halfRing = ringW * 0.5;
+    const avgR = nodePolar.reduce((s, p) => s + p.rad, 0) / nodePolar.length;
+    const rbStyle = computeStyleCode(rbEdges[0], cx, cz, cx, cz, 2.0);
+    for (const nid of rbNodeSet) roundaboutNodeIds.add(nid);
+
+    roundaboutInfos.push({
+      id: rbId,
+      cx,
+      cz,
+      ringW,
+      halfRing,
+      avgR,
+      nodeSet: rbNodeSet,
+      sampleRadiusAtAngle,
+      styleCode: rbStyle,
+    });
   }
 
   for (const node of map.graph.nodes.values()) {
@@ -626,6 +860,11 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     arms.sort((a, b) => a.angle - b.angle);
     nodeArms.set(node.id, arms);
 
+    if (roundaboutNodeIds.has(node.id)) {
+      // Roundabout node approach trims are computed after acute-fork clips are registered
+      continue;
+    }
+
     if (arms.length === 2) {
       const a0 = arms[0];
       const a1 = arms[1];
@@ -664,9 +903,20 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
 
         let dTheta = a1.angle - a0.angle;
         if (dTheta <= 0) dTheta += Math.PI * 2;
-        const sinT = Math.sin(dTheta);
+        const nextIdx = (i + 1) % arms.length;
 
-        if (Math.abs(sinT) >= 0.18) {
+        if (dTheta > 0.04 && dTheta < 1.15) {
+          // Acute Y-fork / roundabout splitter: register per-slice bisector clip instead of inflating trim to 30–50m
+          const tanHalf = Math.tan(dTheta * 0.5);
+          a0.clipRightTan = a0.clipRightTan !== undefined ? Math.min(a0.clipRightTan, tanHalf) : tanHalf;
+          a1.clipLeftTan = a1.clipLeftTan !== undefined ? Math.min(a1.clipLeftTan, tanHalf) : tanHalf;
+          setEdgeClip(a0.edge.id, a0.edge.from === node.id, 'right', tanHalf);
+          setEdgeClip(a1.edge.id, a1.edge.from === node.id, 'left', tanHalf);
+
+          const compactTrim = Math.min(maxHalfW + 1.2, Math.min(a0.edgeLen, a1.edgeLen) * 0.25);
+          minTrims[i] = Math.max(minTrims[i], compactTrim);
+          minTrims[nextIdx] = Math.max(minTrims[nextIdx], compactTrim);
+        } else if (Math.abs(Math.sin(dTheta)) >= 0.18) {
           const hit = rayRayIntersect2D(
             node.x + r0x * a0.halfW,
             node.z + r0z * a0.halfW,
@@ -682,7 +932,6 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
             const tReq = Math.min(cap, Math.max(0, hit.t) + filletR);
             const sReq = Math.min(cap, Math.max(0, hit.s) + filletR);
             minTrims[i] = Math.max(minTrims[i], tReq);
-            const nextIdx = (i + 1) % arms.length;
             minTrims[nextIdx] = Math.max(minTrims[nextIdx], sReq);
           }
         }
@@ -699,55 +948,58 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     }
   }
 
-  // Group roundabout edges by roundaboutId and precompute roundabout geometry & approach trims
-  const roundabouts = new Map<string, Array<(typeof map.graph.edges)[number]>>();
-  for (const e of map.graph.edges) {
-    if (e.isRoundabout && e.roundaboutId) {
-      let list = roundabouts.get(e.roundaboutId);
-      if (!list) {
-        list = [];
-        roundabouts.set(e.roundaboutId, list);
-      }
-      list.push(e);
-    }
-  }
-
-  const roundaboutNodeIds = new Set<string>();
-  for (const rbEdges of roundabouts.values()) {
-    const rbNodeSet = new Set<string>();
-    let sumW = 0;
-    for (const e of rbEdges) {
-      rbNodeSet.add(e.from);
-      rbNodeSet.add(e.to);
-      sumW += e.width;
-    }
-    const center = rbEdges[0].roundaboutCenter;
-    const rbNodes = Array.from(rbNodeSet)
-      .map((id) => map.graph.getNode(id)!)
-      .filter(Boolean);
-    if (rbNodes.length < 3) continue;
-
-    const cx = center ? center.x : rbNodes.reduce((s, n) => s + n.x, 0) / rbNodes.length;
-    const cz = center ? center.z : rbNodes.reduce((s, n) => s + n.z, 0) / rbNodes.length;
-    const ringW = Math.max(7.0, sumW / rbEdges.length);
-    const halfRing = ringW * 0.5;
-
-    for (const nid of rbNodeSet) {
-      roundaboutNodeIds.add(nid);
+  // Exact roundabout approach trims (now that acute-fork bisector clips are registered!)
+  for (const rb of roundaboutInfos) {
+    for (const nid of rb.nodeSet) {
+      const rbNode = map.graph.getNode(nid);
+      if (!rbNode) continue;
       const arms = nodeArms.get(nid) ?? [];
       for (const arm of arms) {
-        const trim = Math.min(arm.edgeLen * 0.42, halfRing + 0.35);
-        arm.trim = trim;
+        const rx = -arm.uz;
+        const rz = arm.ux;
+        const maxSearch = Math.min(arm.edgeLen, rb.halfRing + 16.0);
+        let chosenTrim = Math.min(arm.edgeLen, rb.halfRing + 1.0);
+        for (let d = rb.halfRing + 0.5; d <= maxSearch + 0.01; d += 0.25) {
+          const dClamped = Math.min(d, maxSearch);
+          const cs = evalArmCrossSection(arm, nid, dClamped);
+          const mx = rbNode.x + arm.ux * dClamped;
+          const mz = rbNode.z + arm.uz * dClamped;
+          const lx = mx - rx * (cs.leftW + cs.leftCurb);
+          const lz = mz - rz * (cs.leftW + cs.leftCurb);
+          const rpx = mx + rx * (cs.rightW + cs.rightCurb);
+          const rpz = mz + rz * (cs.rightW + cs.rightCurb);
+          const alx = mx - rx * cs.leftW;
+          const alz = mz - rz * cs.leftW;
+          const arx = mx + rx * cs.rightW;
+          const arz = mz + rz * cs.rightW;
+
+          const clearPt = (px: number, pz: number, margin: number): boolean => {
+            const ang = Math.atan2(pz - rb.cz, px - rb.cx);
+            const rOut = rb.sampleRadiusAtAngle(ang) + rb.halfRing;
+            return Math.hypot(px - rb.cx, pz - rb.cz) >= rOut + margin;
+          };
+
+          if (
+            clearPt(mx, mz, 0.55) &&
+            clearPt(alx, alz, 0.55) &&
+            clearPt(arx, arz, 0.55) &&
+            clearPt(lx, lz, 0.15) &&
+            clearPt(rpx, rpz, 0.15)
+          ) {
+            chosenTrim = dClamped;
+            break;
+          }
+          chosenTrim = dClamped;
+        }
+        arm.trim = chosenTrim;
         const et = edgeTrims.get(arm.edge.id)!;
-        if (arm.edge.from === nid) et.startTrim = trim;
-        else et.endTrim = trim;
+        if (arm.edge.from === nid) et.startTrim = chosenTrim;
+        else et.endTrim = chosenTrim;
       }
     }
-    void cx;
-    void cz;
   }
 
-  // Global Edge-Length Sync Pass: ensure startTrim + endTrim <= 0.90 * len and sync back to arm.trim
+  // Global Edge-Length Sync Pass: keep roundabout trims intact first, then scale startTrim+endTrim <= 0.90*len
   for (const e of map.graph.edges) {
     if (e.isShortcut || e.isRoundabout) continue;
     const a = map.graph.getNode(e.from);
@@ -757,11 +1009,21 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     if (len < 0.5) continue;
 
     const et = edgeTrims.get(e.id)!;
+    const fromIsRb = roundaboutNodeIds.has(e.from);
+    const toIsRb = roundaboutNodeIds.has(e.to);
     const totalTrim = et.startTrim + et.endTrim;
     if (totalTrim > len * 0.9) {
-      const scale = (len * 0.9) / totalTrim;
-      et.startTrim *= scale;
-      et.endTrim *= scale;
+      if (fromIsRb && !toIsRb) {
+        et.startTrim = Math.min(et.startTrim, len);
+        et.endTrim = Math.max(0, Math.min(et.endTrim, len - et.startTrim));
+      } else if (toIsRb && !fromIsRb) {
+        et.endTrim = Math.min(et.endTrim, len);
+        et.startTrim = Math.max(0, Math.min(et.startTrim, len - et.endTrim));
+      } else {
+        const scale = (len * 0.9) / totalTrim;
+        et.startTrim *= scale;
+        et.endTrim *= scale;
+      }
     }
 
     const fromArms = nodeArms.get(e.from);
@@ -775,6 +1037,61 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       for (const arm of toArms) {
         if (arm.edge.id === e.id) arm.trim = et.endTrim;
       }
+    }
+  }
+
+  // Precompute non-shortcut, non-roundabout segments for parallel-carriageway side clearance clipping
+  interface ParallelSeg {
+    id: string;
+    from: string;
+    to: string;
+    ax: number;
+    az: number;
+    bx: number;
+    bz: number;
+    dx: number;
+    dz: number;
+    lenSq: number;
+    dirX: number;
+    dirZ: number;
+    halfW: number;
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  }
+  const parallelSegs: ParallelSeg[] = [];
+  if (isMikolow) {
+    for (const e of map.graph.edges) {
+      if (e.isShortcut || e.isRoundabout) continue;
+      const a = map.graph.getNode(e.from);
+      const b = map.graph.getNode(e.to);
+      if (!a || !b) continue;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lenSq = dx * dx + dz * dz;
+      const len = Math.sqrt(lenSq);
+      if (len < 0.5) continue;
+      const pad = e.width * 0.5 + 14;
+      parallelSegs.push({
+        id: e.id,
+        from: e.from,
+        to: e.to,
+        ax: a.x,
+        az: a.z,
+        bx: b.x,
+        bz: b.z,
+        dx,
+        dz,
+        lenSq,
+        dirX: dx / len,
+        dirZ: dz / len,
+        halfW: e.width * 0.5,
+        minX: Math.min(a.x, b.x) - pad,
+        maxX: Math.max(a.x, b.x) + pad,
+        minZ: Math.min(a.z, b.z) - pad,
+        maxZ: Math.max(a.z, b.z) + pad,
+      });
     }
   }
 
@@ -821,85 +1138,220 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const trimmedLen = len - startTrim - endTrim;
     if (trimmedLen < 0.05) continue;
 
-    let isFlat = false;
-    if (!isMikolow) {
-      isFlat =
-        Math.abs(a.x) <= 650 &&
-        Math.abs(a.z) <= 650 &&
-        Math.abs(b.x) <= 650 &&
-        Math.abs(b.z) <= 650;
-    } else {
-      let minH = Infinity;
-      let maxH = -Infinity;
-      for (let k = 0; k <= 4; k++) {
-        const t = (startTrim + trimmedLen * (k / 4)) / len;
-        const cx = a.x + dx * t;
-        const cz = a.z + dz * t;
-        const hC = hm.sample(cx, cz);
-        const hL = hm.sample(cx - rx * leftTotalHalf, cz - rz * leftTotalHalf);
-        const hR = hm.sample(cx + rx * rightTotalHalf, cz + rz * rightTotalHalf);
-        minH = Math.min(minH, hC, hL, hR);
-        maxH = Math.max(maxH, hC, hL, hR);
+    // Find nearby parallel non-incident segments (e.g. dual carriageways, parallel bus bays)
+    const nearbyParallel: ParallelSeg[] = [];
+    if (isMikolow) {
+      const eMinX = Math.min(a.x, b.x);
+      const eMaxX = Math.max(a.x, b.x);
+      const eMinZ = Math.min(a.z, b.z);
+      const eMaxZ = Math.max(a.z, b.z);
+      for (const ps of parallelSegs) {
+        if (ps.id === e.id) continue;
+        if (ps.from === e.from || ps.from === e.to || ps.to === e.from || ps.to === e.to) continue;
+        if (eMaxX < ps.minX || eMinX > ps.maxX || eMaxZ < ps.minZ || eMinZ > ps.maxZ) continue;
+        if (Math.abs(dirX * ps.dirX + dirZ * ps.dirZ) < 0.78) continue;
+        nearbyParallel.push(ps);
       }
-      isFlat = maxH - minH < 0.08;
     }
 
-    let latOffsets: number[];
-    if (!isAsymmetric) {
-      const totalHalf = halfW + leftCurbW;
-      latOffsets = isFlat
-        ? [-totalHalf, totalHalf]
-        : leftCurbW >= 2.0
-          ? [-totalHalf, -halfW, 0, halfW, totalHalf]
-          : [-totalHalf, 0, totalHalf];
-    } else {
-      latOffsets = [];
-      if (leftCurbW > 0.01) latOffsets.push(-leftTotalHalf);
-      latOffsets.push(-halfW);
-      if (!isFlat) latOffsets.push(0);
-      latOffsets.push(halfW);
-      if (rightCurbW > 0.01) latOffsets.push(rightTotalHalf);
-    }
-    const cols = latOffsets.length;
-    const stepLen = isMikolow ? 8.0 : 10.0;
-    const steps = isFlat ? 1 : Math.max(2, Math.ceil(trimmedLen / stepLen));
-    const baseVertex = positions.length / 3;
+    const clip = edgeClips.get(e.id);
+    const hasClip = Boolean(clip) || nearbyParallel.length > 0;
+    const lanesMode = getLanesMode(e);
     const startLight = a.hasTrafficLight ? 1 : 0;
     const endLight = b.hasTrafficLight ? 1 : 0;
     const styleCode = computeStyleCode(e, a.x, a.z, b.x, b.z, maxCurbW);
-
     const shaderStartTrim = !isMikolow ? (e.width > 14.0 ? 9.2 : 8.2) : startTrim;
     const shaderEndTrim = !isMikolow ? (e.width > 14.0 ? 9.2 : 8.2) : endTrim;
 
-    for (let s = 0; s <= steps; s++) {
-      const distStart = startTrim + trimmedLen * (s / steps);
-      const distEnd = len - distStart;
-      const t = distStart / len;
-      const cx = a.x + dx * t;
-      const cz = a.z + dz * t;
-
-      for (let c = 0; c < cols; c++) {
-        const lat = latOffsets[c];
-        const vx = cx + rx * lat;
-        const vz = cz + rz * lat;
-        const vy = hm.sample(vx, vz) + visualLift;
-        const vertCurbW = lat < 0 ? leftCurbW : lat > 0 ? rightCurbW : maxCurbW;
-
-        positions.push(vx, vy, vz);
-        roadData.push(lat, distStart, distEnd, e.width);
-        roadFlags.push(e.lanesPerDir, startLight, endLight);
-        roadStyle.push(vertCurbW, shaderStartTrim, shaderEndTrim, styleCode);
+    if (!hasClip) {
+      let isFlat = false;
+      if (!isMikolow) {
+        isFlat =
+          Math.abs(a.x) <= 650 &&
+          Math.abs(a.z) <= 650 &&
+          Math.abs(b.x) <= 650 &&
+          Math.abs(b.z) <= 650;
+      } else {
+        let minH = Infinity;
+        let maxH = -Infinity;
+        for (let k = 0; k <= 4; k++) {
+          const t = (startTrim + trimmedLen * (k / 4)) / len;
+          const cx = a.x + dx * t;
+          const cz = a.z + dz * t;
+          const hC = hm.sample(cx, cz);
+          const hL = hm.sample(cx - rx * leftTotalHalf, cz - rz * leftTotalHalf);
+          const hR = hm.sample(cx + rx * rightTotalHalf, cz + rz * rightTotalHalf);
+          minH = Math.min(minH, hC, hL, hR);
+          maxH = Math.max(maxH, hC, hL, hR);
+        }
+        isFlat = maxH - minH < 0.08;
       }
-    }
 
-    for (let s = 0; s < steps; s++) {
-      for (let c = 0; c < cols - 1; c++) {
-        const i00 = baseVertex + s * cols + c;
-        const i01 = baseVertex + s * cols + (c + 1);
-        const i10 = baseVertex + (s + 1) * cols + c;
-        const i11 = baseVertex + (s + 1) * cols + (c + 1);
-        pushUpTri(indices, positions, i00, i01, i11);
-        pushUpTri(indices, positions, i00, i11, i10);
+      let latOffsets: number[];
+      if (!isAsymmetric) {
+        const totalHalf = halfW + leftCurbW;
+        latOffsets = isFlat
+          ? [-totalHalf, totalHalf]
+          : leftCurbW >= 2.0
+            ? [-totalHalf, -halfW, 0, halfW, totalHalf]
+            : [-totalHalf, 0, totalHalf];
+      } else {
+        latOffsets = [];
+        if (leftCurbW > 0.01) latOffsets.push(-leftTotalHalf);
+        latOffsets.push(-halfW);
+        if (!isFlat) latOffsets.push(0);
+        latOffsets.push(halfW);
+        if (rightCurbW > 0.01) latOffsets.push(rightTotalHalf);
+      }
+      const cols = latOffsets.length;
+      const stepLen = isMikolow ? 8.0 : 10.0;
+      const steps = isFlat ? 1 : Math.max(2, Math.ceil(trimmedLen / stepLen));
+      const baseVertex = positions.length / 3;
+
+      for (let s = 0; s <= steps; s++) {
+        const distStart = startTrim + trimmedLen * (s / steps);
+        const distEnd = len - distStart;
+        const t = distStart / len;
+        const cx = a.x + dx * t;
+        const cz = a.z + dz * t;
+
+        for (let c = 0; c < cols; c++) {
+          const lat = latOffsets[c];
+          const vx = cx + rx * lat;
+          const vz = cz + rz * lat;
+          const vy = hm.sample(vx, vz) + visualLift;
+          const vertCurbW = lat < -1e-4 ? leftCurbW : lat > 1e-4 ? rightCurbW : 0;
+
+          positions.push(vx, vy, vz);
+          roadData.push(lat, distStart, distEnd, e.width);
+          roadFlags.push(lanesMode, startLight, endLight);
+          roadStyle.push(vertCurbW, shaderStartTrim, shaderEndTrim, styleCode);
+        }
+      }
+
+      for (let s = 0; s < steps; s++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const i00 = baseVertex + s * cols + c;
+          const i01 = baseVertex + s * cols + (c + 1);
+          const i10 = baseVertex + (s + 1) * cols + c;
+          const i11 = baseVertex + (s + 1) * cols + (c + 1);
+          pushUpTri(indices, positions, i00, i01, i11);
+          pushUpTri(indices, positions, i00, i11, i10);
+        }
+      }
+    } else {
+      // Bisector-clipped ribbon (acute Y-fork / roundabout splitter): fine slices + exact separation points
+      const stepLen = 3.5;
+      const baseSteps = Math.max(2, Math.ceil(trimmedLen / stepLen));
+      const rawDists: number[] = [];
+      for (let s = 0; s <= baseSteps; s++) {
+        rawDists.push(startTrim + trimmedLen * (s / baseSteps));
+      }
+      const addSepDist = (d: number) => {
+        if (d > startTrim + 0.15 && d < len - endTrim - 0.15) rawDists.push(d);
+      };
+      if (clip?.startLeftTan) {
+        addSepDist(halfW / clip.startLeftTan);
+        addSepDist((halfW + leftCurbW) / clip.startLeftTan);
+      }
+      if (clip?.startRightTan) {
+        addSepDist(halfW / clip.startRightTan);
+        addSepDist((halfW + rightCurbW) / clip.startRightTan);
+      }
+      if (clip?.endLeftTan) {
+        addSepDist(len - halfW / clip.endLeftTan);
+        addSepDist(len - (halfW + leftCurbW) / clip.endLeftTan);
+      }
+      if (clip?.endRightTan) {
+        addSepDist(len - halfW / clip.endRightTan);
+        addSepDist(len - (halfW + rightCurbW) / clip.endRightTan);
+      }
+      rawDists.sort((u, v) => u - v);
+      const sVals: number[] = [];
+      for (const d of rawDists) {
+        if (sVals.length === 0 || d - sVals[sVals.length - 1] > 0.12) {
+          sVals.push(d);
+        }
+      }
+      if (sVals[sVals.length - 1] < len - endTrim - 0.01) {
+        sVals[sVals.length - 1] = len - endTrim;
+      }
+
+      const cols = 5;
+      const baseVertex = positions.length / 3;
+      for (let s = 0; s < sVals.length; s++) {
+        const distStart = sVals[s];
+        const distEnd = len - distStart;
+        const t = distStart / len;
+        const cx = a.x + dx * t;
+        const cz = a.z + dz * t;
+        const cs = evalClippedCrossSection(e.id, len, halfW, leftCurbW, rightCurbW, distStart);
+        let leftAsph = cs.leftAsph;
+        let rightAsph = cs.rightAsph;
+        let leftCurb = cs.leftCurb;
+        let rightCurb = cs.rightCurb;
+
+        if (nearbyParallel.length > 0) {
+          let maxL = leftAsph + leftCurb;
+          let maxR = rightAsph + rightCurb;
+          for (const ps of nearbyParallel) {
+            const projT = ((cx - ps.ax) * ps.dx + (cz - ps.az) * ps.dz) / ps.lenSq;
+            if (projT < -0.05 || projT > 1.05) continue;
+            const ct = Math.max(0, Math.min(1, projT));
+            const px = ps.ax + ps.dx * ct;
+            const pz = ps.az + ps.dz * ct;
+            const vx = px - cx;
+            const vz = pz - cz;
+            const d = Math.hypot(vx, vz);
+            if (d < 0.2 || d > halfW + ps.halfW + 6.0) continue;
+            const sideDot = vx * rx + vz * rz;
+            const avail = d * (halfW / (halfW + ps.halfW)) - 0.04;
+            if (sideDot < 0) {
+              maxL = Math.min(maxL, avail);
+            } else {
+              maxR = Math.min(maxR, avail);
+            }
+          }
+          if (maxL < leftAsph + leftCurb) {
+            leftAsph = Math.max(0.05, Math.min(leftAsph, maxL));
+            leftCurb = maxL < halfW + 0.5 ? 0 : Math.max(0, Math.min(leftCurb, maxL - leftAsph));
+          }
+          if (maxR < rightAsph + rightCurb) {
+            rightAsph = Math.max(0.05, Math.min(rightAsph, maxR));
+            rightCurb = maxR < halfW + 0.5 ? 0 : Math.max(0, Math.min(rightCurb, maxR - rightAsph));
+          }
+        }
+
+        const lats = [
+          -(leftAsph + leftCurb),
+          -leftAsph,
+          0,
+          rightAsph,
+          rightAsph + rightCurb,
+        ];
+        const curbWs = [leftCurb, leftCurb, 0, rightCurb, rightCurb];
+
+        for (let c = 0; c < cols; c++) {
+          const lat = lats[c];
+          const vx = cx + rx * lat;
+          const vz = cz + rz * lat;
+          const vy = hm.sample(vx, vz) + visualLift;
+          positions.push(vx, vy, vz);
+          roadData.push(lat, distStart, distEnd, e.width);
+          roadFlags.push(lanesMode, startLight, endLight);
+          roadStyle.push(curbWs[c], shaderStartTrim, shaderEndTrim, styleCode);
+        }
+      }
+
+      for (let s = 0; s < sVals.length - 1; s++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const i00 = baseVertex + s * cols + c;
+          const i01 = baseVertex + s * cols + (c + 1);
+          const i10 = baseVertex + (s + 1) * cols + c;
+          const i11 = baseVertex + (s + 1) * cols + (c + 1);
+          pushUpTri(indices, positions, i00, i01, i11);
+          pushUpTri(indices, positions, i00, i11, i10);
+        }
       }
     }
   }
@@ -909,53 +1361,10 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const islandCol: number[] = [];
   const islandIdx: number[] = [];
 
-  for (const rbEdges of roundabouts.values()) {
-    const rbNodeSet = new Set<string>();
-    let sumW = 0;
-    for (const e of rbEdges) {
-      rbNodeSet.add(e.from);
-      rbNodeSet.add(e.to);
-      sumW += e.width;
-    }
-    const center = rbEdges[0].roundaboutCenter;
-    const rbNodes = Array.from(rbNodeSet)
-      .map((id) => map.graph.getNode(id)!)
-      .filter(Boolean);
-    if (rbNodes.length < 3) continue;
-
-    const cx = center ? center.x : rbNodes.reduce((s, n) => s + n.x, 0) / rbNodes.length;
-    const cz = center ? center.z : rbNodes.reduce((s, n) => s + n.z, 0) / rbNodes.length;
-
-    const nodePolar = rbNodes
-      .map((n) => ({
-        ang: Math.atan2(n.z - cz, n.x - cx),
-        rad: Math.hypot(n.x - cx, n.z - cz),
-      }))
-      .sort((a, b) => a.ang - b.ang);
-
-    const sampleRadiusAtAngle = (ang: number): number => {
-      if (nodePolar.length === 0) return center?.radius ?? 12;
-      let a = ang;
-      while (a < nodePolar[0].ang) a += Math.PI * 2;
-      while (a >= nodePolar[0].ang + Math.PI * 2) a -= Math.PI * 2;
-      for (let i = 0; i < nodePolar.length; i++) {
-        const p0 = nodePolar[i];
-        const p1 = nodePolar[(i + 1) % nodePolar.length];
-        const a0 = p0.ang;
-        const a1 = i + 1 < nodePolar.length ? p1.ang : p1.ang + Math.PI * 2;
-        if (a >= a0 && a <= a1) {
-          const t = (a - a0) / Math.max(0.0001, a1 - a0);
-          return p0.rad + (p1.rad - p0.rad) * t;
-        }
-      }
-      return nodePolar[0].rad;
-    };
-
-    const ringW = Math.max(7.0, sumW / rbEdges.length);
-    const halfRing = ringW * 0.5;
+  for (const rb of roundaboutInfos) {
+    const { cx, cz, ringW, halfRing, avgR, sampleRadiusAtAngle } = rb;
     const segs = 48;
     const baseV = positions.length / 3;
-    const avgR = nodePolar.reduce((s, p) => s + p.rad, 0) / nodePolar.length;
     const totalCirc = Math.PI * 2 * avgR;
 
     for (let s = 0; s <= segs; s++) {
@@ -973,7 +1382,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         const vy = hm.sample(vx, vz) + visualLift;
         positions.push(vx, vy, vz);
         roadData.push(lat, distAlong, totalCirc - distAlong, ringW);
-        roadFlags.push(1, 0, 0);
+        // -1.0 suppresses crossing white centerlines/edge lines on Polish roundabout rings
+        roadFlags.push(isMikolow ? -1.0 : 1.0, 0, 0);
         roadStyle.push(0, 0, 0, isMikolow ? 1.0 : 0.0);
       }
     }
@@ -1137,7 +1547,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       const maxRightCurb = Math.max(startRightCurb, endRightCurb);
       const maxCurb = Math.max(maxLeftCurb, maxRightCurb);
       const styleCode = Math.max(a0.styleCode, a1.styleCode);
-      const lanes = Math.max(a0.edge.lanesPerDir, a1.edge.lanesPerDir);
+      const lanes = Math.max(getLanesMode(a0.edge), getLanesMode(a1.edge));
 
       // 5 lateral columns [-leftTotal, -halfW, 0, +halfW, +rightTotal] so both asphalt & asymmetric curbs blend cleanly
       const cols = 5;
@@ -1195,18 +1605,25 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         const r1x = -a1.uz;
         const r1z = a1.ux;
 
-        // Arm i mouth: Left corner -> Right corner (looking outward from node)
-        const p0Lx = node.x + a0.ux * a0.trim - r0x * a0.halfW;
-        const p0Lz = node.z + a0.uz * a0.trim - r0z * a0.halfW;
-        const p0Rx = node.x + a0.ux * a0.trim + r0x * a0.halfW;
-        const p0Rz = node.z + a0.uz * a0.trim + r0z * a0.halfW;
+        const cs0 = evalArmCrossSection(a0, node.id, a0.trim);
+        const cs1 = evalArmCrossSection(a1, node.id, a1.trim);
+
+        // Arm i mouth: Left corner -> Right corner (using exact bisector-clipped widths)
+        const p0Lx = node.x + a0.ux * a0.trim - r0x * cs0.leftW;
+        const p0Lz = node.z + a0.uz * a0.trim - r0z * cs0.leftW;
+        const p0Rx = node.x + a0.ux * a0.trim + r0x * cs0.rightW;
+        const p0Rz = node.z + a0.uz * a0.trim + r0z * cs0.rightW;
 
         // Next arm mouth Left corner
-        const p1Lx = node.x + a1.ux * a1.trim - r1x * a1.halfW;
-        const p1Lz = node.z + a1.uz * a1.trim - r1z * a1.halfW;
+        const p1Lx = node.x + a1.ux * a1.trim - r1x * cs1.leftW;
+        const p1Lz = node.z + a1.uz * a1.trim - r1z * cs1.leftW;
 
         boundaryAsphalt.push([p0Lx, p0Lz]);
         boundaryAsphalt.push([p0Rx, p0Rz]);
+
+        // Merged acute Y-fork corner: p0R and p1L meet on the bisector ray — straight join, zero curb inside!
+        const isMergedAcute = cs0.rightClipped || cs1.leftClipped;
+        if (isMergedAcute) continue;
 
         // Compute tangent-aligned quadratic Bezier control point from arm edge ray intersection
         const midCornerX = (p0Rx + p1Lx) * 0.5;
@@ -1223,8 +1640,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
           }
         }
 
-        const c0 = a0.rightCurbW;
-        const c1 = a1.leftCurbW;
+        const c0 = cs0.rightCurb;
+        const c1 = cs1.leftCurb;
         const hasCurb = Math.max(c0, c1) > 0.05;
         const cornerStyleCode = Math.max(a0.styleCode, a1.styleCode);
         const fBase = filletPos.length / 3;
@@ -1323,6 +1740,342 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
             pushUpTri(hubIdx, hubPos, cIdx, baseHub + next, baseHub + k);
           }
         }
+      }
+    }
+  }
+
+  // --- 2b. Flared Roundabout Entrance Aprons & Outer Perimeter Sidewalk Collars ---
+  const rayToOuterRingAngle = (
+    rb: RoundaboutInfo,
+    px: number,
+    pz: number,
+    dx: number,
+    dz: number
+  ): number => {
+    let angGuess = Math.atan2(pz - rb.cz, px - rb.cx);
+    for (let iter = 0; iter < 2; iter++) {
+      const rOut = rb.sampleRadiusAtAngle(angGuess) + rb.halfRing;
+      const ox = px - rb.cx;
+      const oz = pz - rb.cz;
+      const b = 2 * (ox * dx + oz * dz);
+      const c = ox * ox + oz * oz - rOut * rOut;
+      const disc = b * b - 4 * c;
+      if (disc >= 0) {
+        const t = (-b - Math.sqrt(disc)) * 0.5;
+        if (t > 0 && t < 35) {
+          angGuess = Math.atan2(oz + dz * t, ox + dx * t);
+        }
+      }
+    }
+    return angGuess;
+  };
+
+  const unwrapNear = (ang: number, ref: number): number => {
+    let a = ang;
+    while (a - ref > Math.PI) a -= Math.PI * 2;
+    while (a - ref < -Math.PI) a += Math.PI * 2;
+    return a;
+  };
+
+  for (const rb of roundaboutInfos) {
+    interface RbApproach {
+      nid: string;
+      otherId: string;
+      arm: NodeArm;
+      pLx: number;
+      pLz: number;
+      pRx: number;
+      pRz: number;
+      midAng: number;
+      leftCurb: number;
+      rightCurb: number;
+      leftClipped: boolean;
+      rightClipped: boolean;
+      angL: number;
+      angR: number;
+    }
+
+    const aps: RbApproach[] = [];
+    for (const nid of rb.nodeSet) {
+      const rbNode = map.graph.getNode(nid);
+      if (!rbNode) continue;
+      const arms = nodeArms.get(nid) ?? [];
+      for (const arm of arms) {
+        const rx = -arm.uz;
+        const rz = arm.ux;
+        const cs = evalArmCrossSection(arm, nid, arm.trim);
+        const mx = rbNode.x + arm.ux * arm.trim;
+        const mz = rbNode.z + arm.uz * arm.trim;
+        const pLx = mx - rx * cs.leftW;
+        const pLz = mz - rz * cs.leftW;
+        const pRx = mx + rx * cs.rightW;
+        const pRz = mz + rz * cs.rightW;
+        const midAng = Math.atan2(mz - rb.cz, mx - rb.cx);
+
+        let rawAngL = unwrapNear(rayToOuterRingAngle(rb, pLx, pLz, -arm.ux, -arm.uz), midAng);
+        let rawAngR = unwrapNear(rayToOuterRingAngle(rb, pRx, pRz, -arm.ux, -arm.uz), midAng);
+        if (rawAngL > rawAngR) {
+          const avg = (rawAngL + rawAngR) * 0.5;
+          rawAngL = avg - 0.02;
+          rawAngR = avg + 0.02;
+        }
+        const flareL = cs.leftClipped ? 0 : 0.1;
+        const flareR = cs.rightClipped ? 0 : 0.1;
+        const otherId = arm.edge.from === nid ? arm.edge.to : arm.edge.from;
+
+        aps.push({
+          nid,
+          otherId,
+          arm,
+          pLx,
+          pLz,
+          pRx,
+          pRz,
+          midAng,
+          leftCurb: cs.leftCurb,
+          rightCurb: cs.rightCurb,
+          leftClipped: cs.leftClipped,
+          rightClipped: cs.rightClipped,
+          angL: rawAngL - flareL,
+          angR: rawAngR + flareR,
+        });
+      }
+    }
+
+    if (aps.length === 0) continue;
+    aps.sort((a, b) => a.midAng - b.midAng);
+
+    // Clamp adjacent approach angular extents so aprons never overlap on the ring,
+    // and weld merged splitter-island pairs seamlessly along their shared bisector.
+    for (let k = 0; k < aps.length; k++) {
+      const cur = aps[k];
+      const next = aps[(k + 1) % aps.length];
+      const wrap = k + 1 === aps.length ? Math.PI * 2 : 0;
+      const nextAngL = next.angL + wrap;
+      const gap = nextAngL - cur.angR;
+      const sameSplitter = cur.otherId === next.otherId && (cur.rightClipped || next.leftClipped);
+      if (gap < 0.005 || (sameSplitter && gap < 0.22)) {
+        const mid = cur.angR + gap * 0.5;
+        cur.angR = mid;
+        next.angL = mid - wrap;
+      }
+    }
+
+    const flareSteps = 5;
+    for (const ap of aps) {
+      if (ap.angR <= ap.angL + 0.002) continue;
+      const rOutL = rb.sampleRadiusAtAngle(ap.angL) + rb.halfRing;
+      const rOutR = rb.sampleRadiusAtAngle(ap.angR) + rb.halfRing;
+      const qLx = rb.cx + Math.cos(ap.angL) * rOutL;
+      const qLz = rb.cz + Math.sin(ap.angL) * rOutL;
+      const qRx = rb.cx + Math.cos(ap.angR) * rOutR;
+      const qRz = rb.cz + Math.sin(ap.angR) * rOutR;
+
+      const buildFlareCtrl = (
+        px: number,
+        pz: number,
+        qx: number,
+        qz: number,
+        tanX: number,
+        tanZ: number,
+        isClipped: boolean
+      ): [number, number] => {
+        const mx = (px + qx) * 0.5;
+        const mz = (pz + qz) * 0.5;
+        if (isClipped) return [mx, mz];
+        const hit = rayRayIntersect2D(px, pz, -ap.arm.ux, -ap.arm.uz, qx, qz, tanX, tanZ);
+        const span = Math.hypot(qx - px, qz - pz);
+        if (hit && hit.t > 0.05 && hit.t < span * 0.92 && Math.abs(hit.s) < span * 0.92) {
+          return [hit.x, hit.z];
+        }
+        return [mx, mz];
+      };
+
+      const [ctrlRx, ctrlRz] = buildFlareCtrl(
+        ap.pRx,
+        ap.pRz,
+        qRx,
+        qRz,
+        Math.sin(ap.angR),
+        -Math.cos(ap.angR),
+        ap.rightClipped
+      );
+      const [ctrlLx, ctrlLz] = buildFlareCtrl(
+        ap.pLx,
+        ap.pLz,
+        qLx,
+        qLz,
+        -Math.sin(ap.angL),
+        Math.cos(ap.angL),
+        ap.leftClipped
+      );
+
+      const rightPts: Array<[number, number]> = [];
+      for (let s = 0; s <= flareSteps; s++) {
+        const u = s / flareSteps;
+        const omt = 1 - u;
+        rightPts.push([
+          omt * omt * ap.pRx + 2 * omt * u * ctrlRx + u * u * qRx,
+          omt * omt * ap.pRz + 2 * omt * u * ctrlRz + u * u * qRz,
+        ]);
+      }
+
+      const leftPts: Array<[number, number]> = [];
+      for (let s = 0; s <= flareSteps; s++) {
+        const u = s / flareSteps;
+        const omt = 1 - u;
+        leftPts.push([
+          omt * omt * ap.pLx + 2 * omt * u * ctrlLx + u * u * qLx,
+          omt * omt * ap.pLz + 2 * omt * u * ctrlLz + u * u * qLz,
+        ]);
+      }
+
+      const arcSteps = Math.max(2, Math.ceil((ap.angR - ap.angL) / ((Math.PI * 2) / 48)));
+      const contourRaw: Array<[number, number]> = [
+        [ap.pLx, ap.pLz],
+        ...rightPts,
+      ];
+      for (let s = 1; s < arcSteps; s++) {
+        const ang = ap.angR - (s / arcSteps) * (ap.angR - ap.angL);
+        const rOut = rb.sampleRadiusAtAngle(ang) + rb.halfRing;
+        contourRaw.push([rb.cx + Math.cos(ang) * rOut, rb.cz + Math.sin(ang) * rOut]);
+      }
+      for (let s = flareSteps; s >= 1; s--) {
+        contourRaw.push(leftPts[s]);
+      }
+
+      const contourPts: Array<[number, number]> = [];
+      for (const pt of contourRaw) {
+        const prev = contourPts[contourPts.length - 1];
+        if (!prev || Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 0.02) {
+          contourPts.push(pt);
+        }
+      }
+      if (contourPts.length >= 3) {
+        const first = contourPts[0];
+        const last = contourPts[contourPts.length - 1];
+        if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 0.02) {
+          contourPts.pop();
+        }
+      }
+
+      if (contourPts.length >= 3) {
+        const contourVec = contourPts.map(([px, pz]) => new THREE.Vector2(px, pz));
+        const faces = THREE.ShapeUtils.triangulateShape(contourVec, []);
+        const baseHub = hubPos.length / 3;
+        for (const [bx, bz] of contourPts) {
+          hubPos.push(bx, hm.sample(bx, bz) + visualLift, bz);
+        }
+        for (const [aIdx, bIdx, cIdx] of faces) {
+          pushUpTri(hubIdx, hubPos, baseHub + aIdx, baseHub + bIdx, baseHub + cIdx);
+        }
+      }
+
+      // Emit smooth outward curb fillets along unclipped approach flare curves
+      const emitFlareCurb = (
+        pts: Array<[number, number]>,
+        curbW: number,
+        startOutX: number,
+        startOutZ: number,
+        endAng: number,
+        flipTanSign: number
+      ) => {
+        if (curbW <= 0.05 || pts.length < 2) return;
+        const fBase = filletPos.length / 3;
+        let arcAcc = 0;
+        for (let s = 0; s < pts.length; s++) {
+          const [bx, bz] = pts[s];
+          if (s > 0) {
+            arcAcc += Math.hypot(bx - pts[s - 1][0], bz - pts[s - 1][1]);
+          }
+          let outX: number;
+          let outZ: number;
+          if (s === 0) {
+            outX = startOutX;
+            outZ = startOutZ;
+          } else if (s === pts.length - 1) {
+            outX = Math.cos(endAng);
+            outZ = Math.sin(endAng);
+          } else {
+            const tx = pts[s + 1][0] - pts[s - 1][0];
+            const tz = pts[s + 1][1] - pts[s - 1][1];
+            const tLen = Math.max(0.001, Math.hypot(tx, tz));
+            outX = (flipTanSign * tz) / tLen;
+            outZ = (-flipTanSign * tx) / tLen;
+            if (outX * (bx - rb.cx) + outZ * (bz - rb.cz) < 0) {
+              outX = -outX;
+              outZ = -outZ;
+            }
+          }
+          const ox = bx + outX * curbW;
+          const oz = bz + outZ * curbW;
+          filletPos.push(bx, hm.sample(bx, bz) + visualLift, bz);
+          filletStyle.push(0, curbW, arcAcc, ap.arm.styleCode);
+          filletPos.push(ox, hm.sample(ox, oz) + visualLift, oz);
+          filletStyle.push(curbW, curbW, arcAcc, ap.arm.styleCode);
+        }
+        for (let s = 0; s < pts.length - 1; s++) {
+          const i0 = fBase + s * 2;
+          const i1 = fBase + (s + 1) * 2;
+          pushUpTri(filletIdx, filletPos, i0, i1, i1 + 1);
+          pushUpTri(filletIdx, filletPos, i0, i1 + 1, i0 + 1);
+        }
+      };
+
+      const rx = -ap.arm.uz;
+      const rz = ap.arm.ux;
+      if (!ap.rightClipped && ap.rightCurb > 0.05) {
+        emitFlareCurb(rightPts, ap.rightCurb, rx, rz, ap.angR, -1);
+      }
+      if (!ap.leftClipped && ap.leftCurb > 0.05) {
+        emitFlareCurb(leftPts, ap.leftCurb, -rx, -rz, ap.angL, 1);
+      }
+    }
+
+    // Emit continuous outer sidewalk collar along unoccupied arcs between roundabout aprons
+    for (let k = 0; k < aps.length; k++) {
+      const cur = aps[k];
+      const next = aps[(k + 1) % aps.length];
+      const wrap = k + 1 === aps.length ? Math.PI * 2 : 0;
+      const a0 = cur.angR;
+      const a1 = next.angL + wrap;
+      const gap = a1 - a0;
+      const c0 = cur.rightClipped ? 0 : cur.rightCurb;
+      const c1 = next.leftClipped ? 0 : next.leftCurb;
+      if (gap < 0.03 || Math.max(c0, c1) <= 0.05) continue;
+
+      const arcSteps = Math.max(2, Math.ceil(gap / ((Math.PI * 2) / 48)));
+      const fBase = filletPos.length / 3;
+      const styleC = Math.max(cur.arm.styleCode, next.arm.styleCode);
+      let arcAcc = 0;
+      let prevX = 0;
+      let prevZ = 0;
+
+      for (let s = 0; s <= arcSteps; s++) {
+        const u = s / arcSteps;
+        const ang = a0 + u * gap;
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
+        const rOut = rb.sampleRadiusAtAngle(ang) + rb.halfRing;
+        const curbAtU = c0 + (c1 - c0) * u;
+        const ix = rb.cx + cosA * rOut;
+        const iz = rb.cz + sinA * rOut;
+        const ox = rb.cx + cosA * (rOut + curbAtU);
+        const oz = rb.cz + sinA * (rOut + curbAtU);
+        if (s > 0) arcAcc += Math.hypot(ix - prevX, iz - prevZ);
+        prevX = ix;
+        prevZ = iz;
+        filletPos.push(ix, hm.sample(ix, iz) + visualLift, iz);
+        filletStyle.push(0, curbAtU, arcAcc, styleC);
+        filletPos.push(ox, hm.sample(ox, oz) + visualLift, oz);
+        filletStyle.push(curbAtU, curbAtU, arcAcc, styleC);
+      }
+
+      for (let s = 0; s < arcSteps; s++) {
+        const i0 = fBase + s * 2;
+        const i1 = fBase + (s + 1) * 2;
+        pushUpTri(filletIdx, filletPos, i0, i1, i1 + 1);
+        pushUpTri(filletIdx, filletPos, i0, i1 + 1, i0 + 1);
       }
     }
   }
