@@ -21,6 +21,7 @@ import {
 } from './mikolowAuchanNW';
 import { MIKOLOW_CITY_FENCES } from './mikolowCityFences';
 import { MIKOLOW_DETAILED_BUILDINGS, MIKOLOW_FENCES } from './mikolowStreetDetails';
+import { applyStreetProfiles, NamedSegment } from './mikolowStreetStyler';
 import {
   MIKOLOW_STREET_VIEW_BUILDINGS,
   overlapsStreetViewBuilding,
@@ -6485,23 +6486,33 @@ export function createMikolowMapDefinition(): MapDefinition {
     (x >= -1600 && x <= -1165 && z >= -265 && z <= 20) ||
     (x >= 720 && x <= 985 && z >= 175 && z <= 405);
 
+  // Street centrelines used to give filler buildings their street's observed look
+  const namedSegments: NamedSegment[] = [];
+  for (const e of edges) {
+    const a = graph.getNode(e.from);
+    const b = graph.getNode(e.to);
+    if (a && b && e.name) namedSegments.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, name: e.name });
+  }
+
+  const fillerBuildings: CustomBuildingDef[] = RAW_BUILDINGS.filter(
+    ([x, z, w, d, , rotY]) =>
+      !inDetailedZone(x, z) &&
+      !isInsideReserved(x, z, w, d) &&
+      !overlapsStreetViewBuilding(x, z, w, d, rotY)
+  ).map(([x, z, w, d, h, rotY, color, roofColor, style]) => ({
+    x,
+    z,
+    w,
+    d,
+    h,
+    rotY,
+    color,
+    roofColor,
+    style,
+  }));
+
   const customBuildings: CustomBuildingDef[] = [
-    ...RAW_BUILDINGS.filter(
-      ([x, z, w, d, , rotY]) =>
-        !inDetailedZone(x, z) &&
-        !isInsideReserved(x, z, w, d) &&
-        !overlapsStreetViewBuilding(x, z, w, d, rotY)
-    ).map(([x, z, w, d, h, rotY, color, roofColor, style]) => ({
-      x,
-      z,
-      w,
-      d,
-      h,
-      rotY,
-      color,
-      roofColor,
-      style,
-    })),
+    ...applyStreetProfiles(fillerBuildings, namedSegments),
     ...MIKOLOW_DETAILED_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
     ...MIKOLOW_AUCHAN_NW_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
     ...MIKOLOW_STREET_VIEW_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
