@@ -828,7 +828,8 @@ export class Game {
     this.vehicle.capturePreStepVelocity();
     const contacts: CollisionContactEvent[] = [];
     this.physics.step(dt, (ev) => contacts.push(ev));
-    this.vehicle.clampPostStepVelocity();
+    const hitTraffic = contacts.some((c) => c.tagA?.kind === 'traffic' || c.tagB?.kind === 'traffic');
+    this.vehicle.clampPostStepVelocity(hitTraffic);
     this.vehicle.syncFromBody();
 
     // 5. Process contacts (traffic hits, wall hits, breakable props)
@@ -896,7 +897,12 @@ export class Game {
         const bulldozer = this.powerManager.has('bulldozer_bumper');
         // Knock traffic car dramatically (§5.3, §7.1)
         if (impulse > BALANCE.trafficKnockImpulseThreshold || this.vehicle.speed > 14 || bulldozer) {
-          this.traffic.knockCarById(other.id, this.vehicle.velocity, bulldozer);
+          this.traffic.knockCarById(
+            other.id,
+            this.vehicle.preImpactVelocity,
+            bulldozer,
+            this.vehicle.mass
+          );
         }
         const hit = this.shift.safety.recordTrafficHit(impulse, strict, bulldozer);
         if (hit) {

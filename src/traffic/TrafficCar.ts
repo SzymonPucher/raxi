@@ -675,8 +675,12 @@ export class TrafficCar {
     this.body.setLinvel({ x: this.dirX * this.speed, y: 0, z: this.dirZ * this.speed }, true);
   }
 
-  /** Switch to dynamic physics ("knocked" state §7.1) and apply dramatic launch velocity. */
-  knock(impX: number, impY: number, impZ: number): void {
+  /**
+   * Switch to dynamic physics ("knocked" state §7.1) and hand it the horizontal velocity
+   * from the impact. The car stays on the road: no vertical launch and no tumbling spin,
+   * only a small yaw so it visibly reacts to being hit.
+   */
+  knock(impX: number, impZ: number): void {
     if (!this.active) return;
     if (!this.knocked) {
       this.knocked = true;
@@ -685,24 +689,8 @@ export class TrafficCar {
       this.body.setLinearDamping(0.35);
       this.body.setAngularDamping(0.45);
     }
-    const maxScale = this.isCyclist ? 1.4 : 1.2;
-    const massScale = Math.min(maxScale, 1300 / this.spec.mass);
-    this.body.setLinvel(
-      {
-        x: impX * massScale,
-        y: Math.max(2.5, impY * massScale),
-        z: impZ * massScale,
-      },
-      true
-    );
-    this.body.setAngvel(
-      {
-        x: (Math.random() - 0.5) * 6,
-        y: (Math.random() - 0.5) * 8,
-        z: (Math.random() - 0.5) * 6,
-      },
-      true
-    );
+    this.body.setLinvel({ x: impX, y: 0, z: impZ }, true);
+    this.body.setAngvel({ x: 0, y: (Math.random() - 0.5) * 1.2, z: 0 }, true);
   }
 
   despawn(): void {
