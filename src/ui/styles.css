@@ -1283,31 +1283,89 @@ body {
   position: absolute;
   bottom: 14px;
   left: 12px;
+  width: 156px;
+  height: 54px;
   display: flex;
-  gap: 8px;
+  align-items: center;
   pointer-events: auto;
   touch-action: none;
 }
 
-.touch-steer-btn {
-  width: 60px;
-  height: 60px;
-  border-radius: 14px;
-  background: rgba(14, 18, 25, 0.58);
-  border: 2px solid rgba(255, 255, 255, 0.24);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 800;
+.touch-steer-track {
+  position: relative;
+  width: 100%;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(14, 18, 25, 0.66);
+  border: 2px solid rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.touch-steer-center-mark {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.42);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.touch-steer-fill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 50%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 204, 0, 0.45), rgba(255, 204, 0, 0.85));
+  pointer-events: none;
+  transition: left 0.14s ease-out, width 0.14s ease-out;
+}
+
+.touch-steer-thumb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 46px;
+  transform: translate(-50%, -50%);
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(35, 43, 56, 0.94), rgba(14, 18, 25, 0.96));
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(4px);
+  pointer-events: none;
+  transition: transform 0.14s ease-out, border-color 0.12s, background 0.12s;
 }
 
-.touch-steer-btn.active {
-  background: rgba(255, 204, 0, 0.35);
-  border-color: #ffcc00;
-  transform: scale(0.95);
+.touch-steer-thumb.active {
+  border-color: var(--taxi-yellow);
+  background: linear-gradient(180deg, rgba(255, 204, 0, 0.36), rgba(30, 34, 42, 0.95));
+  box-shadow: 0 0 14px rgba(255, 204, 0, 0.45);
+}
+
+.touch-steer-grip {
+  width: 4px;
+  height: 22px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: -7px 0 0 rgba(255, 255, 255, 0.28), 7px 0 0 rgba(255, 255, 255, 0.28);
+}
+
+.touch-steer-thumb.active .touch-steer-grip {
+  background: var(--taxi-yellow);
+  box-shadow: -7px 0 0 rgba(255, 204, 0, 0.45), 7px 0 0 rgba(255, 204, 0, 0.45);
+}
+
+.touch-steer-zone.dragging .touch-steer-thumb,
+.touch-steer-zone.dragging .touch-steer-fill {
+  transition: none;
 }
 
 .touch-right-cluster {

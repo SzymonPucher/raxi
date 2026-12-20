@@ -13,6 +13,29 @@ type HeldAction =
 
 type EdgeAction = 'indicatorLeft' | 'indicatorRight' | 'shopBreak' | 'pause';
 
+const STEER_DEADZONE = 0.06;
+
+/**
+ * Maps a pointer X coordinate along the touch steering slider track into [-1, 1]
+ * (-1 = full left, 0 = straight center, +1 = full right) with a smooth center deadzone.
+ */
+export function computeTouchSteerFromSlider(
+  clientX: number,
+  trackLeft: number,
+  trackWidth: number,
+  thumbWidth = 36
+): number {
+  const usableWidth = Math.max(1, trackWidth - thumbWidth);
+  const centerX = trackLeft + trackWidth * 0.5;
+  const raw = Math.max(-1, Math.min(1, (clientX - centerX) / (usableWidth * 0.5)));
+  const abs = Math.abs(raw);
+  if (abs <= STEER_DEADZONE) {
+    return 0;
+  }
+  const scaled = (abs - STEER_DEADZONE) / (1 - STEER_DEADZONE);
+  return Math.sign(raw) * Math.min(1, scaled);
+}
+
 /**
  * Multi-touch mobile driving controls overlay implementing `InputDevice`.
  * Activates automatically on touch-capable devices and stays hidden during menus/pause.
@@ -20,8 +43,9 @@ type EdgeAction = 'indicatorLeft' | 'indicatorRight' | 'shopBreak' | 'pause';
 export class TouchDevice implements InputDevice {
   private readonly root: HTMLDivElement | null = null;
   private readonly steerZone: HTMLDivElement | null = null;
-  private readonly steerLeftBtn: HTMLDivElement | null = null;
-  private readonly steerRightBtn: HTMLDivElement | null = null;
+  private readonly steerTrack: HTMLDivElement | null = null;
+  private readonly steerFill: HTMLDivElement | null = null;
+  private readonly steerThumb: HTMLDivElement | null = null;
   private readonly fullscreenBtn: HTMLButtonElement | null = null;
   private onToggleFullscreen: (() => void) | null = null;
 
@@ -77,18 +101,32 @@ export class TouchDevice implements InputDevice {
       fullscreenBtn
     );
 
-    // Bottom-left: continuous/tactile Left & Right steering pad
+    // Bottom-left: compact self-centering racing-wheel steering slider
     const steerZone = document.createElement('div');
     steerZone.className = 'touch-steer-zone';
-    const steerLeft = document.createElement('div');
-    steerLeft.className = 'touch-steer-btn';
-    steerLeft.textContent = '◀';
-    const steerRight = document.createElement('div');
-    steerRight.className = 'touch-steer-btn';
-    steerRight.textContent = '▶';
-    steerZone.append(steerLeft, steerRight);
+    steerZone.setAttribute('role', 'slider');
+    steerZone.setAttribute('aria-label', 'Steering wheel');
+    steerZone.setAttribute('aria-valuemin', '-1');
+    steerZone.setAttribute('aria-valuemax', '1');
+    steerZone.setAttribute('aria-valuenow', '0');
 
-    this.bindSteerZone(steerZone, steerLeft, steerRight);
+    const steerTrack = document.createElement('div');
+    steerTrack.className = 'touch-steer-track';
+
+    const centerMark = document.createElement('div');
+    centerMark.className = 'touch-steer-center-mark';
+
+    const steerFill = document.createElement('div');
+    steerFill.className = 'touch-steer-fill';
+
+    const steerThumb = document.createElement('div');
+    steerThumb.className = 'touch-steer-thumb';
+    steerThumb.innerHTML = '<span class="touch-steer-grip" aria-hidden="true"></span>';
+
+    steerTrack.append(centerMark, steerFill, steerThumb);
+    steerZone.appendChild(steerTrack);
+
+    this.bindSteerZone(steerZone, steerTrack, steerFill, steerThumb);
 
     // Bottom-right: Pedals + Drift + Nitro + Powers (Q/E)
     const rightCluster = document.createElement('div');
@@ -116,8 +154,9 @@ export class TouchDevice implements InputDevice {
 
     this.root = root;
     this.steerZone = steerZone;
-    this.steerLeftBtn = steerLeft;
-    this.steerRightBtn = steerRight;
+    this.steerTrack = steerTrack;
+    this.steerFill = steerFill;
+    this.steerThumb = steerThumb;
     this.fullscreenBtn = fullscreenBtn;
 
     window.addEventListener('touchstart', this.onFirstTouch, { passive: true });
@@ -156,8 +195,8 @@ export class TouchDevice implements InputDevice {
       this.activePointers.clear();
       this.steerPointerId = null;
       this.steerValue = 0;
-      this.steerLeftBtn?.classList.remove('active');
-      this.steerRightBtn?.classList.remove('active');
+      this.steerZone?.classList.remove('dragging');
+      this.updateSteerSliderVisual(0);
     }
     this.syncVisibility();
   }
@@ -167,18 +206,39 @@ export class TouchDevice implements InputDevice {
     this.root.style.display = this.hasTouch && this.hudVisible ? 'block' : 'none';
   }
 
-  private bindSteerZone(zone: HTMLDivElement, leftBtn: HTMLDivElement, rightBtn: HTMLDivElement): void {
+  private updateSteerSliderVisual(steer: number): void {
+    if (!this.steerThumb || !this.steerFill || !this.steerZone) return;
+    const clamped = Math.max(-1, Math.min(1, steer));
+    const trackW = this.steerTrack?.clientWidth || 156;
+    const thumbW = this.steerThumb.offsetWidth || 36;
+    const maxOffset = Math.max(0, (trackW - thumbW) * 0.5);
+    const offsetPx = clamped * maxOffset;
+    const tiltDeg = clamped * 26;
+
+    this.steerThumb.style.transform = `translate(calc(-50% + ${offsetPx.toFixed(1)}px), -50%) rotate(${tiltDeg.toFixed(1)}deg)`;
+    this.steerThumb.classList.toggle('active', Math.abs(clamped) > 0.01);
+
+    const fillPct = Math.abs(clamped) * 50;
+    this.steerFill.style.width = `${fillPct.toFixed(1)}%`;
+    if (clamped < 0) {
+      this.steerFill.style.left = `${(50 - fillPct).toFixed(1)}%`;
+    } else {
+      this.steerFill.style.left = '50%';
+    }
+    this.steerZone.setAttribute('aria-valuenow', clamped.toFixed(2));
+  }
+
+  private bindSteerZone(
+    zone: HTMLDivElement,
+    track: HTMLDivElement,
+    _fill: HTMLDivElement,
+    thumb: HTMLDivElement
+  ): void {
     const updateSteer = (clientX: number) => {
-      const rect = zone.getBoundingClientRect();
-      const norm = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      // Slight center deadzone + smooth ramp to full lock
-      if (Math.abs(norm) < 0.12) {
-        this.steerValue = 0;
-      } else {
-        this.steerValue = Math.max(-1, Math.min(1, norm * 1.35));
-      }
-      leftBtn.classList.toggle('active', this.steerValue < -0.1);
-      rightBtn.classList.toggle('active', this.steerValue > 0.1);
+      const rect = track.getBoundingClientRect();
+      const thumbW = thumb.offsetWidth || 36;
+      this.steerValue = computeTouchSteerFromSlider(clientX, rect.left, rect.width, thumbW);
+      this.updateSteerSliderVisual(this.steerValue);
     };
 
     zone.addEventListener('pointerdown', (e) => {
@@ -186,6 +246,7 @@ export class TouchDevice implements InputDevice {
       this.hasTouch = true;
       this.steerPointerId = e.pointerId;
       zone.setPointerCapture(e.pointerId);
+      zone.classList.add('dragging');
       updateSteer(e.clientX);
     });
 
@@ -199,12 +260,13 @@ export class TouchDevice implements InputDevice {
       if (e.pointerId !== this.steerPointerId) return;
       this.steerPointerId = null;
       this.steerValue = 0;
-      leftBtn.classList.remove('active');
-      rightBtn.classList.remove('active');
+      zone.classList.remove('dragging');
+      this.updateSteerSliderVisual(0);
     };
 
     zone.addEventListener('pointerup', release);
     zone.addEventListener('pointercancel', release);
+    zone.addEventListener('lostpointercapture', release);
   }
 
   private makeHeldBtn(label: string, action: HeldAction, cls: string): HTMLDivElement {
