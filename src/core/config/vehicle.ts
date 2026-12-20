@@ -68,7 +68,7 @@ export interface VehicleConfig {
 export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   name: 'Yellow Classic',
   chassisWidth: 1.9,
-  chassisHeight: 1.35,
+  chassisHeight: 1.15,
   chassisLength: 4.4,
   mass: 1200,
   comOffsetY: -0.4,
@@ -80,9 +80,9 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   wheelBaseHalfZ: 1.42,
   trackHalfX: 0.86,
   wheelMountY: -0.12,
-  suspensionRestLength: 0.54,
-  suspensionStiffness: 13800,
-  suspensionDamping: 2450,
+  suspensionRestLength: 0.36,
+  suspensionStiffness: 16500,
+  suspensionDamping: 2700,
   maxSuspensionForce: 28000,
 
   topSpeed: 45,
