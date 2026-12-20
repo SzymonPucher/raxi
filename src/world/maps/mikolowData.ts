@@ -2881,10 +2881,10 @@ const MIKOLOW_LANDMARKS: readonly LandmarkDef[] = [
 ];
 
 const MIKOLOW_GARAGES: readonly GarageDef[] = [
-  { id: "garage_centrum", name: "Raxi Warsztat Centrum (ul. Miarki)", district: "downtown", x: -211.1, z: -42, yaw: -0.89 },
-  { id: "garage_krakowska", name: "Raxi Serwis Krakowska (Wschód)", district: "residential", x: 604.5, z: 566.8, yaw: 2.46 },
-  { id: "garage_rybnicka", name: "Raxi Warsztat Rybnicka (Zachód)", district: "docks", x: -841.4, z: -250.8, yaw: -0.03 },
-  { id: "garage_gliwicka", name: "Raxi Pit-Stop DK44 (Północ)", district: "outskirts", x: -816.5, z: -850.6, yaw: -2.79 },
+  { id: "garage_rybnicka_mader", name: "Auto Serwis Mader (ul. Rybnicka 4)", district: "downtown", x: -532.9, z: -239.5, yaw: -0.03 },
+  { id: "garage_reymonta_adamus", name: "Mitsubishi-Serwis Adamus (ul. Reymonta)", district: "docks", x: -955.3, z: -508.4, yaw: 1.54 },
+  { id: "garage_plebiscytowa_blajer", name: "Warsztat BLAJER (ul. Plebiscytowa)", district: "outskirts", x: 683.0, z: -1001.2, yaw: -2.43 },
+  { id: "garage_wspolna_slaski", name: "AUTO-Klimatyzacja Śląski (ul. Wspólna)", district: "residential", x: 1121.3, z: 593.6, yaw: -1.72 },
 ];
 
 const MIKOLOW_RAW_RAMPS: readonly RawRampSpec[] = [
@@ -6519,6 +6519,10 @@ export function createMikolowMapDefinition(): MapDefinition {
         pointInPolygon(x - w * 0.4, z - d * 0.4, poly)
     );
   const garages: GarageDef[] = MIKOLOW_GARAGES.map((g) => ({ ...g }));
+  const overlapsGarage = (x: number, z: number, w: number, d: number): boolean => {
+    const threshold = Math.hypot(w * 0.5, d * 0.5) + 9.5;
+    return garages.some((g) => Math.hypot(g.x - x, g.z - z) < threshold);
+  };
 
   const ramps: RampDef[] = MIKOLOW_RAW_RAMPS.map((r) => ({
     ...r,
@@ -6541,6 +6545,7 @@ export function createMikolowMapDefinition(): MapDefinition {
     ([x, z, w, d, , rotY]) =>
       !inDetailedZone(x, z) &&
       !isInsideReserved(x, z, w, d) &&
+      !overlapsGarage(x, z, w, d) &&
       !overlapsStreetViewBuilding(x, z, w, d, rotY)
   ).map(([x, z, w, d, h, rotY, color, roofColor, style]) => ({
     x,
@@ -6556,9 +6561,15 @@ export function createMikolowMapDefinition(): MapDefinition {
 
   const customBuildings: CustomBuildingDef[] = [
     ...applyStreetProfiles(fillerBuildings, namedSegments),
-    ...MIKOLOW_DETAILED_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
-    ...MIKOLOW_AUCHAN_NW_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
-    ...MIKOLOW_STREET_VIEW_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
+    ...MIKOLOW_DETAILED_BUILDINGS.filter(
+      (b) => !isInsideReserved(b.x, b.z, b.w, b.d) && !overlapsGarage(b.x, b.z, b.w, b.d)
+    ),
+    ...MIKOLOW_AUCHAN_NW_BUILDINGS.filter(
+      (b) => !isInsideReserved(b.x, b.z, b.w, b.d) && !overlapsGarage(b.x, b.z, b.w, b.d)
+    ),
+    ...MIKOLOW_STREET_VIEW_BUILDINGS.filter(
+      (b) => !isInsideReserved(b.x, b.z, b.w, b.d) && !overlapsGarage(b.x, b.z, b.w, b.d)
+    ),
   ];
 
   const baseFences: FenceDef[] = [...MIKOLOW_FENCES, ...MIKOLOW_CITY_FENCES].map((f) => ({
@@ -6665,7 +6676,34 @@ export function createMikolowMapDefinition(): MapDefinition {
     flushRun();
   }
 
-  const fences: FenceDef[] = [...baseFences, ...filteredBarriers];
+  const segClearOfGarages = (ax: number, az: number, bx: number, bz: number): boolean =>
+    garages.every((g) => pointToSegDistSq2D(g.x, g.z, ax, az, bx, bz) >= 13 * 13);
+
+  const filterFenceAroundGarages = (f: FenceDef): FenceDef[] => {
+    if (f.points.length < 2) return [];
+    const runs: FenceDef[] = [];
+    let currentRun: Array<[number, number]> = [];
+    const flush = () => {
+      if (currentRun.length >= 2) {
+        runs.push({ ...f, points: currentRun });
+      }
+      currentRun = [];
+    };
+    for (let i = 0; i < f.points.length - 1; i++) {
+      const [ax, az] = f.points[i];
+      const [bx, bz] = f.points[i + 1];
+      if (segClearOfGarages(ax, az, bx, bz)) {
+        if (currentRun.length === 0) currentRun.push([ax, az], [bx, bz]);
+        else currentRun.push([bx, bz]);
+      } else {
+        flush();
+      }
+    }
+    flush();
+    return runs;
+  };
+
+  const fences: FenceDef[] = [...baseFences, ...filteredBarriers].flatMap(filterFenceAroundGarages);
 
   // Sidewalk pickup/dropoff spots: all 16 landmarks + real Polish street addresses
   const sidewalkSpots: SidewalkSpot[] = [];

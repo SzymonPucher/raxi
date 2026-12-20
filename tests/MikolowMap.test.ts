@@ -675,6 +675,66 @@ describe('Mikołów, Poland MapDefinition', () => {
       expect(styleCounts.get(style) ?? 0, `barrier style ${style} present`).toBeGreaterThan(0);
     }
   });
+
+  it('places all 4 garages at real Mikołów auto repair shops clear of buildings, fences, and road asphalt', () => {
+    const expectedIds = [
+      'garage_rybnicka_mader',
+      'garage_reymonta_adamus',
+      'garage_plebiscytowa_blajer',
+      'garage_wspolna_slaski',
+    ];
+    expect(map.garages.map((g) => g.id)).toEqual(expectedIds);
+
+    const pointToSegDist = (
+      px: number,
+      pz: number,
+      ax: number,
+      az: number,
+      bx: number,
+      bz: number
+    ): number => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const lenSq = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+      return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+    };
+
+    const nonShortcutEdges = graph.edges.filter((e) => !e.isShortcut);
+    for (const g of map.garages) {
+      // Clear of non-shortcut road asphalt (12.5m bay depth -> half-depth 6.25m)
+      for (const e of nonShortcutEdges) {
+        const a = graph.getNode(e.from)!;
+        const b = graph.getNode(e.to)!;
+        const dist = pointToSegDist(g.x, g.z, a.x, a.z, b.x, b.z);
+        expect(
+          dist,
+          `garage ${g.id} too close to ${e.name ?? e.id} (dist=${dist.toFixed(2)}m)`
+        ).toBeGreaterThanOrEqual(e.width * 0.5 + 6.25);
+      }
+
+      // Clear of customBuildings
+      for (const b of map.customBuildings ?? []) {
+        const dist = Math.hypot(b.x - g.x, b.z - g.z);
+        expect(dist, `garage ${g.id} overlaps building at (${b.x},${b.z})`).toBeGreaterThanOrEqual(9.5);
+        if (b.polygon) {
+          expect(pointInPolygon2D(g.x, g.z, b.polygon), `garage ${g.id} inside building polygon`).toBe(
+            false
+          );
+        }
+      }
+
+      // Clear of fences & barriers
+      for (const f of map.fences ?? []) {
+        for (let i = 0; i < f.points.length - 1; i++) {
+          const [ax, az] = f.points[i];
+          const [bx, bz] = f.points[i + 1];
+          const dist = pointToSegDist(g.x, g.z, ax, az, bx, bz);
+          expect(dist, `fence/barrier blocks garage ${g.id}`).toBeGreaterThanOrEqual(10);
+        }
+      }
+    }
+  });
 });
 
 describe('Storage selectedMap persistence & legacy save migration', () => {
