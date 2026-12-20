@@ -5,6 +5,7 @@ import { ChaseCamera } from '../camera/ChaseCamera';
 import { BALANCE } from './config/balance';
 import { GRAPHICS_PRESETS } from './config/graphics';
 import { EventBus, GameState } from './EventBus';
+import { FullscreenManager } from './FullscreenManager';
 import { Loop } from './Loop';
 import { Rng } from './Rng';
 import { DebugPanel } from '../debug/DebugPanel';
@@ -109,6 +110,8 @@ export class Game {
   private traffic!: TrafficManager;
   private peds!: PedestriansManager;
   private readonly ui: UIManager;
+  private readonly fullscreen: FullscreenManager;
+  private fullscreenResizeTimer: number | null = null;
   private debugPanel!: DebugPanel;
   private readonly loop: Loop;
   private worldLoaded = false;
@@ -221,6 +224,10 @@ export class Game {
           this.ui.showMainMenu(this.storage.stats, this.activeMapId);
         }
       },
+      onToggleFullscreen: () => {
+        this.audio.unlock();
+        this.fullscreen.toggle();
+      },
       onUpdateSettings: (patch) => {
         this.applySettings(patch);
       },
@@ -263,6 +270,37 @@ export class Game {
       },
     });
 
+    this.fullscreen = new FullscreenManager({
+      onChange: (_isFullscreen, didExit) => {
+        const fsState = this.fullscreen.getState();
+        this.ui.setFullscreenState(fsState);
+        this.input.touch.setFullscreenState(fsState);
+        this.onResize();
+        if (this.fullscreenResizeTimer !== null) {
+          window.clearTimeout(this.fullscreenResizeTimer);
+        }
+        // Catch delayed mobile browser system bar animations
+        this.fullscreenResizeTimer = window.setTimeout(() => {
+          this.fullscreenResizeTimer = null;
+          this.onResize();
+        }, 160);
+
+        if (
+          didExit &&
+          (this.state === 'Driving' || this.state === 'Break' || this.state === 'BreakEnding')
+        ) {
+          this.setState('Paused');
+        }
+      },
+    });
+    this.input.touch.setFullscreenHandler(() => {
+      this.audio.unlock();
+      this.fullscreen.toggle();
+    });
+    const initialFsState = this.fullscreen.getState();
+    this.ui.setFullscreenState(initialFsState);
+    this.input.touch.setFullscreenState(initialFsState);
+
     // 3. Build initial selected map world, physics, vehicle, traffic, peds, & debug panel
     this.loadMap(this.storage.settings.selectedMap);
 
@@ -281,11 +319,7 @@ export class Game {
       this.audio.unlock();
       if (e.code === 'F11') {
         e.preventDefault();
-        if (!document.fullscreenElement) {
-          document.documentElement.requestFullscreen?.().catch(() => {});
-        } else {
-          document.exitFullscreen?.().catch(() => {});
-        }
+        this.fullscreen.toggle();
       }
     });
     window.addEventListener('pointerdown', () => this.audio.unlock());
@@ -483,6 +517,9 @@ export class Game {
       this.ui.hideScreen();
       this.ui.hud.setVisible(true);
       this.input.touch.setVisible(true);
+      if (next === 'ShiftIntro') {
+        this.ui.hud.showMobileFullscreenPromptIfNeeded();
+      }
     } else if (next === 'Paused') {
       this.input.touch.setVisible(false);
       this.ui.showPause();
@@ -492,6 +529,8 @@ export class Game {
     } else {
       this.input.touch.setVisible(false);
     }
+
+    this.fullscreen.setWakeLockActive(drivingHud);
 
     // Music state
     const musicOn = next === 'Driving' || next === 'Break' || next === 'BreakEnding';

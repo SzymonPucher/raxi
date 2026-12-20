@@ -1,4 +1,5 @@
 import { RestrictedAuthState } from '../auth/RestrictedAuth';
+import { FullscreenState } from '../core/FullscreenManager';
 import { CarCondition } from '../gameplay/CarCondition';
 import { ShiftSummary } from '../gameplay/Shift';
 import { Wallet } from '../gameplay/Wallet';
@@ -20,6 +21,7 @@ import {
   renderSettings,
   renderShiftOver,
   renderShopScreen,
+  updateScreenFullscreenButtons,
 } from './screens/Screens';
 
 export type ActiveScreen =
@@ -42,16 +44,27 @@ export class UIManager {
   private readonly screenOverlay: HTMLDivElement;
   private focusables: HTMLElement[] = [];
   private focusIdx = 0;
+  private fullscreenState: FullscreenState = {
+    isFullscreen: false,
+    isSupported: false,
+    isStandalone: false,
+  };
 
   constructor(
     root: HTMLElement,
     private readonly callbacks: ScreenCallbacks
   ) {
-    this.hud = new HUD(root);
+    this.hud = new HUD(root, () => this.callbacks.onToggleFullscreen());
     this.screenOverlay = document.createElement('div');
     this.screenOverlay.className = 'screen-overlay';
     this.screenOverlay.style.display = 'none';
     root.appendChild(this.screenOverlay);
+  }
+
+  setFullscreenState(state: FullscreenState): void {
+    this.fullscreenState = state;
+    this.hud.setFullscreenState(state);
+    updateScreenFullscreenButtons(this.screenOverlay, state);
   }
 
   hideScreen(): void {
@@ -67,7 +80,14 @@ export class UIManager {
     this.activeScreen = name;
     this.screenOverlay.style.display = 'flex';
     this.screenOverlay.classList.toggle('menu-backdrop', name === 'main');
-    this.focusables = focusables.filter((el) => !(el as HTMLButtonElement).disabled);
+    this.focusables = focusables.filter((el) => {
+      if ((el as HTMLButtonElement).disabled) return false;
+      if (el.classList.contains('hidden')) return false;
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        if (window.getComputedStyle(el).display === 'none') return false;
+      }
+      return true;
+    });
     this.focusIdx =
       this.focusables.length > 0
         ? Math.max(0, Math.min(this.focusables.length - 1, initialFocusIdx))
@@ -77,7 +97,13 @@ export class UIManager {
 
   showMainMenu(stats: PersistentStats, selectedMap: MapId, focusMapId?: MapId): void {
     this.hud.setVisible(false);
-    const focusables = renderMainMenu(this.screenOverlay, stats, selectedMap, this.callbacks);
+    const focusables = renderMainMenu(
+      this.screenOverlay,
+      stats,
+      selectedMap,
+      this.callbacks,
+      this.fullscreenState
+    );
     let initialIdx = focusables.findIndex((el) => el.dataset.act === 'new');
     if (focusMapId) {
       const cardIdx = focusables.findIndex((el) => el.dataset.mapId === focusMapId);
@@ -87,7 +113,10 @@ export class UIManager {
   }
 
   showPause(): void {
-    this.mountScreen('pause', renderPauseMenu(this.screenOverlay, this.callbacks));
+    this.mountScreen(
+      'pause',
+      renderPauseMenu(this.screenOverlay, this.callbacks, this.fullscreenState)
+    );
   }
 
   showHowToPlay(): void {
@@ -101,7 +130,7 @@ export class UIManager {
   showSettings(settings: GameSettings, authState: RestrictedAuthState): void {
     this.mountScreen(
       'settings',
-      renderSettings(this.screenOverlay, settings, authState, this.callbacks)
+      renderSettings(this.screenOverlay, settings, authState, this.callbacks, this.fullscreenState)
     );
   }
 

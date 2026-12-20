@@ -1,3 +1,4 @@
+import { FullscreenState } from '../core/FullscreenManager';
 import { InputDevice, InputState } from './Actions';
 
 type HeldAction =
@@ -21,6 +22,8 @@ export class TouchDevice implements InputDevice {
   private readonly steerZone: HTMLDivElement | null = null;
   private readonly steerLeftBtn: HTMLDivElement | null = null;
   private readonly steerRightBtn: HTMLDivElement | null = null;
+  private readonly fullscreenBtn: HTMLButtonElement | null = null;
+  private onToggleFullscreen: (() => void) | null = null;
 
   private readonly activePointers = new Map<number, HeldAction>();
   private steerPointerId: number | null = null;
@@ -43,21 +46,35 @@ export class TouchDevice implements InputDevice {
 
     this.hasTouch =
       'ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0;
+    document.body.classList.toggle('touch-mode', this.hasTouch);
 
     const root = document.createElement('div');
     root.className = 'touch-controls-layer';
     root.style.display = 'none';
 
-    // Top-right/center compact utility row (Pause, Shop Break, Blinkers, Horn, Reset)
+    // Top-right/center compact utility row (Blinkers, Horn, Shop Break, Reset, Pause, Fullscreen)
     const topBar = document.createElement('div');
     topBar.className = 'touch-util-row';
+    const fullscreenBtn = document.createElement('button');
+    fullscreenBtn.type = 'button';
+    fullscreenBtn.id = 'btn-hud-fullscreen';
+    fullscreenBtn.className = 'touch-btn touch-btn-sm touch-btn-fs hidden';
+    fullscreenBtn.textContent = '⛶';
+    fullscreenBtn.title = 'Enter Fullscreen';
+    fullscreenBtn.setAttribute('aria-pressed', 'false');
+    fullscreenBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onToggleFullscreen?.();
+    });
     topBar.append(
       this.makeEdgeBtn('◀', 'indicatorLeft', 'touch-btn-sm'),
       this.makeEdgeBtn('▶', 'indicatorRight', 'touch-btn-sm'),
       this.makeHeldBtn('📣', 'horn', 'touch-btn-sm'),
       this.makeEdgeBtn('🛒', 'shopBreak', 'touch-btn-sm'),
       this.makeHeldBtn('↺', 'resetCar', 'touch-btn-sm'),
-      this.makeEdgeBtn('⏸', 'pause', 'touch-btn-sm')
+      this.makeEdgeBtn('⏸', 'pause', 'touch-btn-sm'),
+      fullscreenBtn
     );
 
     // Bottom-left: continuous/tactile Left & Right steering pad
@@ -101,6 +118,7 @@ export class TouchDevice implements InputDevice {
     this.steerZone = steerZone;
     this.steerLeftBtn = steerLeft;
     this.steerRightBtn = steerRight;
+    this.fullscreenBtn = fullscreenBtn;
 
     window.addEventListener('touchstart', this.onFirstTouch, { passive: true });
     this.syncVisibility();
@@ -109,9 +127,28 @@ export class TouchDevice implements InputDevice {
   private onFirstTouch = (): void => {
     if (!this.hasTouch) {
       this.hasTouch = true;
+      if (typeof document !== 'undefined') {
+        document.body.classList.add('touch-mode');
+      }
       this.syncVisibility();
     }
   };
+
+  setFullscreenHandler(handler: () => void): void {
+    this.onToggleFullscreen = handler;
+  }
+
+  setFullscreenState(state: FullscreenState): void {
+    if (!this.fullscreenBtn) return;
+    this.fullscreenBtn.classList.toggle('hidden', !state.isSupported);
+    this.fullscreenBtn.setAttribute('aria-pressed', state.isFullscreen ? 'true' : 'false');
+    this.fullscreenBtn.classList.toggle('active-fs', state.isFullscreen);
+    this.fullscreenBtn.classList.toggle(
+      'fs-available',
+      !state.isFullscreen && state.isSupported && !state.isStandalone
+    );
+    this.fullscreenBtn.title = state.isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen';
+  }
 
   setVisible(visible: boolean): void {
     this.hudVisible = visible;

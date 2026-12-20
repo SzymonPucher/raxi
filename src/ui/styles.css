@@ -25,10 +25,21 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background: #0d131a;
   color: var(--text-main);
   font-family: var(--font-body);
+}
+
+:fullscreen,
+::backdrop {
+  background: #0d131a;
+}
+
+.hidden {
+  display: none !important;
 }
 
 #game-canvas {
@@ -1526,5 +1537,147 @@ body {
   }
   .hud-abilities-row {
     display: none;
+  }
+}
+
+/* Fullscreen Controls (matching PodMania) */
+.btn-home-fullscreen {
+  display: none;
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #e0f2fe;
+}
+.btn-home-fullscreen:hover,
+.btn-home-fullscreen.focused {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.85);
+}
+.btn-home-fullscreen.active-fs {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+}
+
+body.touch-mode .btn-home-fullscreen {
+  display: block;
+}
+
+.touch-btn-fs {
+  appearance: none;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.touch-btn-fs.active-fs {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+.touch-btn-fs.fs-available {
+  border-color: rgba(56, 189, 248, 0.75);
+  background: rgba(56, 189, 248, 0.2);
+  color: #e0f2fe;
+}
+
+.mobile-fs-prompt {
+  display: none;
+  position: absolute;
+  top: calc(68px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  background: rgba(14, 18, 25, 0.9);
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  animation: fsPromptIn 0.22s ease-out;
+}
+@keyframes fsPromptIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+body.touch-mode .mobile-fs-prompt {
+  display: inline-flex;
+}
+
+.mobile-fs-prompt-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: left;
+}
+.mobile-fs-prompt-icon {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+.mobile-fs-prompt-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.mobile-fs-prompt-text strong {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #e0f2fe;
+  white-space: nowrap;
+}
+.mobile-fs-prompt-text span {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.mobile-fs-prompt-dismiss {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+.mobile-fs-prompt-dismiss:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text-main);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .btn-home-fullscreen {
+    display: block;
+  }
+  .mobile-fs-prompt {
+    display: inline-flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-fs-prompt {
+    animation: none !important;
   }
 }

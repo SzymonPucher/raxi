@@ -1,4 +1,5 @@
 import { BALANCE } from '../../core/config/balance';
+import { FullscreenState } from '../../core/FullscreenManager';
 import { ActiveDifficultyEvent } from '../../gameplay/Difficulty';
 import { ActiveFare, evaluateFareRewards, getFarePatienceFraction } from '../../gameplay/Fare';
 import { RulesChecklist } from '../../gameplay/RulesTracker';
@@ -138,7 +139,16 @@ export class HUD {
   private readonly condTextEl: HTMLSpanElement;
   private readonly condBarEl: HTMLDivElement;
 
-  constructor(parent: HTMLElement) {
+  private readonly mobileFsPromptEl: HTMLDivElement;
+  private fsPromptDismissed = false;
+  private fsPromptTimeout: number | null = null;
+  private fullscreenState: FullscreenState = {
+    isFullscreen: false,
+    isSupported: false,
+    isStandalone: false,
+  };
+
+  constructor(parent: HTMLElement, onToggleFullscreen?: () => void) {
     this.vignetteEl = document.createElement('div');
     this.vignetteEl.className = 'fx-vignette';
     this.speedlinesEl = document.createElement('div');
@@ -296,10 +306,88 @@ export class HUD {
 
     bottomRight.append(this.abilitiesRow, speedo);
     this.root.appendChild(bottomRight);
+
+    // Mobile Fullscreen Available Prompt (matching PodMania)
+    this.mobileFsPromptEl = document.createElement('div');
+    this.mobileFsPromptEl.id = 'hud-mobile-fs-prompt';
+    this.mobileFsPromptEl.className = 'mobile-fs-prompt hidden';
+    this.mobileFsPromptEl.setAttribute('role', 'region');
+    this.mobileFsPromptEl.setAttribute('aria-label', 'Fullscreen option');
+    this.mobileFsPromptEl.innerHTML = `
+      <button type="button" class="mobile-fs-prompt-btn" id="btn-hud-fs-prompt-enter">
+        <span class="mobile-fs-prompt-icon" aria-hidden="true">⛶</span>
+        <span class="mobile-fs-prompt-text">
+          <strong>Fullscreen Available</strong>
+          <span>Tap for full-screen view</span>
+        </span>
+      </button>
+      <button type="button" class="mobile-fs-prompt-dismiss" id="btn-hud-fs-prompt-dismiss" aria-label="Dismiss fullscreen prompt" title="Dismiss">✕</button>
+    `;
+    const enterBtn = this.mobileFsPromptEl.querySelector<HTMLButtonElement>('#btn-hud-fs-prompt-enter');
+    const dismissBtn = this.mobileFsPromptEl.querySelector<HTMLButtonElement>('#btn-hud-fs-prompt-dismiss');
+    enterBtn?.addEventListener('click', () => {
+      this.hideMobileFullscreenPrompt();
+      onToggleFullscreen?.();
+    });
+    dismissBtn?.addEventListener('click', () => {
+      this.fsPromptDismissed = true;
+      this.hideMobileFullscreenPrompt();
+    });
+    this.root.appendChild(this.mobileFsPromptEl);
+  }
+
+  private isMobileDevice(): boolean {
+    if (typeof document === 'undefined' || typeof window === 'undefined') {
+      return false;
+    }
+    return (
+      document.body.classList.contains('touch-mode') ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(hover: none) and (pointer: coarse)').matches)
+    );
+  }
+
+  setFullscreenState(state: FullscreenState): void {
+    this.fullscreenState = state;
+    if (state.isFullscreen || !state.isSupported || state.isStandalone) {
+      this.hideMobileFullscreenPrompt();
+    }
+  }
+
+  showMobileFullscreenPromptIfNeeded(): void {
+    if (
+      !this.fullscreenState.isSupported ||
+      this.fullscreenState.isFullscreen ||
+      this.fullscreenState.isStandalone ||
+      this.fsPromptDismissed ||
+      !this.isMobileDevice()
+    ) {
+      this.hideMobileFullscreenPrompt();
+      return;
+    }
+
+    this.mobileFsPromptEl.classList.remove('hidden');
+    if (this.fsPromptTimeout !== null) {
+      window.clearTimeout(this.fsPromptTimeout);
+    }
+    this.fsPromptTimeout = window.setTimeout(() => {
+      this.hideMobileFullscreenPrompt();
+    }, 7500);
+  }
+
+  hideMobileFullscreenPrompt(): void {
+    if (this.fsPromptTimeout !== null) {
+      window.clearTimeout(this.fsPromptTimeout);
+      this.fsPromptTimeout = null;
+    }
+    this.mobileFsPromptEl.classList.add('hidden');
   }
 
   setVisible(visible: boolean): void {
     this.root.classList.toggle('visible', visible);
+    if (!visible) {
+      this.hideMobileFullscreenPrompt();
+    }
   }
 
   setVignette(on: boolean): void {

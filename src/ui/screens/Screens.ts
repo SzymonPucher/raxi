@@ -1,6 +1,7 @@
 import garageOwnerUrl from '../../assets/garage-owner.svg';
 import { RestrictedAuthState } from '../../auth/RestrictedAuth';
 import { BALANCE } from '../../core/config/balance';
+import { FullscreenState } from '../../core/FullscreenManager';
 import { ShiftSummary } from '../../gameplay/Shift';
 import { DraftOffer } from '../../powers/Draft';
 import { PowerManager } from '../../powers/PowerManager';
@@ -40,6 +41,7 @@ export interface ScreenCallbacks {
   onOpenHowToPlay(): void;
   onOpenHighScores(): void;
   onCloseSubscreen(): void;
+  onToggleFullscreen(): void;
   onUpdateSettings(patch: Partial<GameSettings>): void;
   onMountRestrictedGoogleButton(container: HTMLElement): void;
   onRestrictedSignOut(): void;
@@ -66,12 +68,52 @@ function formatStatPreview(power: PowerDef, pm: PowerManager): string {
   return parts.length > 0 ? `<div class="stat-preview">${parts.join(' • ')}</div>` : '';
 }
 
+const DEFAULT_FULLSCREEN_STATE: FullscreenState = {
+  isFullscreen: false,
+  isSupported: false,
+  isStandalone: false,
+};
+
+export function updateScreenFullscreenButtons(
+  container: HTMLElement,
+  state: FullscreenState
+): void {
+  const homeBtn = container.querySelector<HTMLButtonElement>('#btn-home-fullscreen');
+  if (homeBtn) {
+    homeBtn.classList.toggle('hidden', !state.isSupported || state.isStandalone);
+    homeBtn.classList.toggle('active-fs', state.isFullscreen);
+    homeBtn.setAttribute('aria-pressed', state.isFullscreen ? 'true' : 'false');
+    homeBtn.textContent = state.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ ENABLE FULLSCREEN';
+  }
+
+  const pauseBtn = container.querySelector<HTMLButtonElement>('#btn-pause-fullscreen');
+  if (pauseBtn) {
+    pauseBtn.classList.toggle('hidden', !state.isSupported);
+    pauseBtn.setAttribute('aria-pressed', state.isFullscreen ? 'true' : 'false');
+    pauseBtn.textContent = state.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ FULLSCREEN';
+  }
+
+  const menuRow = container.querySelector<HTMLElement>('#s-fullscreen-row');
+  if (menuRow) {
+    menuRow.classList.toggle('hidden', !state.isSupported);
+  }
+  const menuBtn = container.querySelector<HTMLButtonElement>('#btn-menu-fullscreen');
+  if (menuBtn) {
+    menuBtn.classList.toggle('hidden', !state.isSupported);
+    menuBtn.setAttribute('aria-pressed', state.isFullscreen ? 'true' : 'false');
+    menuBtn.textContent = state.isFullscreen ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+  }
+}
+
 export function renderMainMenu(
   container: HTMLElement,
   stats: PersistentStats,
   selectedMap: MapId,
-  cb: ScreenCallbacks
+  cb: ScreenCallbacks,
+  fullscreenState: FullscreenState = DEFAULT_FULLSCREEN_STATE
 ): HTMLElement[] {
+  const fs = fullscreenState;
+  const hideHomeFs = !fs.isSupported || fs.isStandalone;
   const mapCardsHtml = AVAILABLE_MAPS.map((m) => {
     const active = m.id === selectedMap;
     return `
@@ -101,6 +143,7 @@ export function renderMainMenu(
       </div>
       <div class="btn-stack">
         <button class="raxi-btn primary" data-act="new">🚖 NEW SHIFT</button>
+        <button type="button" class="raxi-btn btn-home-fullscreen${fs.isFullscreen ? ' active-fs' : ''}${hideHomeFs ? ' hidden' : ''}" id="btn-home-fullscreen" data-act="fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}">${fs.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ ENABLE FULLSCREEN'}</button>
         <button class="raxi-btn" data-act="how">📖 HOW TO PLAY</button>
         <button class="raxi-btn" data-act="scores">🏆 HIGH SCORES</button>
         <button class="raxi-btn" data-act="settings">⚙️ SETTINGS</button>
@@ -117,36 +160,49 @@ export function renderMainMenu(
   });
 
   const newBtn = container.querySelector<HTMLElement>('[data-act="new"]')!;
+  const fsBtn = container.querySelector<HTMLElement>('#btn-home-fullscreen')!;
   const howBtn = container.querySelector<HTMLElement>('[data-act="how"]')!;
   const scoresBtn = container.querySelector<HTMLElement>('[data-act="scores"]')!;
   const settingsBtn = container.querySelector<HTMLElement>('[data-act="settings"]')!;
   newBtn.onclick = () => cb.onNewShift();
+  fsBtn.onclick = () => cb.onToggleFullscreen();
   howBtn.onclick = () => cb.onOpenHowToPlay();
   scoresBtn.onclick = () => cb.onOpenHighScores();
   settingsBtn.onclick = () => cb.onOpenSettings('main');
 
-  return [...mapCards, newBtn, howBtn, scoresBtn, settingsBtn];
+  return [...mapCards, newBtn, ...(hideHomeFs ? [] : [fsBtn]), howBtn, scoresBtn, settingsBtn];
 }
 
-export function renderPauseMenu(container: HTMLElement, cb: ScreenCallbacks): HTMLElement[] {
+export function renderPauseMenu(
+  container: HTMLElement,
+  cb: ScreenCallbacks,
+  fullscreenState: FullscreenState = DEFAULT_FULLSCREEN_STATE
+): HTMLElement[] {
+  const fs = fullscreenState;
   container.innerHTML = `
     <div class="screen-panel narrow">
       <h2 style="font-family:var(--font-display);font-size:40px;color:var(--taxi-yellow);margin:0">PAUSED</h2>
       <div class="raxi-checker"></div>
       <div class="btn-stack">
-        <button class="raxi-btn primary">▶ RESUME</button>
-        <button class="raxi-btn">🔄 RESTART SHIFT</button>
-        <button class="raxi-btn">⚙️ SETTINGS</button>
-        <button class="raxi-btn danger">🚪 MAIN MENU</button>
+        <button class="raxi-btn primary" data-act="resume">▶ RESUME</button>
+        <button class="raxi-btn" data-act="restart">🔄 RESTART SHIFT</button>
+        <button type="button" class="raxi-btn${!fs.isSupported ? ' hidden' : ''}" id="btn-pause-fullscreen" data-act="fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}">${fs.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ FULLSCREEN'}</button>
+        <button class="raxi-btn" data-act="settings">⚙️ SETTINGS</button>
+        <button class="raxi-btn danger" data-act="quit">🚪 MAIN MENU</button>
       </div>
     </div>
   `;
-  const btns = Array.from(container.querySelectorAll<HTMLElement>('button'));
-  btns[0].onclick = () => cb.onResume();
-  btns[1].onclick = () => cb.onRestartShift();
-  btns[2].onclick = () => cb.onOpenSettings('pause');
-  btns[3].onclick = () => cb.onQuitToMenu();
-  return btns;
+  const resumeBtn = container.querySelector<HTMLElement>('[data-act="resume"]')!;
+  const restartBtn = container.querySelector<HTMLElement>('[data-act="restart"]')!;
+  const fsBtn = container.querySelector<HTMLElement>('#btn-pause-fullscreen')!;
+  const settingsBtn = container.querySelector<HTMLElement>('[data-act="settings"]')!;
+  const quitBtn = container.querySelector<HTMLElement>('[data-act="quit"]')!;
+  resumeBtn.onclick = () => cb.onResume();
+  restartBtn.onclick = () => cb.onRestartShift();
+  fsBtn.onclick = () => cb.onToggleFullscreen();
+  settingsBtn.onclick = () => cb.onOpenSettings('pause');
+  quitBtn.onclick = () => cb.onQuitToMenu();
+  return [resumeBtn, restartBtn, ...(fs.isSupported ? [fsBtn] : []), settingsBtn, quitBtn];
 }
 
 export function renderHowToPlay(container: HTMLElement, cb: ScreenCallbacks): HTMLElement[] {
@@ -287,8 +343,10 @@ export function buildRestrictedSettingsHtml(
 
 export function buildSettingsPanelHtml(
   settings: GameSettings,
-  authState: RestrictedAuthState
+  authState: RestrictedAuthState,
+  fullscreenState: FullscreenState = DEFAULT_FULLSCREEN_STATE
 ): string {
+  const fs = fullscreenState;
   return `
     <div class="screen-panel narrow" style="text-align:left;max-width:560px">
       <h2 style="font-family:var(--font-display);font-size:34px;color:var(--taxi-yellow);margin:0;text-align:center">⚙️ SETTINGS</h2>
@@ -329,6 +387,10 @@ export function buildSettingsPanelHtml(
         <label>Show Controls Hint</label>
         <button class="raxi-btn" id="s-ctrl" style="padding:6px 14px;font-size:14px">${settings.showControls ? 'ON' : 'OFF'}</button>
       </div>
+      <div class="settings-row${!fs.isSupported ? ' hidden' : ''}" id="s-fullscreen-row">
+        <label>Fullscreen</label>
+        <button type="button" class="raxi-btn" id="btn-menu-fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}" style="padding:6px 14px;font-size:14px">${fs.isFullscreen ? 'EXIT FULLSCREEN' : 'FULLSCREEN'}</button>
+      </div>
       ${buildRestrictedSettingsHtml(settings, authState)}
       <div class="btn-row"><button class="raxi-btn primary" id="s-back">DONE</button></div>
     </div>
@@ -339,9 +401,10 @@ export function renderSettings(
   container: HTMLElement,
   settings: GameSettings,
   authState: RestrictedAuthState,
-  cb: ScreenCallbacks
+  cb: ScreenCallbacks,
+  fullscreenState: FullscreenState = DEFAULT_FULLSCREEN_STATE
 ): HTMLElement[] {
-  container.innerHTML = buildSettingsPanelHtml(settings, authState);
+  container.innerHTML = buildSettingsPanelHtml(settings, authState, fullscreenState);
 
   const bindRange = (id: string, lbl: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'resolutionScale') => {
     const inp = container.querySelector<HTMLInputElement>(id)!;
@@ -385,6 +448,14 @@ export function renderSettings(
   };
 
   const focusables: HTMLElement[] = [shakeBtn, unitsBtn, ctrlBtn];
+
+  const fsBtn = container.querySelector<HTMLButtonElement>('#btn-menu-fullscreen');
+  if (fsBtn) {
+    fsBtn.onclick = () => cb.onToggleFullscreen();
+    if (fullscreenState.isSupported) {
+      focusables.push(fsBtn);
+    }
+  }
 
   const specialSoundsBtn = container.querySelector<HTMLButtonElement>('#s-special-sounds');
   if (specialSoundsBtn && authState.status === 'authorized') {
