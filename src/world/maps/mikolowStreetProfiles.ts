@@ -77,10 +77,10 @@ export const MIKOLOW_STREET_PROFILES: readonly StreetBuildingProfile[] = [
   {
     street: 'ul. Długa',
     observed:
-      'Long residential street of detached houses: hipped and gabled roofs in equal measure, claret/red and charcoal tiles with occasional terracotta and green; light plaster facades.',
+      'Re-checked at close satellite zoom: long street of detached houses, four-slope hipped roofs clearly ahead of gables; claret/maroon and charcoal tiles lead, some brick red, one terracotta and an odd green roof; light plaster facades.',
     house: {
       storeys: [1, 2],
-      roofs: [['hipped', 5], ['gable', 4], ['flat', 1]],
+      roofs: [['hipped', 6], ['gable', 3], ['flat', 1]],
       roofPalette: [ROOF_CLARET, ROOF_BRICK_RED, ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_TERRACOTTA, ROOF_GREEN],
       facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_BEIGE, PLASTER_GREY, PLASTER_PEACH],
     },
@@ -99,12 +99,12 @@ export const MIKOLOW_STREET_PROFILES: readonly StreetBuildingProfile[] = [
   {
     street: 'ul. Brzoskwiniowa',
     observed:
-      'Newer houses (2000s+) on a narrow lane: gabled roofs in graphite and red, a few flat-roof cubes, bright white and grey plaster.',
+      'Re-checked at close satellite zoom: the south-west side is a long terrace of narrow attached 2-storey houses under gabled roofs in mixed claret, brown and charcoal; the north-east side has detached houses with hipped grey or claret roofs. No flat-roof cubes. Plaster in cream, beige, a pale pink and a yellow unit.',
     house: {
-      storeys: [1, 2],
-      roofs: [['gable', 6], ['hipped', 2], ['flat', 2]],
-      roofPalette: [ROOF_GRAPHITE, ROOF_CHARCOAL, ROOF_BRICK_RED, ROOF_CLARET],
-      facadePalette: [PLASTER_WHITE, PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM],
+      storeys: [2, 2],
+      roofs: [['gable', 7], ['hipped', 3]],
+      roofPalette: [ROOF_CLARET, ROOF_CLARET, ROOF_BROWN, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_BRICK_RED],
+      facadePalette: [PLASTER_CREAM, PLASTER_BEIGE, PLASTER_WHITE, PLASTER_PEACH, PLASTER_YELLOW, PLASTER_GREY],
     },
   },
   {
@@ -165,24 +165,212 @@ export const MIKOLOW_STREET_PROFILES: readonly StreetBuildingProfile[] = [
   {
     street: 'ul. Rafała Wojaczka',
     observed:
-      'Rows of semi-detached and terraced houses with continuous gabled roofs in brick red and terracotta; cream and sand plaster.',
+      'Re-checked at close satellite zoom: terraced rows (nos. 1-3 and 4-13) under continuous gabled roofs with dormers, mostly claret/maroon and red-brown tiles; a few detached houses with dark grey hipped or gabled roofs between them. Cream and sand plaster.',
     house: {
       storeys: [2, 2],
-      roofs: [['gable', 9], ['hipped', 1]],
-      roofPalette: [ROOF_BRICK_RED, ROOF_TERRACOTTA, ROOF_BRICK_RED, ROOF_CLARET],
+      roofs: [['gable', 8], ['hipped', 2]],
+      roofPalette: [ROOF_CLARET, ROOF_CLARET, ROOF_CLARET, ROOF_BRICK_RED, ROOF_BRICK_RED, ROOF_CHARCOAL, ROOF_GRAPHITE],
       facadePalette: [PLASTER_CREAM, PLASTER_SAND, PLASTER_BEIGE, PLASTER_WHITE],
     },
   },
   {
     street: 'ul. Orzechowa',
     observed:
-      'Short street of detached houses with mostly hipped grey roofs and a few red ones; white plaster.',
+      'Re-checked at close satellite zoom: short street of detached houses, mostly hipped roofs in dark grey and graphite, with a few claret and one orange terracotta roof; white and light grey plaster.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 7], ['gable', 3]],
+      roofPalette: [ROOF_GRAPHITE, ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_LIGHT_GREY, ROOF_CLARET, ROOF_TERRACOTTA],
+      facadePalette: [PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM],
+    },
+  },
+  {
+    street: 'ul. Mikołowska',
+    observed:
+      'Long through-route with mixed stock: terraced 2-storey townhouses with brown/claret gabled roofs and dormers at the north end, 4-5 storey grey flat-roof blocks and dark grey workshop halls by Kolejowa, old-town tenements with terracotta and graphite roofs, then square 1970s houses with hipped grey and claret roofs in the south-west.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 5], ['gable', 4], ['flat', 1]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_CLARET, ROOF_CLARET, ROOF_BROWN, ROOF_BRICK_RED, ROOF_LIGHT_GREY],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_GREY, PLASTER_BEIGE],
+    },
+    blok: { storeys: [4, 5], facadePalette: [PLASTER_GREY, PLASTER_CREAM, PLASTER_WHITE, PLASTER_BEIGE] },
+    tenement: {
+      storeys: [2, 3],
+      roofPalette: [ROOF_TERRACOTTA, ROOF_BRICK_RED, ROOF_GRAPHITE, ROOF_CHARCOAL],
+      facadePalette: [PLASTER_CREAM, PLASTER_PEACH, PLASTER_YELLOW, PLASTER_SAND],
+    },
+    commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_LIGHT_GREY, ROOF_BRICK_RED] },
+  },
+  {
+    street: 'ul. Konstytucji 3 Maja',
+    observed:
+      'Runs past the town pool and park: detached houses with multi-slope hipped roofs in claret/maroon and dark grey, one bright red hipped villa, two new flat-roof dark grey houses; a flat-roof kindergarten; small blocks and tenements near Plac Synagogi at the east end.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 6], ['gable', 2], ['flat', 2]],
+      roofPalette: [ROOF_CLARET, ROOF_CLARET, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_BRICK_RED, ROOF_TERRACOTTA],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_GREY, PLASTER_BEIGE],
+    },
+    blok: { storeys: [4, 5], facadePalette: [PLASTER_GREY, PLASTER_CREAM, PLASTER_WHITE] },
+    tenement: {
+      storeys: [2, 3],
+      roofPalette: [ROOF_GRAPHITE, ROOF_BRICK_RED, ROOF_TERRACOTTA],
+      facadePalette: [PLASTER_CREAM, PLASTER_PEACH, PLASTER_SAND],
+    },
+    commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_LIGHT_GREY] },
+  },
+  {
+    street: 'ul. Młyńska',
+    observed:
+      'West side packed with square detached houses under hipped (pyramid) roofs, mostly dark grey with claret, red and one terracotta; east side has 4-5 storey flat-roof blocks, a pond and open ground; blocks and shops at the Rynek end.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 7], ['gable', 3]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_CLARET, ROOF_BRICK_RED, ROOF_TERRACOTTA],
+      facadePalette: [PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM, PLASTER_BEIGE],
+    },
+    blok: { storeys: [4, 5], facadePalette: [PLASTER_GREY, PLASTER_CREAM, PLASTER_WHITE] },
+    tenement: {
+      storeys: [2, 3],
+      roofPalette: [ROOF_GRAPHITE, ROOF_BRICK_RED],
+      facadePalette: [PLASTER_CREAM, PLASTER_SAND],
+    },
+    commercial: { roofPalette: [ROOF_LIGHT_GREY, ROOF_GRAPHITE] },
+  },
+  {
+    street: 'ul. Pułkownika Władysława Kiełbasy',
+    observed:
+      'Dense estate of square 2-storey detached houses with four-slope hipped roofs on small plots; dark grey and graphite dominate, a handful of claret/maroon and red roofs, one terracotta; grey and white plaster.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 8], ['gable', 2]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_GRAPHITE, ROOF_CLARET, ROOF_CLARET, ROOF_BRICK_RED, ROOF_TERRACOTTA],
+      facadePalette: [PLASTER_GREY, PLASTER_WHITE, PLASTER_CREAM, PLASTER_BEIGE],
+    },
+    blok: { storeys: [4, 4], facadePalette: [PLASTER_GREY, PLASTER_CREAM] },
+  },
+  {
+    street: 'ul. Krakowska',
+    observed:
+      'Starts among old-town tenements (terracotta and graphite roofs), then passes the Słowackiego prefab estate (4-5 storey flat grey roofs) and a flat-roof school; further east, detached houses with hipped roofs in claret, dark grey and red, one blue.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 6], ['gable', 3], ['flat', 1]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_CLARET, ROOF_CLARET, ROOF_BRICK_RED, ROOF_LIGHT_GREY],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_GREY, PLASTER_BEIGE],
+    },
+    blok: { storeys: [4, 5], facadePalette: [PLASTER_GREY, PLASTER_CREAM, PLASTER_WHITE, PLASTER_BEIGE] },
+    tenement: {
+      storeys: [2, 3],
+      roofPalette: [ROOF_TERRACOTTA, ROOF_BRICK_RED, ROOF_GRAPHITE, ROOF_CHARCOAL],
+      facadePalette: [PLASTER_CREAM, PLASTER_PEACH, PLASTER_YELLOW, PLASTER_SAND],
+    },
+    commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_LIGHT_GREY] },
+  },
+  {
+    street: 'ul. Plebiscytowa',
+    observed:
+      'Semi-rural edge by the Beskidzka bypass: detached houses on larger plots with hipped and gabled roofs, dark grey first, then brick red, claret and an orange terracotta villa; allotment gardens; grey and rusty sheet-roof workshop halls near Poprzeczna.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['gable', 5], ['hipped', 5]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_BRICK_RED, ROOF_BRICK_RED, ROOF_TERRACOTTA, ROOF_CLARET],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_BEIGE, PLASTER_GREY],
+    },
+    commercial: { roofPalette: [ROOF_LIGHT_GREY, ROOF_GRAPHITE, ROOF_BROWN] },
+  },
+  {
+    street: 'ul. Podleska',
+    observed:
+      'West side lined with 4-storey prefab blocks (Musioła estate) under flat grey roofs; older detached houses further south with hipped and gabled grey, claret and red roofs; flat-roof shop pavilions and small workshops with grey sheet roofs at the north end.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 5], ['gable', 5]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_CLARET, ROOF_BRICK_RED],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_GREY, PLASTER_BEIGE],
+    },
+    blok: { storeys: [4, 4], facadePalette: [PLASTER_GREY, PLASTER_CREAM, PLASTER_WHITE] },
+    commercial: { roofPalette: [ROOF_LIGHT_GREY, ROOF_GRAPHITE] },
+  },
+  {
+    street: 'ul. Krótka',
+    observed:
+      'Detached houses in gardens below the Beskidzka bypass, gabled (some with dormers) and hipped roofs in roughly equal numbers; dark grey dominates, with claret, brown, a couple of bright red and one terracotta roof.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['gable', 5], ['hipped', 5]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_CLARET, ROOF_BROWN, ROOF_BRICK_RED, ROOF_TERRACOTTA],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_GREY, PLASTER_BEIGE],
+    },
+    commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_LIGHT_GREY] },
+  },
+  {
+    street: 'ul. Żwirki i Wigury',
+    observed:
+      'Mixed: small 4-storey blocks (Osiedle Filomatów) with low grey roofs, the long flat-roof secondary school, detached houses with hipped roofs mostly dark grey and a few claret/red, a 3-storey terracotta-roofed house, and a big ridged grey factory hall at the east end.',
     house: {
       storeys: [1, 2],
       roofs: [['hipped', 6], ['gable', 4]],
-      roofPalette: [ROOF_GRAPHITE, ROOF_CHARCOAL, ROOF_LIGHT_GREY, ROOF_CLARET],
+      roofPalette: [ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_GRAPHITE, ROOF_CLARET, ROOF_BRICK_RED],
+      facadePalette: [PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM, PLASTER_BEIGE],
+    },
+    blok: { storeys: [4, 4], facadePalette: [PLASTER_GREY, PLASTER_CREAM, PLASTER_WHITE] },
+    tenement: {
+      storeys: [2, 3],
+      roofPalette: [ROOF_TERRACOTTA, ROOF_GRAPHITE],
+      facadePalette: [PLASTER_CREAM, PLASTER_SAND],
+    },
+    commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_LIGHT_GREY] },
+  },
+  {
+    street: 'ul. Jana Kochanowskiego',
+    observed:
+      'Osiedle Jana Kochanowskiego: long 4-5 storey prefab slab blocks with flat grey roofs around a playground; only a few detached houses on the edge, with hipped grey or claret roofs.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 6], ['gable', 4]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_CLARET],
       facadePalette: [PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM],
     },
+    blok: { storeys: [4, 5], facadePalette: [PLASTER_GREY, PLASTER_CREAM, PLASTER_WHITE, PLASTER_PEACH] },
+    commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_LIGHT_GREY] },
+  },
+  {
+    street: 'ul. Przyjaciół',
+    observed:
+      'Classic 1970s "kostka" houses: square 2-storey blocks with low pyramid hipped roofs, mostly blue-grey and dark grey sheet or tile, a few claret and one red; grey and white plaster.',
+    house: {
+      storeys: [2, 2],
+      roofs: [['hipped', 8], ['gable', 2]],
+      roofPalette: [ROOF_GRAPHITE, ROOF_GRAPHITE, ROOF_CHARCOAL, ROOF_CHARCOAL, ROOF_LIGHT_GREY, ROOF_CLARET, ROOF_BRICK_RED],
+      facadePalette: [PLASTER_GREY, PLASTER_WHITE, PLASTER_BEIGE, PLASTER_CREAM],
+    },
+  },
+  {
+    street: 'ul. Jana Bluszcza',
+    observed:
+      'North side: an older low terraced row under a long grey roof and detached houses with hipped grey and claret roofs; south side: 4-storey prefab blocks with flat roofs facing the Słowackiego estate.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['hipped', 6], ['gable', 4]],
+      roofPalette: [ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_GRAPHITE, ROOF_CLARET, ROOF_BRICK_RED],
+      facadePalette: [PLASTER_WHITE, PLASTER_GREY, PLASTER_CREAM, PLASTER_BEIGE],
+    },
+    blok: { storeys: [4, 4], facadePalette: [PLASTER_GREY, PLASTER_CREAM, PLASTER_WHITE] },
+    commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_LIGHT_GREY] },
+  },
+  {
+    street: 'ul. Stara Droga',
+    observed:
+      'Edge-of-town road: square hipped-roof houses in grey near Przyjaciół, then gabled and hipped houses with more claret and bright red roofs, one blue-grey, by the open fields to the west; a few small workshops.',
+    house: {
+      storeys: [1, 2],
+      roofs: [['gable', 5], ['hipped', 5]],
+      roofPalette: [ROOF_CLARET, ROOF_CLARET, ROOF_BRICK_RED, ROOF_BRICK_RED, ROOF_CHARCOAL, ROOF_GRAPHITE, ROOF_LIGHT_GREY],
+      facadePalette: [PLASTER_WHITE, PLASTER_CREAM, PLASTER_GREY, PLASTER_BEIGE],
+    },
+    commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_LIGHT_GREY] },
   },
 ];
 
