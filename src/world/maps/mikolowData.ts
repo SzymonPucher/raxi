@@ -22,6 +22,10 @@ import {
 import { MIKOLOW_CITY_FENCES } from './mikolowCityFences';
 import { MIKOLOW_DETAILED_BUILDINGS, MIKOLOW_FENCES } from './mikolowStreetDetails';
 import { applyStreetProfiles, NamedSegment } from './mikolowStreetStyler';
+import {
+  MIKOLOW_STREET_VIEW_BUILDINGS,
+  overlapsStreetViewBuilding,
+} from './streets';
 
 type RawNodeTuple = readonly [
   id: string,
@@ -6491,7 +6495,10 @@ export function createMikolowMapDefinition(): MapDefinition {
   }
 
   const fillerBuildings: CustomBuildingDef[] = RAW_BUILDINGS.filter(
-    ([x, z, w, d]) => !inDetailedZone(x, z) && !isInsideReserved(x, z, w, d)
+    ([x, z, w, d, , rotY]) =>
+      !inDetailedZone(x, z) &&
+      !isInsideReserved(x, z, w, d) &&
+      !overlapsStreetViewBuilding(x, z, w, d, rotY)
   ).map(([x, z, w, d, h, rotY, color, roofColor, style]) => ({
     x,
     z,
@@ -6508,6 +6515,7 @@ export function createMikolowMapDefinition(): MapDefinition {
     ...applyStreetProfiles(fillerBuildings, namedSegments),
     ...MIKOLOW_DETAILED_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
     ...MIKOLOW_AUCHAN_NW_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
+    ...MIKOLOW_STREET_VIEW_BUILDINGS.filter((b) => !isInsideReserved(b.x, b.z, b.w, b.d)),
   ];
 
   const fences: FenceDef[] = [...MIKOLOW_FENCES, ...MIKOLOW_CITY_FENCES].map((f) => ({

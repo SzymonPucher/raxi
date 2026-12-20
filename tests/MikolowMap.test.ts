@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Storage } from '../src/save/Storage';
 import { getLocationLabel } from '../src/ui/hud/HUD';
 import { AVAILABLE_MAPS, createMapById, getMapMeta } from '../src/world/MapRegistry';
+import {
+  MIKOLOW_STREET_VIEW_BUILDINGS,
+  MIKOLOW_STREET_VIEW_MODULES,
+  pointInPolygon2D,
+  polygonArea2D,
+} from '../src/world/maps/streets';
 
 function createMemoryLocalStorage(initial: Record<string, string> = {}): globalThis.Storage {
   const store = new Map<string, string>(Object.entries(initial));
@@ -374,6 +380,111 @@ describe('Mikołów, Poland MapDefinition', () => {
     const locRynek = getLocationLabel(map, rynek.curbX, rynek.curbZ, 0);
     expect(locRynek.landmark).toBe('Ratusz na Rynku');
     expect(locRynek.street).toBeTruthy();
+  });
+
+  it('loads all 6 Mikołów Street View street modules with valid polygons, colors, and zero duplicate/reserved overlaps', () => {
+    const expectedIds = [
+      'rynek_jana_pawla',
+      'karola_miarki',
+      'konstantego_prusa',
+      'swietego_wojciecha',
+      'pszczynska',
+      'stefana_okrzei',
+    ];
+    expect(MIKOLOW_STREET_VIEW_MODULES.map((m) => m.id)).toEqual(expectedIds);
+    for (const mod of MIKOLOW_STREET_VIEW_MODULES) {
+      expect(mod.buildings.length, `module ${mod.id}`).toBeGreaterThanOrEqual(30);
+    }
+    expect(MIKOLOW_STREET_VIEW_BUILDINGS.length).toBeGreaterThanOrEqual(400);
+
+    const validStyles = new Set(['kamienica', 'blok', 'domek', 'brick', 'retail', 'industrial']);
+    const validRoofs = new Set(['flat', 'gable', 'hipped']);
+    const ccw = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) =>
+      (cz - az) * (bx - ax) > (bz - az) * (cx - ax);
+    const segsCross = (
+      ax: number,
+      az: number,
+      bx: number,
+      bz: number,
+      cx: number,
+      cz: number,
+      dx: number,
+      dz: number
+    ) =>
+      ccw(ax, az, cx, cz, dx, dz) !== ccw(bx, bz, cx, cz, dx, dz) &&
+      ccw(ax, az, bx, bz, cx, cz) !== ccw(ax, az, bx, bz, dx, dz);
+
+    const loadedSet = new Set(map.customBuildings ?? []);
+    for (let i = 0; i < MIKOLOW_STREET_VIEW_BUILDINGS.length; i++) {
+      const b = MIKOLOW_STREET_VIEW_BUILDINGS[i];
+      expect(loadedSet.has(b), `SV building[${i}] at (${b.x},${b.z}) loaded in map`).toBe(true);
+      expect(Number.isFinite(b.x) && Number.isFinite(b.z)).toBe(true);
+      expect(b.w).toBeGreaterThan(0);
+      expect(b.d).toBeGreaterThan(0);
+      expect(b.h).toBeGreaterThanOrEqual(2.5);
+      expect(b.h).toBeLessThanOrEqual(45);
+      expect(Number.isInteger(b.color) && b.color >= 0 && b.color <= 0xffffff).toBe(true);
+      if (b.roofColor !== undefined) {
+        expect(Number.isInteger(b.roofColor) && b.roofColor >= 0 && b.roofColor <= 0xffffff).toBe(true);
+      }
+      expect(validStyles.has(b.style)).toBe(true);
+      if (b.roofStyle !== undefined) {
+        expect(validRoofs.has(b.roofStyle)).toBe(true);
+      }
+
+      // Valid non-degenerate simple polygon
+      expect(b.polygon, `SV building[${i}] polygon`).toBeDefined();
+      const poly = b.polygon!;
+      expect(poly.length).toBeGreaterThanOrEqual(3);
+      for (const [px, pz] of poly) {
+        expect(Number.isFinite(px) && Number.isFinite(pz)).toBe(true);
+      }
+      expect(polygonArea2D(poly), `SV building[${i}] area`).toBeGreaterThanOrEqual(8);
+      for (let e0 = 0; e0 < poly.length; e0++) {
+        for (let e1 = e0 + 2; e1 < poly.length; e1++) {
+          if (e0 === 0 && e1 === poly.length - 1) continue;
+          const a = poly[e0];
+          const bPt = poly[(e0 + 1) % poly.length];
+          const c = poly[e1];
+          const dPt = poly[(e1 + 1) % poly.length];
+          expect(
+            segsCross(a[0], a[1], bPt[0], bPt[1], c[0], c[1], dPt[0], dPt[1]),
+            `SV building[${i}] self-intersection`
+          ).toBe(false);
+        }
+      }
+
+      // Clear of garages
+      for (const g of map.garages) {
+        expect(
+          pointInPolygon2D(g.x, g.z, poly),
+          `SV building[${i}] vs garage ${g.id}`
+        ).toBe(false);
+      }
+    }
+
+    // No cross-building center-inside-polygon duplicates among Street View buildings
+    for (let i = 0; i < MIKOLOW_STREET_VIEW_BUILDINGS.length; i++) {
+      const a = MIKOLOW_STREET_VIEW_BUILDINGS[i];
+      for (let j = i + 1; j < MIKOLOW_STREET_VIEW_BUILDINGS.length; j++) {
+        const b = MIKOLOW_STREET_VIEW_BUILDINGS[j];
+        if (Math.abs(a.x - b.x) > 80 || Math.abs(a.z - b.z) > 80) continue;
+        expect(pointInPolygon2D(a.x, a.z, b.polygon!), `SV dup ${i} in ${j}`).toBe(false);
+        expect(pointInPolygon2D(b.x, b.z, a.polygon!), `SV dup ${j} in ${i}`).toBe(false);
+      }
+    }
+
+    // Zero generic RAW_BUILDINGS remain inside any Street View building polygon
+    const genericRaw = (map.customBuildings ?? []).filter((b) => !b.polygon);
+    for (const r of genericRaw) {
+      for (const sv of MIKOLOW_STREET_VIEW_BUILDINGS) {
+        if (Math.abs(r.x - sv.x) > 80 || Math.abs(r.z - sv.z) > 80) continue;
+        expect(
+          pointInPolygon2D(r.x, r.z, sv.polygon!),
+          `RAW (${r.x},${r.z}) overlaps SV (${sv.x},${sv.z})`
+        ).toBe(false);
+      }
+    }
   });
 });
 
