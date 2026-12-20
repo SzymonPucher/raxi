@@ -195,13 +195,21 @@ export class TrafficManager {
     }
   }
 
-  knockCarById(id: number, playerVel: THREE.Vector3, bulldozer: boolean): void {
+  /**
+   * Momentum-based hit: the struck car gets the share of the player's pre-impact momentum
+   * that an inelastic-ish collision would give it (m_player * (1 + e) / (m_player + m_car)).
+   */
+  knockCarById(id: number, playerVel: THREE.Vector3, bulldozer: boolean, playerMass = 1200): void {
     const car = this.carById.get(id);
     if (!car || !car.active) return;
-    const mult = bulldozer ? 1.85 : 1.15;
-    const speed = Math.max(12, playerVel.length());
-    const dir = playerVel.lengthSq() > 1 ? playerVel.clone().normalize() : new THREE.Vector3(0, 0, -1);
-    car.knock(dir.x * speed * mult, 4.5 + speed * 0.16, dir.z * speed * mult);
+    const restitution = 0.25;
+    const share = (playerMass * (1 + restitution)) / (playerMass + car.spec.mass);
+    const powerMult = bulldozer ? 1.6 : 1;
+    const speed = playerVel.length();
+    if (speed < 0.5) return;
+    const dir = playerVel.clone().multiplyScalar(1 / speed);
+    const push = speed * share * powerMult;
+    car.knock(dir.x * push, dir.z * push);
   }
 
   /** Shockwave (#24): blast all traffic within radius away. Returns count of blasted cars. */
@@ -218,7 +226,7 @@ export class TrafficManager {
         const nx = dx / d;
         const nz = dz / d;
         const falloff = 1 - (d / radius) * 0.45;
-        c.knock(nx * force * falloff, 8 + 6 * falloff, nz * force * falloff);
+        c.knock(nx * force * falloff, nz * force * falloff);
         count++;
       }
     }

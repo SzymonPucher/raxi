@@ -272,6 +272,15 @@ export class ArcadeVehicle {
     this.body.setLinvel({ x: vel.x, y: Math.max(vel.y, vy), z: vel.z }, true);
   }
 
+  get mass(): number {
+    return this.currentMass;
+  }
+
+  /** Velocity captured right before the last physics step (the impact speed for contacts). */
+  get preImpactVelocity(): THREE.Vector3 {
+    return this.preStepVel;
+  }
+
   /** Capture velocity right before Rapier steps so collision catapult spikes can be clamped. */
   capturePreStepVelocity(): void {
     const v = this.body.linvel();
@@ -282,7 +291,7 @@ export class ArcadeVehicle {
    * Prevents Rapier depenetration or high-speed glancing impacts from catapulting the taxi
    * sky-high or flinging it far across the map.
    */
-  clampPostStepVelocity(): void {
+  clampPostStepVelocity(hitTraffic = false): void {
     const v = this.body.linvel();
     const eff = this.vehicleStats.getEffective(this.isBoosting);
 
@@ -315,14 +324,11 @@ export class ArcadeVehicle {
     }
 
     // 3. Cap sudden upward vertical launch from collisions (while still permitting ramp jumps & Hydraulics)
-    if (this.hopGraceTimer <= 0) {
-      const maxUpVel = Math.min(14.5, Math.max(this.preStepVel.y + 3.0, 4.2));
-      if (vy > maxUpVel) {
-        vy = maxUpVel;
-        changed = true;
-      }
-    } else if (vy > 16.5) {
-      vy = 16.5;
+    let maxUpVel = this.hopGraceTimer <= 0 ? Math.min(14.5, Math.max(this.preStepVel.y + 3.0, 4.2)) : 16.5;
+    // A car-to-car hit should never lift the car off the road: keep it near its pre-impact height.
+    if (hitTraffic) maxUpVel = Math.min(maxUpVel, Math.max(this.preStepVel.y, 0) + 0.8);
+    if (vy > maxUpVel) {
+      vy = maxUpVel;
       changed = true;
     }
 
