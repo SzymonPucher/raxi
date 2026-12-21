@@ -52,7 +52,7 @@ function assertGeometryValidAndUpward(mesh: THREE.Mesh, label: string): void {
 }
 
 describe('VectorRoads intersection & bend geometry', () => {
-  for (const mapId of ['raxi_city', 'mikolow'] as const) {
+  for (const mapId of ['mikolow'] as const) {
     it(`builds clean, upward-facing, NaN-free vector road & intersection meshes for ${mapId}`, () => {
       const map = createMapById(mapId);
       const group = buildVectorRoads(map);

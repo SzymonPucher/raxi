@@ -38,9 +38,9 @@ npm run build      # Production static build -> dist/ (deployable to itch.io / G
 ### Performance benchmarks
 Both scripts drive a seeded shift with scripted input in headless Chromium (Playwright) against a running `npm run preview` (default `http://localhost:4173/`):
 ```bash
-node scripts/bench.mjs [url] [raxi_city|mikolow] [seconds]            # real-time loop: average FPS, draw calls, triangles
-node scripts/bench-frames.mjs [url] [raxi_city|mikolow] [frames]      # deterministic per-frame CPU cost (1 fixed step + 1 render)
-SYNC=1 node scripts/bench-frames.mjs [url] [raxi_city|mikolow] [frames] # same, waiting for the GPU each frame (1280x720)
+node scripts/bench.mjs [url] [mikolow] [seconds]                       # real-time loop: average FPS, draw calls, triangles
+node scripts/bench-frames.mjs [url] [mikolow] [frames]                 # deterministic per-frame CPU cost (1 fixed step + 1 render)
+SYNC=1 node scripts/bench-frames.mjs [url] [mikolow] [frames]          # same, waiting for the GPU each frame (1280x720)
 ```
 `BREAKDOWN=1` adds a per-subsystem ms/frame breakdown to `bench.mjs`. Playwright must be resolvable (e.g. `NODE_PATH=$(npm root -g)` with a global install).
 

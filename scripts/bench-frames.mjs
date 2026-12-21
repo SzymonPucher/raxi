@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const url = process.argv[2] ?? 'http://localhost:4173/';
-const mapId = process.argv[3] ?? 'raxi_city';
+const mapId = process.argv[3] ?? 'mikolow';
 const frames = Number(process.argv[4] ?? 1500);
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const url = process.argv[2] ?? 'http://localhost:4173/raxi/';
-const mapId = process.argv[3] ?? 'raxi_city';
+const mapId = process.argv[3] ?? 'mikolow';
 const seconds = Number(process.argv[4] ?? 20);
 const preset = process.env.PRESET ?? 'medium';
 
