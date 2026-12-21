@@ -252,7 +252,7 @@ export function renderHighScores(
       ? `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No completed shifts yet — hit the road!</td></tr>`
       : scores
           .map((s, i) => {
-            const mapId: MapId = s.mapId ?? 'raxi_city';
+            const mapId: MapId = s.mapId ?? 'mikolow';
             const meta = getMapMeta(mapId);
             return `<tr><td>#${i + 1}</td><td>${getMapIcon(mapId)} ${meta.name}</td><td style="color:var(--taxi-yellow);font-weight:800">$${s.score.toLocaleString()}</td><td>${s.deliveries}</td><td>${s.timeSurvived}s</td><td><code>${s.seed}</code> (${s.date})</td></tr>`;
           })
@@ -737,7 +737,7 @@ export function renderShiftOver(
   const top5 = highScores
     .slice(0, 5)
     .map((h, i) => {
-      const mId: MapId = h.mapId ?? 'raxi_city';
+      const mId: MapId = h.mapId ?? 'mikolow';
       const meta = getMapMeta(mId);
       return `<tr><td>#${i + 1}</td><td>${getMapIcon(mId)} ${meta.name}</td><td style="color:var(--taxi-yellow);font-weight:800">$${h.score.toLocaleString()}</td><td>${h.deliveries}</td><td><code>${h.seed}</code></td></tr>`;
     })

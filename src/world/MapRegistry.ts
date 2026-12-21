@@ -1,4 +1,4 @@
-import { createMapDefinition, MapDefinition, MapId } from './mapData';
+import { MapDefinition, MapId } from './mapData';
 import { createMikolowMapDefinition } from './maps/mikolowData';
 
 export type { MapId } from './mapData';
@@ -12,12 +12,6 @@ export interface MapMeta {
 
 export const AVAILABLE_MAPS: readonly MapMeta[] = [
   {
-    id: 'raxi_city',
-    name: 'Raxi City',
-    subtitle: 'Classic Arcade City',
-    description: 'Grid downtown, ring highway, harbor docks, and outskirts stunt terrain.',
-  },
-  {
     id: 'mikolow',
     name: 'Mikołów, Poland',
     subtitle: 'Real Silesian Town • Hills, Rynek & Planty',
@@ -30,9 +24,6 @@ export function getMapMeta(id: MapId): MapMeta {
   return AVAILABLE_MAPS.find((m) => m.id === id) ?? AVAILABLE_MAPS[0];
 }
 
-export function createMapById(id: MapId): MapDefinition {
-  if (id === 'mikolow') {
-    return createMikolowMapDefinition();
-  }
-  return createMapDefinition();
+export function createMapById(_id: MapId): MapDefinition {
+  return createMikolowMapDefinition();
 }
