@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showControls: true,
   navPointNearestPassenger: true,
   specialFareSounds: false,
-  selectedMap: 'raxi_city',
+  selectedMap: 'mikolow',
 };
 
 export function createDefaultSave(): SaveDataV1 {
@@ -199,6 +199,7 @@ function clamp01(v: unknown): number {
   return Math.max(0, Math.min(1, n));
 }
 
-function sanitizeMapId(v: unknown): MapId {
-  return v === 'mikolow' ? 'mikolow' : 'raxi_city';
+function sanitizeMapId(_v: unknown): MapId {
+  // Mikołów is the only map for now; add new IDs here when more maps ship.
+  return 'mikolow';
 }

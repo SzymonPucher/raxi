@@ -94,7 +94,7 @@ export class Game {
   private readonly sunLight: THREE.DirectionalLight;
   private readonly fog: THREE.Fog;
 
-  public activeMapId: MapId = 'raxi_city';
+  public activeMapId: MapId = 'mikolow';
 
   private physics!: PhysicsWorld;
   private map!: MapDefinition;

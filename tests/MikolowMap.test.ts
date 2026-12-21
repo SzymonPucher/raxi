@@ -33,33 +33,10 @@ function createMemoryLocalStorage(initial: Record<string, string> = {}): globalT
   };
 }
 
-describe('MapRegistry & Raxi City backwards compatibility', () => {
-  it('registers both Raxi City and Mikołów in AVAILABLE_MAPS', () => {
-    expect(AVAILABLE_MAPS.map((m) => m.id)).toEqual(['raxi_city', 'mikolow']);
-    expect(getMapMeta('raxi_city').name).toBe('Raxi City');
+describe('MapRegistry & map selection', () => {
+  it('lists only Mikołów in AVAILABLE_MAPS', () => {
+    expect(AVAILABLE_MAPS.map((m) => m.id)).toEqual(['mikolow']);
     expect(getMapMeta('mikolow').name).toContain('Mikołów');
-  });
-
-  it('keeps createMapById("raxi_city") unchanged (16 landmarks, 4 garages, valid routes)', () => {
-    const map = createMapById('raxi_city');
-    expect(map.landmarks.length).toBe(16);
-    expect(map.garages.length).toBe(4);
-    expect(map.sidewalkSpots.length).toBeGreaterThan(80);
-    expect(map.disableDefaultGridBuildings).toBeFalsy();
-
-    const tower = map.landmarks.find((l) => l.id === 'raxi_tower')!;
-    const lighthouse = map.landmarks.find((l) => l.id === 'lighthouse')!;
-    expect(tower).toBeDefined();
-    expect(lighthouse).toBeDefined();
-
-    const route = map.graph.findRouteBetweenPoints(
-      tower.curbX,
-      tower.curbZ,
-      lighthouse.curbX,
-      lighthouse.curbZ
-    );
-    expect(route.waypoints.length).toBeGreaterThan(4);
-    expect(route.totalLength).toBeGreaterThan(800);
   });
 });
 
@@ -499,7 +476,7 @@ describe('Storage selectedMap persistence & legacy save migration', () => {
     });
   });
 
-  it('migrates legacy raxi.v1 saves without selectedMap to raxi_city and persists map selection', () => {
+  it('migrates legacy raxi.v1 saves without selectedMap to mikolow and persists map selection', () => {
     const legacySave = {
       version: 1,
       settings: {
@@ -520,7 +497,7 @@ describe('Storage selectedMap persistence & legacy save migration', () => {
     });
 
     const storage = new Storage();
-    expect(storage.settings.selectedMap).toBe('raxi_city');
+    expect(storage.settings.selectedMap).toBe('mikolow');
     expect(storage.highScores.length).toBe(1);
     expect(storage.highScores[0].mapId).toBeUndefined();
 
@@ -539,7 +516,7 @@ describe('Storage selectedMap persistence & legacy save migration', () => {
     expect(reloaded.highScores[1].mapId).toBeUndefined();
   });
 
-  it('sanitizes invalid selectedMap values back to raxi_city', () => {
+  it('sanitizes invalid selectedMap values back to mikolow', () => {
     const mockStorage = createMemoryLocalStorage({
       'raxi.v1': JSON.stringify({
         version: 1,
@@ -553,6 +530,6 @@ describe('Storage selectedMap persistence & legacy save migration', () => {
     });
 
     const storage = new Storage();
-    expect(storage.settings.selectedMap).toBe('raxi_city');
+    expect(storage.settings.selectedMap).toBe('mikolow');
   });
 });

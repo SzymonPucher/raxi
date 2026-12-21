@@ -1,7 +1,7 @@
 import { HeightMap } from './HeightMap';
 import { DistrictId, RoadEdge, RoadGraph, RoadNode, RoadType } from './RoadGraph';
 
-export type MapId = 'raxi_city' | 'mikolow';
+export type MapId = 'mikolow';
 
 export type GreenZoneKind = 'park' | 'forest' | 'meadow' | 'sports' | 'cemetery' | 'lawn';
 
