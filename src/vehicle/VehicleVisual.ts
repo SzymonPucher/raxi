@@ -106,7 +106,7 @@ function createReflectionTexture(): THREE.CubeTexture {
 }
 
 /**
- * "Yellow Classic" taxi visual (§5.4): a low wide-body sports coupe modelled in Blender. The game
+ * "Yellow Classic" taxi visual (§5.4): a saloon in the shape of a 2020 Mazda 6, modelled in Blender. The game
  * supplies the materials so it can drive the lamps, the ghost effect and the drawn textures.
  */
 export class VehicleVisual {
@@ -193,21 +193,23 @@ export class VehicleVisual {
       this.bodyTiltGroup.add(mesh);
     }
 
-    // Nitro boost & drift-exit exhaust flames (one per pair of pipes)
+    // Nitro boost & drift-exit exhaust flames (one per tailpipe)
     const flameGeo = new THREE.ConeGeometry(0.14, 1.1, 8);
     flameGeo.rotateX(Math.PI * 0.5);
     this.flameMat = new THREE.MeshBasicMaterial({ color: 0x33ddff, transparent: true, opacity: 0.85 });
     this.flameLeft = new THREE.Mesh(flameGeo, this.flameMat);
-    this.flameLeft.position.set(-0.3, groundY + 0.315, 2.84);
+    this.flameLeft.position.set(-0.6, groundY + 0.322, 3.03);
     this.flameLeft.visible = false;
     this.flameRight = new THREE.Mesh(flameGeo, this.flameMat);
-    this.flameRight.position.set(0.3, groundY + 0.315, 2.84);
+    this.flameRight.position.set(0.6, groundY + 0.322, 3.03);
     this.flameRight.visible = false;
     this.bodyTiltGroup.add(this.flameLeft, this.flameRight);
 
+    const halfTrack = Math.abs(model.wheelCenters[0].x);
     for (const w of vehicle.wheels) {
       const pivot = new THREE.Group();
-      pivot.position.copy(w.localMount);
+      // The physics track is wider than the bodywork, so the drawn wheels sit where the model has them.
+      pivot.position.set(Math.sign(w.localMount.x) * halfTrack, w.localMount.y, w.localMount.z);
       const wheelGroup = new THREE.Group();
       const wheel = new THREE.Mesh(model.wheelGeo, detailsMat);
       wheel.castShadow = true;
@@ -239,7 +241,7 @@ export class VehicleVisual {
       const wheelMesh = this.wheelMeshes[i];
 
       const travelY = w.grounded ? -(rest - w.compression) : -rest;
-      pivot.position.set(w.localMount.x, w.localMount.y + travelY, w.localMount.z);
+      pivot.position.y = w.localMount.y + travelY;
       pivot.rotation.y = w.isFront ? this.vehicle.visualWheelSteerAngle : 0;
       wheelMesh.rotation.x = -w.spinAngle;
     }

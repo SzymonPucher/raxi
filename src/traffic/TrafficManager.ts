@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BALANCE } from '../core/config/balance';
+import { YELLOW_CLASSIC_CONFIG } from '../core/config/vehicle';
 import { Rng } from '../core/Rng';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
@@ -188,7 +189,7 @@ export class TrafficManager {
         continue;
       }
 
-      const reach = (c.spec.l + 4.4) * 0.5 + 0.9 + lookahead;
+      const reach = (c.spec.l + YELLOW_CLASSIC_CONFIG.chassisLength) * 0.5 + 0.9 + lookahead;
       if (distSq <= reach * reach) {
         c.wakeDynamicForCollision();
       }
@@ -594,7 +595,7 @@ export class TrafficManager {
       // Near miss check (§9.4)
       if (detectNearMisses && c.nearMissCooldown <= 0 && !player.isGhost) {
         const halfSumX = (c.spec.w + 1.9) * 0.5;
-        const halfSumZ = (c.spec.l + 4.4) * 0.5;
+        const halfSumZ = (c.spec.l + YELLOW_CLASSIC_CONFIG.chassisLength) * 0.5;
         const dist = Math.hypot(px - nx, pz - nz);
         const clearance = dist - Math.min(halfSumX, halfSumZ);
         if (clearance > 0.1 && clearance <= BALANCE.styleNearMissRadius + 1.4) {

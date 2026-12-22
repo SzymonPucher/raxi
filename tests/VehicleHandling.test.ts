@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { YELLOW_CLASSIC_CONFIG } from '../src/core/config/vehicle';
 import { createEmptyInputState } from '../src/input/Actions';
-import { PhysicsWorld } from '../src/physics/PhysicsWorld';
+import { PhysicsWorld, RAPIER } from '../src/physics/PhysicsWorld';
 import { StatSystem } from '../src/powers/StatSystem';
 import { ArcadeVehicle } from '../src/vehicle/ArcadeVehicle';
 import { VehicleStats } from '../src/vehicle/VehicleStats';
@@ -306,5 +307,28 @@ describe('ArcadeVehicle Drift Mode & Suspension Handling', () => {
     expect(driftExit.endSlipDeg).toBeLessThan(2.5);
     expect(driftExit.exitBoostTriggered).toBe(true);
     expect(driftExit.minGroundedWheels).toBe(4);
+  });
+});
+
+describe('Taxi body length vs handling', () => {
+  it('turns with the inertia of the tuned length, not of the visible body', async () => {
+    await PhysicsWorld.initRapier();
+    const physics = new PhysicsWorld();
+    const cfg = YELLOW_CLASSIC_CONFIG;
+    const reference = physics.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
+    physics.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(cfg.chassisWidth / 2, cfg.chassisHeight / 2, cfg.inertiaLength / 2).setMass(cfg.mass),
+      reference
+    );
+    const heightMap = new HeightMap(600, 12, () => 0);
+    const taxi = new ArcadeVehicle(physics, new VehicleStats(new StatSystem()), heightMap, new THREE.Vector3(0, 5, 0), 0);
+    physics.world.step();
+
+    expect(taxi.body.mass()).toBeCloseTo(cfg.mass, 3);
+    // Compared as a set: Rapier may order the principal axes differently.
+    const sorted = (v: { x: number; y: number; z: number }) => [v.x, v.y, v.z].sort((a, b) => a - b);
+    const actual = sorted(taxi.body.principalInertia());
+    sorted(reference.principalInertia()).forEach((value, i) => expect(actual[i] / value).toBeCloseTo(1, 3));
+    physics.dispose();
   });
 });

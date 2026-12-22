@@ -51,14 +51,18 @@ describe('Blender vehicle models', () => {
     }
   });
 
-  it('puts the taxi wheels where the vehicle physics has them and exposes the parts the game drives', () => {
+  it('fits the taxi to its wheels and collision box and exposes the parts the game drives', () => {
     const model = getVehicleModel('taxi')!;
     const cfg = YELLOW_CLASSIC_CONFIG;
     expect(model.wheelRadius).toBeCloseTo(cfg.wheelRadius, 2);
     for (const c of model.wheelCenters) {
-      expect(Math.abs(c.x)).toBeCloseTo(cfg.trackHalfX, 2);
       expect(Math.abs(c.z)).toBeCloseTo(cfg.wheelBaseHalfZ, 2);
+      expect(Math.abs(c.x)).toBeLessThanOrEqual(cfg.trackHalfX);
     }
+    // The collision box ends where the bumpers do
+    const body = bodyBounds('taxi');
+    expect(Math.abs(body.max.z - cfg.chassisLength / 2)).toBeLessThan(0.08);
+    expect(Math.abs(body.min.z + cfg.chassisLength / 2)).toBeLessThan(0.08);
     const driven = ['Glass', 'Roof', 'BrakeLight', 'BlinkerLeft', 'BlinkerRight', 'Headlight', 'Reverse', 'Checker', 'Sign', 'Plate'];
     for (const part of driven) expect(model.parts.has(part), part).toBe(true);
 

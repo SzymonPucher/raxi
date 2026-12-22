@@ -215,11 +215,12 @@ class Vehicle:
 
     # -- shapes --------------------------------------------------------------------------
 
-    def body(self, zs, ring, mat, angle=35, refine=1, warp=None):
+    def body(self, zs, ring, mat, angle=35, refine=1, warp=None, cap_cols=1):
         """Lofts half cross-sections ring(z) = [(x, y), ...] (bottom centre to top centre).
 
         mat(j, z) names the material of ring segment j; j = -1 is the front cap, -2 the rear one.
-        warp(x, y, z) can bend the result, e.g. to rake a flat front.
+        warp(x, y, z) can bend the result, e.g. to rake a flat front; cap_cols splits the end caps
+        crosswise so that they can bend too.
         """
         halves = []
         for z in zs:
@@ -242,11 +243,22 @@ class Vehicle:
                 seg = j if j < n - 1 else count - 1 - j
                 mats.append(mat(seg // refine, zm))
         for base, tag, z in ((0, -1, zs[0]), ((len(zs) - 1) * count, -2, zs[-1])):
-            for j in range(n - 1):
-                quad = [j, j + 1, (count - j - 1) % count, (count - j) % count]
-                quad = list(dict.fromkeys(quad))
-                faces.append([base + q for q in quad])
-                mats.append(mat(tag, z))
+            rows = []
+            for j in range(n):
+                right, left = base + j, base + (count - j) % count
+                if right == left:
+                    rows.append([right] * (cap_cols + 1))
+                    continue
+                x, y, _ = verts[right]
+                inner = range(len(verts), len(verts) + cap_cols - 1)
+                verts += [(lerp(x, -x, k / cap_cols), y, z) for k in range(1, cap_cols)]
+                rows.append([right, *inner, left])
+            for a, b in zip(rows, rows[1:]):
+                for k in range(cap_cols):
+                    quad = list(dict.fromkeys([a[k], b[k], b[k + 1], a[k + 1]]))
+                    if len(quad) > 2:
+                        faces.append(quad)
+                        mats.append(mat(tag, z))
         if warp:
             verts = [warp(*v) for v in verts]
         return self.add(verts, faces, mats, angle=angle, fix_normals=True)
@@ -257,7 +269,8 @@ class Vehicle:
 
         points: half loop from windscreen centre to rear-glass centre, each
                 (bottom xyz, top xyz, bulge xyz). segs[i] between points i and i+1 is a glass
-                group name, or None for bodywork. Centre groups span both sides.
+                group name, None for bodywork, or '#Name' for a pillar in another material.
+                Centre groups (ending in *) span both sides.
         """
         n = len(points)
         count = 2 * n - 2
@@ -275,7 +288,9 @@ class Vehicle:
                 k = (j + 1) % count
                 seg = j if j < n - 1 else count - 1 - j
                 group = segs[seg]
-                if group and 0 < r < len(rows) - 2:
+                if group and group[0] == '#':
+                    mats.append(group[1:] if r < len(rows) - 2 else pillar)
+                elif group and 0 < r < len(rows) - 2:
                     centre = group.endswith('*')
                     key = group if centre else f'{group}{"R" if j < n - 1 else "L"}'
                     groups.setdefault(key, []).append(len(faces))
@@ -338,6 +353,26 @@ class Vehicle:
         links += [(i, i + row + 1) for i in range(len(grid) - row) if (i + 1) % row]
         links += [(i + 1, i + row) for i in range(len(grid) - row) if (i + 1) % row]
         self.lift(surface, grid, links, direction, off)
+        self.sheet(grid, nu, nv, direction, mat, off, mirror, side_mat, uv, angle)
+
+    def panel(self, surface, rows, z, direction, mat, off=0.006, nu=10, arch=0.0, side_mat=None, angle=35):
+        """Projects a symmetrical outline given as [(y, half width), ...] from the bottom up.
+        arch bows every row upwards in the middle."""
+        grid = []
+        for y, w in rows:
+            for iu in range(nu + 1):
+                t = 2 * iu / nu - 1
+                hit, normal = self.cast(surface, (w * t, y + arch * (1 - t * t), z), direction)
+                grid.append(hit + normal * off)
+        row, nv = nu + 1, len(rows) - 1
+        links = [(i, i + 1) for i in range(len(grid)) if (i + 1) % row]
+        links += [(i, i + row) for i in range(len(grid) - row)]
+        self.lift(surface, grid, links, direction, off)
+        self.sheet(grid, nu, nv, direction, mat, off, False, side_mat, None, angle)
+
+    def sheet(self, grid, nu, nv, direction, mat, off, mirror, side_mat, uv, angle):
+        """Turns a projected grid into faces, with a rim down to the paint when it stands proud."""
+        row = nu + 1
         for side in ((1, -1) if mirror else (1,)):
             verts, faces, mats, uvs = [(q.x * side, q.y, q.z) for q in grid], [], [], []
             facing = Vector((direction[0] * side, direction[1], direction[2])).normalized()
@@ -385,6 +420,38 @@ class Vehicle:
                         push[b] = max(push[b], min(need, 0.06))
             for i, amount in enumerate(push):
                 points[i] -= d * amount
+
+    def rail(self, surface, points, direction, width, proud, mat='Chrome', step=0.05, mirror=True):
+        """Raised trim strip along a polyline of (x, y, z). width and proud may be per point."""
+        n = len(points)
+        widths = width if isinstance(width, (list, tuple)) else [width] * n
+        heights = proud if isinstance(proud, (list, tuple)) else [proud] * n
+        samples = []
+        for i in range(n - 1):
+            a, b = Vector(points[i]), Vector(points[i + 1])
+            k = max(1, round((b - a).length / step))
+            for j in range(k + (i == n - 2)):
+                t = j / k
+                samples.append((a.lerp(b, t), lerp(widths[i], widths[i + 1], t), lerp(heights[i], heights[i + 1], t)))
+        hits = [self.cast(surface, p, direction) for p, _, _ in samples]
+        for side in ((1, -1) if mirror else (1,)):
+            verts, faces = [], []
+            for i, (hit, normal) in enumerate(hits):
+                _, w, h = samples[i]
+                ahead = hits[min(i + 1, len(hits) - 1)][0] - hits[max(i - 1, 0)][0]
+                across = normal.cross(ahead).normalized() * (w / 2)
+                for q in (hit - across - normal * 0.015, hit - across * 0.8 + normal * h,
+                          hit + across * 0.8 + normal * h, hit + across - normal * 0.015):
+                    verts.append((q.x * side, q.y, q.z))
+            for i in range(len(hits) - 1):
+                for k in range(3):
+                    a = 4 * i + k
+                    f = [a, a + 4, a + 5, a + 1]
+                    faces.append(f if side > 0 else f[::-1])
+            last = len(verts) - 4
+            for f in ([0, 1, 2, 3], [last + 3, last + 2, last + 1, last]):
+                faces.append(f if side > 0 else f[::-1])
+            self.add(verts, faces, mat, angle=30)
 
     def seam(self, surface, points, direction, width=0.012, mat='Seam', off=0.005, step=0.07, mirror=True,
              closed=False):

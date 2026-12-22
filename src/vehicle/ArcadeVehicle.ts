@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BALANCE } from '../core/config/balance';
+import { VehicleConfig } from '../core/config/vehicle';
 import { InputState } from '../input/Actions';
 import {
   CG,
@@ -75,6 +76,17 @@ const _carveImp = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _fwd = new THREE.Vector3(0, 0, -1);
 const _right = new THREE.Vector3(1, 0, 0);
+
+/**
+ * Principal moments of inertia of a cuboid of the tuned length. Set explicitly because the collision
+ * box follows the visible body, and a longer body must not make the car slower to turn.
+ */
+function chassisInertia(cfg: VehicleConfig, mass: number): { x: number; y: number; z: number } {
+  const w2 = cfg.chassisWidth * cfg.chassisWidth;
+  const h2 = cfg.chassisHeight * cfg.chassisHeight;
+  const l2 = cfg.inertiaLength * cfg.inertiaLength;
+  return { x: (mass * (h2 + l2)) / 12, y: (mass * (w2 + l2)) / 12, z: (mass * (w2 + h2)) / 12 };
+}
 
 /**
  * Custom raycast-wheel arcade vehicle controller (§5).
@@ -155,7 +167,7 @@ export class ArcadeVehicle {
       cfg.chassisLength * 0.5
     )
       .setTranslation(0, -cfg.comOffsetY * 0.65, 0)
-      .setMass(cfg.mass)
+      .setMassProperties(cfg.mass, { x: 0, y: 0, z: 0 }, chassisInertia(cfg, cfg.mass), { x: 0, y: 0, z: 0, w: 1 })
       .setFriction(0.15)
       .setRestitution(0.0)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
@@ -415,7 +427,12 @@ export class ArcadeVehicle {
 
     // Update dynamic mass if changed by powers (e.g. Bulldozer Bumper)
     if (Math.abs(eff.mass - this.currentMass) > 1) {
-      this.collider.setMass(eff.mass);
+      this.collider.setMassProperties(
+        eff.mass,
+        { x: 0, y: 0, z: 0 },
+        chassisInertia(cfg, eff.mass),
+        { x: 0, y: 0, z: 0, w: 1 }
+      );
       this.currentMass = eff.mass;
     }
 
@@ -838,7 +855,7 @@ export class ArcadeVehicle {
       const curYawRate = ang.y;
       // Approximate yaw moment of inertia of the chassis cuboid so yaw tracking overcomes angularDamping cleanly
       const yawInertia =
-        (eff.mass * (cfg.chassisWidth * cfg.chassisWidth + cfg.chassisLength * cfg.chassisLength)) / 12;
+        (eff.mass * (cfg.chassisWidth * cfg.chassisWidth + cfg.inertiaLength * cfg.inertiaLength)) / 12;
 
       if (this.driftBlend > 0.05) {
         const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);

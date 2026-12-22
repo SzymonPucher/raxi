@@ -4,6 +4,7 @@ export interface VehicleConfig {
   chassisWidth: number;
   chassisHeight: number;
   chassisLength: number;
+  inertiaLength: number; // length the turning inertia is computed from, so handling is independent of the body
   mass: number;
   comOffsetY: number;
   linearDamping: number;
@@ -69,7 +70,8 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   name: 'Yellow Classic',
   chassisWidth: 1.9,
   chassisHeight: 1.15,
-  chassisLength: 4.4,
+  chassisLength: 4.87,
+  inertiaLength: 4.4,
   mass: 1200,
   comOffsetY: -0.4,
   linearDamping: 0.08,
