@@ -10,7 +10,7 @@ import {
 } from './StaticBatching';
 import { ChunkBuilder, SpatialChunk, updateChunkVisibility } from './Chunks';
 import { getLandmarkModels } from './landmarkModels';
-import { MainSquare, buildMainSquare } from './MainSquare';
+import { buildMainSquare } from './MainSquare';
 import {
   CustomBuildingDef,
   GarageDef,
@@ -31,9 +31,22 @@ export interface CityBuildResult {
   textures: CityTextures;
   garageBeams: THREE.Mesh[];
   roadWorksBarricades: THREE.Group;
-  mainSquare: MainSquare | null;
-  updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange?: number): void;
+  /** Colour that distant things fade into, for maps with a sky of their own. */
+  fogColor?: number;
+  updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange?: number, view?: WorldView): void;
   setRoadWorksVisible(edgeIds: string[]): void;
+  /** Moves what the map animates, e.g. the water of a fountain. */
+  update?(timeSec: number): void;
+  /** Frees what is not reachable from `root` and `textures`. */
+  dispose?(): void;
+}
+
+/** What the player sees, for maps that pick their details by direction as well as by distance. */
+export interface WorldView {
+  camera: THREE.Camera;
+  /** Middle of the area that receives sun shadows. */
+  focusX: number;
+  focusZ: number;
 }
 
 const DISTRICT_PALETTES: Record<string, number[]> = {
@@ -567,31 +580,8 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   if (mainSquare) root.add(mainSquare.group);
 
   // 10. Road Works barricades container (populated during Road Works difficulty event)
-  const roadWorksBarricades = new THREE.Group();
+  const { group: roadWorksBarricades, setRoadWorksVisible } = createRoadWorks(map, textures);
   root.add(roadWorksBarricades);
-
-  const setRoadWorksVisible = (edgeIds: string[]) => {
-    while (roadWorksBarricades.children.length > 0) {
-      const child = roadWorksBarricades.children[0];
-      roadWorksBarricades.remove(child);
-    }
-    const barGeo = new THREE.BoxGeometry(10, 1.4, 0.8);
-    const barMat = new THREE.MeshLambertMaterial({ map: textures.rampStripes });
-    for (const id of edgeIds) {
-      const edge = map.graph.edgeMap.get(id);
-      if (!edge) continue;
-      const a = map.graph.getNode(edge.from)!;
-      const b = map.graph.getNode(edge.to)!;
-      const mx = (a.x + b.x) * 0.5;
-      const mz = (a.z + b.z) * 0.5;
-      const my = map.heightMap.sample(mx, mz) + 0.7;
-      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-      const mesh = new THREE.Mesh(barGeo, barMat);
-      mesh.position.set(mx, my, mz);
-      mesh.rotation.y = yaw;
-      roadWorksBarricades.add(mesh);
-    }
-  };
 
   // 11. Split map-wide terrain/road meshes and instanced trees/lamps into spatial tiles so
   //     camera & shadow-camera frustum culling can skip everything off-screen (identical visuals).
@@ -605,7 +595,6 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     textures,
     garageBeams,
     roadWorksBarricades,
-    mainSquare,
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
       // Same reach as a building chunk (centre within drawDistance + 180 m).
@@ -613,6 +602,8 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
       mainSquare?.updateVisibility(playerX, playerZ, drawDistance);
     },
     setRoadWorksVisible,
+    update: (timeSec: number) => mainSquare?.update(timeSec),
+    dispose: () => mainSquare?.dispose(),
   };
 }
 
@@ -2462,7 +2453,38 @@ function buildLandmark(
   );
 }
 
-function buildRamps(
+/** Striped barriers across the streets that a Road Works event closes. */
+export function createRoadWorks(
+  map: MapDefinition,
+  textures: CityTextures
+): Pick<CityBuildResult, 'setRoadWorksVisible'> & { group: THREE.Group } {
+  const group = new THREE.Group();
+  const setRoadWorksVisible = (edgeIds: string[]) => {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+    }
+    const barGeo = new THREE.BoxGeometry(10, 1.4, 0.8);
+    const barMat = new THREE.MeshLambertMaterial({ map: textures.rampStripes });
+    for (const id of edgeIds) {
+      const edge = map.graph.edgeMap.get(id);
+      if (!edge) continue;
+      const a = map.graph.getNode(edge.from)!;
+      const b = map.graph.getNode(edge.to)!;
+      const mx = (a.x + b.x) * 0.5;
+      const mz = (a.z + b.z) * 0.5;
+      const my = map.heightMap.sample(mx, mz) + 0.7;
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      const mesh = new THREE.Mesh(barGeo, barMat);
+      mesh.position.set(mx, my, mz);
+      mesh.rotation.y = yaw;
+      group.add(mesh);
+    }
+  };
+  return { group, setRoadWorksVisible };
+}
+
+export function buildRamps(
   ramps: RampDef[],
   map: MapDefinition,
   textures: CityTextures,
@@ -2569,7 +2591,7 @@ function createGarageSignTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
-function buildGarages(
+export function buildGarages(
   garages: GarageDef[],
   map: MapDefinition,
   physics: PhysicsWorld

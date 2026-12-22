@@ -2,8 +2,8 @@ import './ui/styles.css';
 import { Game } from './core/Game';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { loadVehicleModels } from './vehicle/VehicleModels';
-import { loadLandmarkModels } from './world/landmarkModels';
-import { loadMainSquareModel } from './world/MainSquare';
+import { Storage } from './save/Storage';
+import { loadWorldAssets } from './world/buildWorld';
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement | null;
@@ -12,8 +12,20 @@ async function bootstrap(): Promise<void> {
     throw new Error('Missing #game-canvas or #ui-root');
   }
 
-  await Promise.all([PhysicsWorld.initRapier(), loadVehicleModels(), loadLandmarkModels(), loadMainSquareModel()]);
+  await Promise.all([PhysicsWorld.initRapier(), loadVehicleModels(), loadSelectedMap()]);
   new Game(canvas, uiRoot);
+}
+
+/** Fetches the town played last. If that fails, the game starts in the one that needs no download. */
+async function loadSelectedMap(): Promise<void> {
+  const storage = new Storage();
+  try {
+    await loadWorldAssets(storage.settings.selectedMap);
+  } catch (err) {
+    console.error('Could not load the selected map, starting in Mikołów', err);
+    storage.updateSettings({ selectedMap: 'mikolow' });
+    await loadWorldAssets('mikolow');
+  }
 }
 
 bootstrap().catch((err) => {

@@ -30,6 +30,8 @@ export interface MainSquare {
   /** Moves the water. */
   update(timeSec: number): void;
   updateVisibility(x: number, z: number, drawDistance: number): void;
+  /** Frees the textures that are not on a material. */
+  dispose(): void;
 }
 
 const TEXTURE_URLS = {
@@ -134,6 +136,8 @@ export function registerMainSquareModel(
 export function buildMainSquare(map: MapDefinition, physics: PhysicsWorld): MainSquare | null {
   if (!assets || !map.pedestrianZone) return null;
   const { heightMap } = map;
+  const { pattern, shade, setts } = assets;
+  const sprayNoise = createSprayNoise();
   const group = new THREE.Group();
   group.name = 'MainSquare';
   const time = { value: 0 };
@@ -166,9 +170,9 @@ export function buildMainSquare(map: MapDefinition, physics: PhysicsWorld): Main
     if (piece.name.startsWith('Paving')) {
       for (const mesh of meshes) {
         const geo = drape(mesh.geometry.clone(), heightMap, PAVING_LIFT);
-        const setts = geo.getAttribute('uv1');
-        for (let i = 0; i < setts.count; i++) setts.setY(i, 1 - setts.getY(i)); // glTF counts v downwards
-        geo.setAttribute('setts', setts);
+        const stones = geo.getAttribute('uv1');
+        for (let i = 0; i < stones.count; i++) stones.setY(i, 1 - stones.getY(i)); // glTF counts v downwards
+        geo.setAttribute('setts', stones);
         geo.deleteAttribute('uv1');
         geo.computeVertexNormals();
         geo.computeBoundingSphere();
@@ -301,7 +305,7 @@ export function buildMainSquare(map: MapDefinition, physics: PhysicsWorld): Main
     pool.receiveShadow = true;
     group.add(pool);
   }
-  if (jets.length > 0) group.add(...createSpray(jets, fountainLevel, time));
+  if (jets.length > 0) group.add(...createSpray(jets, fountainLevel, time, sprayNoise));
 
   return {
     group,
@@ -316,6 +320,10 @@ export function buildMainSquare(map: MapDefinition, physics: PhysicsWorld): Main
         mesh.visible = away <= Math.min(range, drawDistance + 180);
         mesh.castShadow = away <= shadowRange;
       }
+    },
+    dispose() {
+      // Only the shaders know these, so clearing the materials does not reach them
+      for (const tex of [pattern, shade, setts, sprayNoise]) tex.dispose();
     },
   };
 }
@@ -588,9 +596,9 @@ function createWaterMaterial(
 function createSpray(
   jets: THREE.Object3D[],
   level: number,
-  time: { value: number }
+  time: { value: number },
+  noise: THREE.Texture
 ): THREE.Object3D[] {
-  const noise = createSprayNoise();
   const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.time = time;

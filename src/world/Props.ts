@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bayRowOutline } from './StreetParking';
 import { Rng } from '../core/Rng';
 import { CG, makeCollisionGroups } from '../physics/collisionGroups';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
@@ -6,15 +7,25 @@ import { MapDefinition, findPedestrianArea, getDistrictAt } from './mapData';
 
 interface BreakableProp {
   id: number;
-  kind: 'hydrant' | 'cone' | 'stand';
+  kind: 'hydrant' | 'cone' | 'stand' | 'bin';
   homeX: number;
   homeY: number;
   homeZ: number;
+  homeYaw: number;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   mesh: THREE.Object3D;
   smashed: boolean;
   resetTimer: number;
+}
+
+/** Height of a breakable prop's centre above the ground. */
+export const BREAKABLE_CENTRE = 0.55;
+
+/** Loose things supplied by the map. Their geometry is centred, standing BREAKABLE_CENTRE above the ground. */
+export interface OwnProps {
+  material: THREE.Material;
+  items: Array<{ geometry: THREE.BufferGeometry; x: number; z: number; yaw: number }>;
 }
 
 interface TreePlacement {
@@ -73,7 +84,15 @@ export class PropsManager {
   private readonly breakables: BreakableProp[] = [];
   private readonly breakableById = new Map<number, BreakableProp>();
 
-  constructor(map: MapDefinition, physics: PhysicsWorld) {
+  /** With `own` props the map brings its own trees and lamps, and these are the only loose things. */
+  constructor(map: MapDefinition, physics: PhysicsWorld, own?: OwnProps) {
+    if (own) {
+      for (const { geometry, x, z, yaw } of own.items) {
+        const mesh = new THREE.Mesh(geometry, own.material);
+        this.addBreakable('bin', mesh, x, map.heightMap.sample(x, z), z, physics, yaw);
+      }
+      return;
+    }
     const rng = new Rng(201207);
     this.buildInstancedTreesAndLamps(map, rng);
     this.buildBreakableProps(map, physics, rng);
@@ -217,6 +236,7 @@ export class PropsManager {
           if (lot.polygon.length >= 3) landmarkPolygons.push(wrapPoly(lot.polygon));
         }
       }
+      for (const row of l.bayRows ?? []) landmarkPolygons.push(wrapPoly(bayRowOutline(row)));
     }
 
     // Pre-index custom buildings into a 64m spatial grid so tree clearance checks run in O(1)
@@ -568,50 +588,64 @@ export class PropsManager {
       if (s.landmarkId) continue;
       const kinds: BreakableProp['kind'][] = ['hydrant', 'cone', 'stand'];
       const kind = kinds[id % kinds.length];
-      const groundY = map.heightMap.sample(s.x, s.z);
-      const y = groundY + 0.55;
-
-      const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(s.x, y, s.z)
-        .setLinearDamping(0.4)
-        .setAngularDamping(0.5)
-        .setSleeping(true);
-      const body = physics.world.createRigidBody(bodyDesc);
-      const colDesc = RAPIER.ColliderDesc.cuboid(0.32, 0.48, 0.32)
-        .setMass(12)
-        .setFriction(0.5)
-        .setRestitution(0.35)
-        .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
-        .setCollisionGroups(
-          makeCollisionGroups(CG.PROPS_BREAKABLE, CG.PLAYER | CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC)
-        );
-      const collider = physics.world.createCollider(colDesc, body);
-      physics.registerTag(collider, { kind: 'prop', id });
-
       const mesh = new THREE.Mesh(
         kind === 'hydrant' ? hydrantGeo : kind === 'cone' ? coneGeo : standGeo,
         kind === 'hydrant' ? hydrantMat : kind === 'cone' ? coneMat : standMat
       );
-      mesh.position.set(s.x, y, s.z);
-      mesh.castShadow = true;
-      this.group.add(mesh);
-
-      const prop: BreakableProp = {
-        id,
-        kind,
-        homeX: s.x,
-        homeY: y,
-        homeZ: s.z,
-        body,
-        collider,
-        mesh,
-        smashed: false,
-        resetTimer: 0,
-      };
-      this.breakables.push(prop);
-      this.breakableById.set(id, prop);
+      this.addBreakable(kind, mesh, s.x, map.heightMap.sample(s.x, s.z), s.z, physics);
       id++;
     }
+  }
+
+  private addBreakable(
+    kind: BreakableProp['kind'],
+    mesh: THREE.Mesh,
+    x: number,
+    groundY: number,
+    z: number,
+    physics: PhysicsWorld,
+    yaw = 0
+  ): void {
+    const id = this.breakables.length + 1;
+    const y = groundY + BREAKABLE_CENTRE;
+    mesh.rotation.y = yaw;
+    const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(x, y, z)
+      .setRotation(mesh.quaternion)
+      .setLinearDamping(0.4)
+      .setAngularDamping(0.5)
+      .setSleeping(true);
+    const body = physics.world.createRigidBody(bodyDesc);
+    const colDesc = RAPIER.ColliderDesc.cuboid(0.32, 0.48, 0.32)
+      .setMass(12)
+      .setFriction(0.5)
+      .setRestitution(0.35)
+      .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+      .setCollisionGroups(
+        makeCollisionGroups(CG.PROPS_BREAKABLE, CG.PLAYER | CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC)
+      );
+    const collider = physics.world.createCollider(colDesc, body);
+    physics.registerTag(collider, { kind: 'prop', id });
+
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    this.group.add(mesh);
+
+    const prop: BreakableProp = {
+      id,
+      kind,
+      homeX: x,
+      homeY: y,
+      homeZ: z,
+      homeYaw: yaw,
+      body,
+      collider,
+      mesh,
+      smashed: false,
+      resetTimer: 0,
+    };
+    this.breakables.push(prop);
+    this.breakableById.set(id, prop);
   }
 
   /** Called when player hits a breakable prop. Returns true if first smash (award style). */
@@ -638,12 +672,12 @@ export class PropsManager {
         if (p.resetTimer <= 0 && distSq > 80 * 80) {
           p.smashed = false;
           p.body.setTranslation({ x: p.homeX, y: p.homeY, z: p.homeZ }, false);
-          p.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, false);
+          p.mesh.rotation.set(0, p.homeYaw, 0);
+          p.body.setRotation(p.mesh.quaternion, false);
           p.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
           p.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
           p.body.sleep();
           p.mesh.position.set(p.homeX, p.homeY, p.homeZ);
-          p.mesh.quaternion.identity();
         }
       }
     }

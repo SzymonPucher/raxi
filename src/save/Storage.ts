@@ -1,6 +1,6 @@
 import { QualityPresetName } from '../core/config/graphics';
 import { DEFAULT_KEY_BINDINGS, KeyBindings, cloneBindings } from '../input/bindings';
-import { MapId } from '../world/MapRegistry';
+import { MapId, isMapId } from '../world/MapRegistry';
 
 export interface GameSettings {
   masterVolume: number; // 0..1
@@ -199,7 +199,6 @@ function clamp01(v: unknown): number {
   return Math.max(0, Math.min(1, n));
 }
 
-function sanitizeMapId(_v: unknown): MapId {
-  // Mikołów is the only map for now; add new IDs here when more maps ship.
-  return 'mikolow';
+function sanitizeMapId(v: unknown): MapId {
+  return isMapId(v) ? v : DEFAULT_SETTINGS.selectedMap;
 }

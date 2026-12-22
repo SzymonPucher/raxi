@@ -61,10 +61,13 @@ export class Shift {
   public totalTimeGained = 0;
   public totalFareCycleTime = 0;
   public lastDeliveryElapsed = 0;
+  /** The shift clock stays frozen until the first passenger is picked up. */
+  public firstPickupMade = false;
 
   reset(seed: number): void {
     this.seed = seed;
     this.timer.reset(BALANCE.shiftStartTime);
+    this.firstPickupMade = false;
     this.wallet.reset();
     this.condition.reset();
     this.style.resetShift();
