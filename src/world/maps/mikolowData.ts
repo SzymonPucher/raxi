@@ -6815,8 +6815,8 @@ export function createMikolowMapDefinition(): MapDefinition {
   return {
     id: 'mikolow',
     displayName: 'Mikołów, Poland',
-    // Spawn on Rynek / ul. św. Wojciecha in the right-hand lane facing East toward Bazylika św. Wojciecha
-    spawn: { x: 63.4, z: 124.7, yaw: 2.9309 },
+    // Spawn parked at the kerb of the Plac 800 lecia Mikołowa forecourt, near Dworzec PKP, facing the road
+    spawn: { x: -310, z: -183.1, yaw: -0.5527 },
     graph,
     heightMap,
     landmarks,
