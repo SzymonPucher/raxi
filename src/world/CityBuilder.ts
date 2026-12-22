@@ -10,7 +10,7 @@ import {
 } from './StaticBatching';
 import { ChunkBuilder, SpatialChunk, updateChunkVisibility } from './Chunks';
 import { getLandmarkModels } from './landmarkModels';
-import { buildMainSquare } from './MainSquare';
+import { BenchSeat, buildMainSquare } from './MainSquare';
 import {
   CustomBuildingDef,
   GarageDef,
@@ -30,6 +30,8 @@ export interface CityBuildResult {
   props: PropsManager;
   textures: CityTextures;
   garageBeams: THREE.Mesh[];
+  /** Places on benches where someone sits. */
+  benchSeats?: BenchSeat[];
   roadWorksBarricades: THREE.Group;
   /** Colour that distant things fade into, for maps with a sky of their own. */
   fogColor?: number;
@@ -594,6 +596,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     props,
     textures,
     garageBeams,
+    benchSeats: mainSquare?.seats,
     roadWorksBarricades,
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);

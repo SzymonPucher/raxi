@@ -37,13 +37,14 @@ const r = await page.evaluate(({ frames, sync }) => {
   const dt = 1 / 60;
   const gl = g.renderer.getContext();
   const px = new Uint8Array(4);
-  const finish = () => { if (sync) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  const drain = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const finish = () => { if (sync) drain(); };
   const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }));
   window.__reseed();
   g.startNewShift(424242);
   key('keydown', 'KeyW');
   // 3-2-1 intro + warm-up (shader compile, first uploads)
-  for (let i = 0; i < 300; i++) { g.fixedUpdate(dt, dt); g.renderFrame(1, dt); }
+  for (let i = 0; i < 300; i++) { g.fixedUpdate(dt, dt); g.renderFrame(1, dt); if (i % 50 === 49) drain(); }
   const times = [];
   const steerAt = (f) => { const p = Math.floor(f / 60) % 5; return p === 0 ? 'KeyA' : p === 2 ? 'KeyD' : null; };
   let held = null;
@@ -55,6 +56,9 @@ const r = await page.evaluate(({ frames, sync }) => {
     g.renderFrame(1, dt);
     finish();
     times.push(performance.now() - a);
+    // Outside the measured time: unlike in a browser, nothing holds back the frames here, and a
+    // software renderer falls so far behind that uploads would stall for seconds
+    if (!sync && f % 50 === 49) drain();
   }
   if (held) key('keyup', held);
   const sorted = [...times].sort((x, y) => x - y);

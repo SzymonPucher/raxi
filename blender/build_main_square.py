@@ -388,7 +388,7 @@ def seat_people(layout):
                 continue
             along = rng.choice((-0.5, 0.45))
             a = math.radians(yaw + side)
-            layout.put(rng.choice(list(models.SITTERS)), bench.location.x + along * math.cos(a), -bench.location.y - along * math.sin(a), yaw + side)
+            layout.put('Seat', bench.location.x + along * math.cos(a), -bench.location.y - along * math.sin(a), yaw + side)
 
 
 def show_shops(layout):
@@ -498,8 +498,7 @@ def main():
     layout.model('Saint', models.saint, [(0, 0, 2.2, 0.5)])
     layout.model('PoetBench', models.poet_bench, [(0, 0.15, 1.1, 0.4)])
     layout.model('ShrubBed', models.shrub_bed, [(-0.8, 0, 1.2, 0.4), (0.8, 0, 1.2, 0.4)])
-    for name in models.SITTERS:
-        layout.model(name, lambda name=name: models.sitter(name))
+    layout.model('Seat', models.seat)
     for i, shop in enumerate(shops.SHOPS):
         layout.model(f'Shop{shop.name}', lambda i=i: shops.shopfront(i))
     for name, leaf in shops.HOUSE_DOORS.items():

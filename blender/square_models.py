@@ -731,22 +731,11 @@ def seated(v, x, z, turn, clothes, legs, hair, skin_mat='Skin', seat=0.45, lean=
     ball(v, at(0, h + 0.83, -0.02 + lean), 0.108, hair, segs=10, rings=6, squash=0.95)
 
 
-# clothes, legs, hair, lean of someone resting on a bench
-SITTERS = {
-    'SitterA': ('ClothBlue', 'Khaki', 'HairDark', 0.0),
-    'SitterB': ('ClothWine', 'Jeans', 'HairFair', 0.03),
-    'SitterC': ('ClothGrey', 'Trousers', 'HairGrey', 0.05),
-    'SitterD': ('ClothMustard', 'Trousers', 'HairDark', -0.01),
-    'SitterE': ('ClothGreen', 'Jeans', 'HairFair', 0.02),
-}
-
-
-def sitter(name):
-    """Someone on the seat at +Z of a bench that stands at the origin."""
-    v = Vehicle(name)
-    clothes, legs, hair, lean = SITTERS[name]
-    seated(v, 0, 0.2, 0, clothes, legs, hair, seat=0.47, lean=lean)
-    return finish(v, samples=24, ao=0.55)
+def seat():
+    """Marks a place on a bench that is taken. The game puts one of its people there (src/people)."""
+    v = Vehicle('Seat')
+    v.box((0, 0.6, 0.3), (0.3, 0.3, 0.3), 'Iron', bevel=0)
+    return finish(v, samples=1)
 
 
 def poet_bench():

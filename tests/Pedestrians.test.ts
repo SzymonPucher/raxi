@@ -330,17 +330,14 @@ describe('Special OneWheel bonus rider (+10s every 3 minutes)', () => {
 
     const skinnyVis = buildOneWheelRiderMesh('skinnyMan');
     expect(skinnyVis.root.name).toBe('onewheel_skinnyMan');
-    expect(skinnyVis.boardTilt.children.length).toBeGreaterThan(4);
   });
 
-  it('builds distinct 3D OneWheel meshes with bonus markers for both variants', () => {
+  it('names the OneWheel riders and gives them bonus markers (the models: PeopleModels.test.ts)', () => {
     const fatVis = buildOneWheelRiderMesh('fatMan');
     const pregVis = buildOneWheelRiderMesh('pregnantWoman');
 
     expect(fatVis.root.name).toBe('onewheel_fatMan');
     expect(pregVis.root.name).toBe('onewheel_pregnantWoman');
-    expect(fatVis.wheel.children.length).toBeGreaterThanOrEqual(2);
-    expect(pregVis.wheel.children.length).toBeGreaterThanOrEqual(2);
     expect(fatVis.markerArrow.children.length).toBeGreaterThanOrEqual(2);
     expect(pregVis.markerRing.children.length).toBeGreaterThanOrEqual(1);
   });
