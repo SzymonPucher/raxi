@@ -392,6 +392,7 @@ export class Game {
 
       this.scene.remove(this.peds.group);
       disposeObject3D(this.peds.group);
+      this.peds.dispose();
 
       this.scene.remove(this.vehicleVisual.root);
       disposeObject3D(this.vehicleVisual.root);
@@ -433,6 +434,7 @@ export class Game {
     this.scene.add(this.traffic.group);
 
     this.peds = new PedestriansManager(this.map);
+    this.peds.seatPeople(this.city.benchSeats ?? []);
     this.scene.add(this.peds.group);
 
     if (this.debugPanel) {

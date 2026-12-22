@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { mergeStaticChildMeshes } from '../world/StaticBatching';
 import { BALANCE } from '../core/config/balance';
 import { Rng } from '../core/Rng';
 import { WaitingPassenger } from '../gameplay/PassengerSpawner';
-import { PassengerTypeId, getTripColorHex } from '../gameplay/Passenger';
+import { getTripColorHex } from '../gameplay/Passenger';
+import { Crowd, GROUND_LIFT, Person } from '../people/Crowd';
+import { Look, PASSENGER_LOOKS, lookOfSitter, lookOfWalker } from '../people/cast';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
+import { BenchSeat } from '../world/MainSquare';
 import { MapDefinition, SidewalkSpot } from '../world/mapData';
 import { OneWheelManager, OneWheelRiderSnapshot, OneWheelVariant } from './OneWheelRider';
 
@@ -13,7 +15,6 @@ export type { OneWheelRiderSnapshot, OneWheelVariant };
 interface Pedestrian {
   id: number;
   active: boolean;
-  wasVisible: boolean;
   inHotspot: boolean;
   x: number;
   y: number;
@@ -32,12 +33,17 @@ interface Pedestrian {
   scareCooldown: number;
   chainTimer: number;
   respawnTimer: number;
-  shirtColor: THREE.Color;
-  pantsColor: THREE.Color;
-  skinColor: THREE.Color;
-  hairColor: THREE.Color;
-  heightScale: number;
-  walkPhase: number;
+  look: Look;
+  /** Which way they face; they turn round on the spot rather than in an instant. */
+  heading: number;
+  /** Seconds left of getting up after a leap, and then of being cross with the driver. */
+  recoverTimer: number;
+  fistTimer: number;
+  /** Seconds left of standing about, and until they stop for that again. */
+  pauseTimer: number;
+  nextPause: number;
+  /** Null while not on the street, and always when the models are not loaded. */
+  person: Person | null;
 }
 
 /** A line people walk up and down, on a sidewalk or across a pedestrian square */
@@ -90,219 +96,55 @@ export interface PedestrianSnapshot {
   diveTimer: number;
 }
 
-/**
- * Builds a detailed GTA-SA-style articulated waiting passenger character tailored by archetype.
- */
-function buildWaitingPassengerCharacter(typeId: PassengerTypeId, shirtColorHex: number): {
-  root: THREE.Group;
-  waveArm: THREE.Group;
-} {
-  const root = new THREE.Group();
+const LEAP_SECONDS = 0.9;
+const FIST_SECONDS = 1.8;
+/** Radians per second. */
+const TURN_SPEED = 3.4;
+const LEAP_TURN_SPEED = 16;
+/** Waiting passengers start to wave when the taxi is this close. */
+const HAIL_RANGE = 75;
 
-  const skinHex = typeId === 'grandma' ? 0xf5d0b5 : 0xeec19a;
-  const pantsHex =
-    typeId === 'businessman' || typeId === 'lateGroom'
-      ? 0x1b2028
-      : typeId === 'grandma'
-        ? 0x6a4c7a
-        : typeId === 'tourist'
-          ? 0xc8ad7f
-          : 0x2a3b52;
-  const hairHex =
-    typeId === 'grandma'
-      ? 0xe8ecf0
-      : typeId === 'celebrity'
-        ? 0xffd54f
-        : typeId === 'thrillSeeker'
-          ? 0xff3d00
-          : 0x2c2018;
+/** Turns `from` towards `to` by at most `step`, the short way round. */
+function turnTowards(from: number, to: number, step: number): number {
+  const d = angleBetween(from, to);
+  return from + Math.max(-step, Math.min(step, d));
+}
 
-  const shirtMat = new THREE.MeshPhongMaterial({ color: shirtColorHex, shininess: 25 });
-  const pantsMat = new THREE.MeshPhongMaterial({ color: pantsHex, shininess: 15 });
-  const skinMat = new THREE.MeshPhongMaterial({ color: skinHex, shininess: 20 });
-  const hairMat = new THREE.MeshPhongMaterial({ color: hairHex, shininess: 25 });
-  const shoeMat = new THREE.MeshLambertMaterial({ color: 0x1c1c1c });
-  const darkMat = new THREE.MeshPhongMaterial({ color: 0x111111, shininess: 80 });
-
-  // Legs + shoes
-  const legGeo = new THREE.CylinderGeometry(0.105, 0.085, 0.78, 8);
-  const shoeGeo = new THREE.BoxGeometry(0.14, 0.1, 0.25);
-  for (const sx of [-0.12, 0.12]) {
-    const leg = new THREE.Mesh(legGeo, pantsMat);
-    leg.position.set(sx, 0.42, 0);
-    leg.castShadow = true;
-    const shoe = new THREE.Mesh(shoeGeo, shoeMat);
-    shoe.position.set(sx, 0.05, 0.04);
-    root.add(leg, shoe);
-  }
-
-  // Pelvis & sculpted torso (wider shoulders, tapered waist)
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.22), pantsMat);
-  pelvis.position.set(0, 0.84, 0);
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.56, 8), shirtMat);
-  torso.scale.set(1.05, 1, 0.68);
-  torso.position.set(0, 1.18, 0);
-  torso.castShadow = true;
-  root.add(pelvis, torso);
-
-  // Left arm (resting / holding briefcase for businessman)
-  const armGeo = new THREE.CylinderGeometry(0.075, 0.06, 0.52, 8);
-  armGeo.translate(0, -0.22, 0);
-  const handGeo = new THREE.SphereGeometry(0.065, 8, 8);
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-0.27, 1.38, 0);
-  const leftArmMesh = new THREE.Mesh(armGeo, shirtMat);
-  const leftHand = new THREE.Mesh(handGeo, skinMat);
-  leftHand.position.y = -0.5;
-  leftArm.add(leftArmMesh, leftHand);
-  if (typeId === 'businessman') {
-    const briefcase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.3, 0.4),
-      new THREE.MeshPhongMaterial({ color: 0x4e342e, shininess: 40 })
-    );
-    briefcase.position.set(-0.04, -0.62, 0);
-    leftArm.add(briefcase);
-  }
-  root.add(leftArm);
-
-  // Right arm (animated waving to hail the taxi!)
-  const waveArm = new THREE.Group();
-  waveArm.position.set(0.27, 1.38, 0);
-  const rightArmMesh = new THREE.Mesh(armGeo, shirtMat);
-  const rightHand = new THREE.Mesh(handGeo, skinMat);
-  rightHand.position.y = -0.5;
-  waveArm.add(rightArmMesh, rightHand);
-  root.add(waveArm);
-
-  // Neck + sculpted head + face/sunglasses + archetype headwear
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.12, 8), skinMat);
-  neck.position.set(0, 1.5, 0);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), skinMat);
-  head.scale.set(0.92, 1.08, 0.96);
-  head.position.set(0, 1.66, 0);
-  head.castShadow = true;
-
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-  hair.position.set(0, 1.68, -0.01);
-  root.add(neck, head, hair);
-
-  if (typeId === 'grandma') {
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), hairMat);
-    bun.position.set(0, 1.78, -0.14);
-    root.add(bun);
-  } else if (typeId === 'tourist') {
-    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 12), new THREE.MeshLambertMaterial({ color: 0xf4d06f }));
-    hatBrim.position.set(0, 1.78, 0);
-    const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.12, 12), new THREE.MeshLambertMaterial({ color: 0xf4d06f }));
-    hatCrown.position.set(0, 1.85, 0);
-    const camera = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.1), darkMat);
-    camera.position.set(0, 1.24, 0.19);
-    root.add(hatBrim, hatCrown, camera);
-  } else if (typeId === 'celebrity' || typeId === 'thrillSeeker') {
-    const shades = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.08), darkMat);
-    shades.position.set(0, 1.67, 0.14);
-    root.add(shades);
-  } else if (typeId === 'lateGroom') {
-    const bowTie = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.05), darkMat);
-    bowTie.position.set(0, 1.44, 0.17);
-    root.add(bowTie);
-  }
-
-  // Collapse the ~20 rigid primitives into one mesh per material (arms stay animatable groups).
-  mergeStaticChildMeshes(root);
-  mergeStaticChildMeshes(leftArm);
-  mergeStaticChildMeshes(waveArm);
-
-  return { root, waveArm };
+function angleBetween(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
 /**
- * GTA San Andreas–style articulated instanced pedestrians (§7.2):
- * - 9 instanced body parts (torso, hips, head, hair, visor/shades, 2 animated legs, 2 animated arms)
- * - Smooth walking stride + arm counter-swing + dynamic dive-away roll
+ * People on foot (§7.2), drawn by the Crowd with the models and movements made in Blender:
+ * - Strollers who walk, turn round, stop for a while, leap out of the taxi's way and get cross
  * - Cartoon explosion on overlap + 0.3s chain reaction within 3m
- * - Detailed waiting passenger figures waving to hail the cab + destination beams
+ * - Waiting passengers who hail the cab, people on benches + destination beams
  */
 export class PedestriansManager {
   public readonly group = new THREE.Group();
   private readonly peds: Pedestrian[] = [];
   private readonly hotspots: PedHotspot[] = [];
 
-  private readonly torsoInst: THREE.InstancedMesh;
-  private readonly hipsInst: THREE.InstancedMesh;
-  private readonly headInst: THREE.InstancedMesh;
-  private readonly hairInst: THREE.InstancedMesh;
-  private readonly shadesInst: THREE.InstancedMesh;
-  private readonly leftLegInst: THREE.InstancedMesh;
-  private readonly rightLegInst: THREE.InstancedMesh;
-  private readonly leftArmInst: THREE.InstancedMesh;
-  private readonly rightArmInst: THREE.InstancedMesh;
-
-  private readonly rootObj = new THREE.Object3D();
-  private readonly partObj = new THREE.Object3D();
-  private readonly composedMat = new THREE.Matrix4();
-  private readonly zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+  private readonly crowd = new Crowd();
+  private readonly sitters: Person[] = [];
+  /** Decides small habits, so that the game's own luck does not depend on them. */
+  private readonly habits = new Rng(20261222);
 
   private readonly passengerVisuals = new Map<
     string,
-    { group: THREE.Group; ring: THREE.Mesh; beacon: THREE.Mesh; waveArm: THREE.Group }
+    { group: THREE.Group; ring: THREE.Mesh; beacon: THREE.Mesh; person: Person | null }
   >();
   private readonly destBeams: THREE.Group[] = [];
   private readonly oneWheel: OneWheelManager;
 
   constructor(private readonly map: MapDefinition) {
-    this.oneWheel = new OneWheelManager(map);
+    this.oneWheel = new OneWheelManager(map, this.crowd);
     const count = BALANCE.pedMaxCount;
-
-    // Sculpted human proportions (GTA SA silhouette)
-    const torsoGeo = new THREE.CylinderGeometry(0.22, 0.17, 0.54, 8);
-    torsoGeo.scale(1.06, 1, 0.68);
-    const hipsGeo = new THREE.BoxGeometry(0.34, 0.18, 0.21);
-    const headGeo = new THREE.SphereGeometry(0.16, 10, 8);
-    headGeo.scale(0.92, 1.08, 0.96);
-    const hairGeo = new THREE.SphereGeometry(0.17, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58);
-    const shadesGeo = new THREE.BoxGeometry(0.21, 0.055, 0.06);
-
-    // Limb geometries pivoted at top joint (hip / shoulder) so rotation swings naturally!
-    const legGeo = new THREE.CylinderGeometry(0.095, 0.072, 0.76, 8);
-    legGeo.translate(0, -0.38, 0);
-    const armGeo = new THREE.CylinderGeometry(0.068, 0.052, 0.52, 8);
-    armGeo.translate(0, -0.25, 0);
-
-    const clothMat = new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 22 });
-    const skinMat = new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 20 });
-    const hairMat = new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 30 });
-    const shadesMat = new THREE.MeshPhongMaterial({ color: 0x161920, shininess: 90 });
-
-    const makeInst = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
-      const m = new THREE.InstancedMesh(geo, mat, count);
-      m.frustumCulled = false;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      return m;
-    };
-
-    this.torsoInst = makeInst(torsoGeo, clothMat);
-    this.hipsInst = makeInst(hipsGeo, clothMat);
-    this.headInst = makeInst(headGeo, skinMat);
-    this.hairInst = makeInst(hairGeo, hairMat);
-    this.shadesInst = makeInst(shadesGeo, shadesMat);
-    this.leftLegInst = makeInst(legGeo, clothMat);
-    this.rightLegInst = makeInst(legGeo, clothMat);
-    this.leftArmInst = makeInst(armGeo, clothMat);
-    this.rightArmInst = makeInst(armGeo, clothMat);
-
-    this.torsoInst.castShadow = true;
-
-    const shirtPalette = [0xc62828, 0x1565c0, 0x2e7d32, 0xf9a825, 0x6a1b9a, 0x00838f, 0xe64a19, 0xad1457, 0xeceff1, 0x37474f];
-    const pantsPalette = [0x1f2d3d, 0x263238, 0x3e2723, 0x455a64, 0x2c3e50, 0x5d4037];
-    const skinPalette = [0xf5cfa9, 0xe5b887, 0xc68642, 0x8d5524, 0xf2c9a0];
-    const hairPalette = [0x1c1410, 0x4a2f1d, 0x8d5b2d, 0xd4a942, 0x9e9e9e, 0x2c1b18];
 
     for (let i = 0; i < count; i++) {
       const ped: Pedestrian = {
         id: i + 1,
         active: false,
-        wasVisible: false,
         inHotspot: false,
         x: 0,
         y: -100,
@@ -321,39 +163,20 @@ export class PedestriansManager {
         scareCooldown: 0,
         chainTimer: 0,
         respawnTimer: 0,
-        shirtColor: new THREE.Color(shirtPalette[i % shirtPalette.length]),
-        pantsColor: new THREE.Color(pantsPalette[(i * 3) % pantsPalette.length]),
-        skinColor: new THREE.Color(skinPalette[(i * 7) % skinPalette.length]),
-        hairColor: new THREE.Color(hairPalette[(i * 5) % hairPalette.length]),
-        heightScale: 0.94 + (i % 5) * 0.035,
-        walkPhase: i * 0.9,
+        look: lookOfWalker(i),
+        heading: 0,
+        recoverTimer: 0,
+        fistTimer: 0,
+        pauseTimer: 0,
+        nextPause: 0,
+        person: null,
       };
       this.peds.push(ped);
-      this.hidePedInstance(i);
-      this.torsoInst.setColorAt(i, ped.shirtColor);
-      this.leftArmInst.setColorAt(i, ped.shirtColor);
-      this.rightArmInst.setColorAt(i, ped.shirtColor);
-      this.hipsInst.setColorAt(i, ped.pantsColor);
-      this.leftLegInst.setColorAt(i, ped.pantsColor);
-      this.rightLegInst.setColorAt(i, ped.pantsColor);
-      this.headInst.setColorAt(i, ped.skinColor);
-      this.hairInst.setColorAt(i, ped.hairColor);
     }
 
     this.buildCrowdHotspots();
 
-    this.group.add(
-      this.torsoInst,
-      this.hipsInst,
-      this.headInst,
-      this.hairInst,
-      this.shadesInst,
-      this.leftLegInst,
-      this.rightLegInst,
-      this.leftArmInst,
-      this.rightArmInst,
-      this.oneWheel.group
-    );
+    this.group.add(this.crowd.group, this.oneWheel.group);
 
     // Pre-create 2 destination light beams
     for (let i = 0; i < 2; i++) {
@@ -534,81 +357,60 @@ export class PedestriansManager {
     };
   }
 
-  private hidePedInstance(i: number): void {
-    this.torsoInst.setMatrixAt(i, this.zeroMat);
-    this.hipsInst.setMatrixAt(i, this.zeroMat);
-    this.headInst.setMatrixAt(i, this.zeroMat);
-    this.hairInst.setMatrixAt(i, this.zeroMat);
-    this.shadesInst.setMatrixAt(i, this.zeroMat);
-    this.leftLegInst.setMatrixAt(i, this.zeroMat);
-    this.rightLegInst.setMatrixAt(i, this.zeroMat);
-    this.leftArmInst.setMatrixAt(i, this.zeroMat);
-    this.rightArmInst.setMatrixAt(i, this.zeroMat);
+  /** Puts people on benches. Call once per map. */
+  seatPeople(seats: readonly BenchSeat[]): void {
+    seats.forEach((seat, i) => {
+      const { model, sit, scale, colors } = lookOfSitter(i);
+      const person = this.crowd.add(model, sit, colors);
+      if (!person) return;
+      person.position.set(seat.x, seat.y, seat.z);
+      person.yaw = seat.yaw;
+      person.scale = scale;
+      person.time = i * 1.7;
+      this.sitters.push(person);
+    });
   }
 
-  private updatePedInstance(i: number, p: Pedestrian): void {
-    const yaw = p.diving ? Math.atan2(p.vx, p.vz) : Math.atan2(p.walkDirX, p.walkDirZ);
-    const swing = p.diving ? 0.95 : p.stopped ? 0 : Math.sin(p.walkPhase) * 0.55;
-    const bob = p.diving ? 0.35 : p.stopped ? 0 : Math.abs(Math.sin(p.walkPhase)) * 0.05;
-
-    this.rootObj.position.set(p.x, p.y + bob, p.z);
-    this.rootObj.rotation.set(p.diving ? 1.15 : 0, yaw, 0);
-    this.rootObj.scale.setScalar(p.heightScale);
-    this.rootObj.updateMatrix();
-    const rootM = this.rootObj.matrix;
-
-    const place = (
-      inst: THREE.InstancedMesh,
-      px: number,
-      py: number,
-      pz: number,
-      rx = 0,
-      rz = 0
-    ) => {
-      this.partObj.position.set(px, py, pz);
-      this.partObj.rotation.set(rx, 0, rz);
-      this.partObj.scale.setScalar(1);
-      this.partObj.updateMatrix();
-      this.composedMat.multiplyMatrices(rootM, this.partObj.matrix);
-      inst.setMatrixAt(i, this.composedMat);
-    };
-
-    place(this.hipsInst, 0, 0.8, 0);
-    place(this.torsoInst, 0, 1.14, 0);
-    place(this.headInst, 0, 1.59, 0);
-    place(this.hairInst, 0, 1.62, -0.01);
-    place(this.shadesInst, 0, 1.6, 0.13);
-
-    // Opposite-phase walking stride for legs and arms
-    place(this.leftLegInst, -0.11, 0.78, 0, swing, 0);
-    place(this.rightLegInst, 0.11, 0.78, 0, -swing, 0);
-    place(this.leftArmInst, -0.25, 1.35, 0, p.diving ? -2.2 : -swing * 0.85, 0.08);
-    place(this.rightArmInst, 0.25, 1.35, 0, p.diving ? -2.2 : swing * 0.85, -0.08);
+  dispose(): void {
+    this.crowd.dispose();
   }
 
-  private markAllDirty(): void {
-    this.torsoInst.instanceMatrix.needsUpdate = true;
-    this.hipsInst.instanceMatrix.needsUpdate = true;
-    this.headInst.instanceMatrix.needsUpdate = true;
-    this.hairInst.instanceMatrix.needsUpdate = true;
-    this.shadesInst.instanceMatrix.needsUpdate = true;
-    this.leftLegInst.instanceMatrix.needsUpdate = true;
-    this.rightLegInst.instanceMatrix.needsUpdate = true;
-    this.leftArmInst.instanceMatrix.needsUpdate = true;
-    this.rightArmInst.instanceMatrix.needsUpdate = true;
+  private leave(p: Pedestrian): void {
+    p.active = false;
+    this.crowd.remove(p.person);
+    p.person = null;
+  }
+
+  /** Shows what a pedestrian is doing. `pace` is how fast they walk now. */
+  private animate(p: Pedestrian, pace: number, px: number, pz: number): void {
+    const { person, look } = p;
+    if (!person) return;
+    person.position.set(p.x, p.y + GROUND_LIFT, p.z);
+    person.yaw = p.heading;
+    person.lookYaw = 0;
+    if (p.diving || p.recoverTimer > 0) {
+      if (person.clipName !== 'leap') person.play('leap', 0.08);
+    } else if (p.fistTimer > 0) {
+      if (person.clipName !== 'fist') person.play('fist', 0.2);
+    } else if (p.stopped || p.pauseTimer > 0) {
+      person.play(look.idle, 0.35, (p.id * 0.37) % 1);
+      if (p.stopped) person.lookYaw = angleBetween(p.heading, Math.atan2(px - p.x, pz - p.z));
+    } else {
+      person.play(look.walk, 0.3, (p.id * 0.29) % 1);
+      // Small steps while turning on the spot
+      person.walkAt(Math.max(pace, 0.45));
+    }
   }
 
   reset(): void {
     for (let i = 0; i < this.peds.length; i++) {
-      this.peds[i].active = false;
-      this.peds[i].wasVisible = false;
+      this.leave(this.peds[i]);
       this.peds[i].stopped = false;
       this.peds[i].chainTimer = 0;
       this.peds[i].respawnTimer = 0;
-      this.hidePedInstance(i);
     }
-    this.markAllDirty();
     for (const v of this.passengerVisuals.values()) {
+      this.crowd.remove(v.person);
       this.group.remove(v.group);
     }
     this.passengerVisuals.clear();
@@ -676,8 +478,6 @@ export class PedestriansManager {
       }
     };
 
-    let anyMatrixChanged = false;
-
     for (let i = 0; i < this.peds.length; i++) {
       const p = this.peds[i];
       if (!p.active) {
@@ -688,11 +488,6 @@ export class PedestriansManager {
             activeCount++;
           }
         }
-        if (p.wasVisible && !p.active) {
-          this.hidePedInstance(i);
-          p.wasVisible = false;
-          anyMatrixChanged = true;
-        }
         continue;
       }
 
@@ -701,14 +496,11 @@ export class PedestriansManager {
       if (p.chainTimer > 0) {
         p.chainTimer -= dt;
         if (p.chainTimer <= 0) {
-          p.active = false;
-          p.wasVisible = false;
+          this.leave(p);
           activeCount--;
           p.respawnTimer = BALANCE.pedRespawnDelay;
           out.explosions.push({ x: p.x, y: p.y, z: p.z, isChain: true, wasPassenger: false });
           triggerChainAround(p.x, p.z);
-          this.hidePedInstance(i);
-          anyMatrixChanged = true;
           continue;
         }
       }
@@ -722,12 +514,9 @@ export class PedestriansManager {
         dist > BALANCE.pedDespawnRadius ||
         (activeCount > targetCount && !p.inHotspot && dist > 65)
       ) {
-        p.active = false;
-        p.wasVisible = false;
+        this.leave(p);
         activeCount--;
         p.respawnTimer = 0.5;
-        this.hidePedInstance(i);
-        anyMatrixChanged = true;
         continue;
       }
 
@@ -740,20 +529,42 @@ export class PedestriansManager {
           p.diving = true;
           p.stopped = false;
           p.diveTimer = BALANCE.pedDiveDuration;
+          p.recoverTimer = LEAP_SECONDS - BALANCE.pedDiveDuration;
+          p.fistTimer = this.habits.chance(0.6) ? FIST_SECONDS : 0;
+          p.pauseTimer = 0;
+          // Up again before they have finished: start the leap anew
+          if (p.person?.clipName === 'leap') p.person.play('leap', 0.08);
           p.vx = -fwdZ * sideSign * BALANCE.pedDiveSpeed;
           p.vz = fwdX * sideSign * BALANCE.pedDiveSpeed;
         }
       }
 
+      let pace = 0;
       if (p.diving) {
         p.stopped = false;
         p.x += p.vx * dt;
         p.z += p.vz * dt;
+        p.heading = turnTowards(p.heading, Math.atan2(p.vx, p.vz), LEAP_TURN_SPEED * dt);
         p.diveTimer -= dt;
         if (p.diveTimer <= 0) p.diving = false;
+      } else if (p.recoverTimer > 0 || p.fistTimer > 0) {
+        p.vx = 0;
+        p.vz = 0;
+        if (p.recoverTimer > 0) p.recoverTimer -= dt;
+        else {
+          p.fistTimer -= dt;
+          p.heading = turnTowards(p.heading, Math.atan2(-dx, -dz), TURN_SPEED * 1.6 * dt);
+        }
       } else {
-        const nextX = p.x + p.walkDirX * p.walkSpeed * dt;
-        const nextZ = p.z + p.walkDirZ * p.walkSpeed * dt;
+        // Turning round takes a moment: they slow down, turn and set off again
+        const ahead = Math.atan2(p.walkDirX, p.walkDirZ);
+        p.heading = turnTowards(p.heading, ahead, TURN_SPEED * dt);
+        this.updatePause(p, dt);
+        if (p.pauseTimer <= 0) {
+          pace = p.walkSpeed * Math.max(0, Math.cos(angleBetween(p.heading, ahead)));
+        }
+        const nextX = p.x + p.walkDirX * pace * dt;
+        const nextZ = p.z + p.walkDirZ * pace * dt;
         const nextDist = Math.hypot(nextX - px, nextZ - pz);
         const walkingIntoCar = nextDist < dist && nextDist < BALANCE.pedStopRadius;
         const shouldStopForCar =
@@ -769,9 +580,8 @@ export class PedestriansManager {
           p.stopped = false;
           p.x = nextX;
           p.z = nextZ;
-          p.vx = p.walkDirX * p.walkSpeed;
-          p.vz = p.walkDirZ * p.walkSpeed;
-          p.walkPhase += dt * p.walkSpeed * 4.2;
+          p.vx = p.walkDirX * pace;
+          p.vz = p.walkDirZ * pace;
 
           // Keep pedestrians patrolling within their sidewalk/hotspot cluster instead of wandering away
           const adx = p.x - p.anchorX;
@@ -792,14 +602,11 @@ export class PedestriansManager {
       // Player overlap -> cartoon explosion (only when car is moving >= 5 km/h)
       if (!player.isGhost && Math.abs(py - p.y) < 2.2) {
         if (postDist < 1.85 && !carIsSlow) {
-          p.active = false;
-          p.wasVisible = false;
+          this.leave(p);
           activeCount--;
           p.respawnTimer = BALANCE.pedRespawnDelay;
           out.explosions.push({ x: p.x, y: p.y, z: p.z, isChain: false, wasPassenger: false });
           triggerChainAround(p.x, p.z);
-          this.hidePedInstance(i);
-          anyMatrixChanged = true;
           continue;
         } else if (postDist < 2.85 && pSpd > 9 && p.scareCooldown <= 0) {
           p.scareCooldown = 3.0;
@@ -807,13 +614,7 @@ export class PedestriansManager {
         }
       }
 
-      this.updatePedInstance(i, p);
-      p.wasVisible = true;
-      anyMatrixChanged = true;
-    }
-
-    if (anyMatrixChanged) {
-      this.markAllDirty();
+      this.animate(p, pace, px, pz);
     }
 
     // Special OneWheel bonus riders (+10s time bonus every 3 minutes)
@@ -851,7 +652,8 @@ export class PedestriansManager {
       }
     }
 
-    this.syncWaitingPassengerVisuals(waitingPassengers, timeSec, px, pz);
+    this.syncWaitingPassengerVisuals(waitingPassengers, timeSec, px, pz, dt);
+    this.crowd.update(dt, px, pz);
 
     for (let i = 0; i < this.destBeams.length; i++) {
       const dest = activeDestinations[i];
@@ -866,6 +668,18 @@ export class PedestriansManager {
     }
 
     return out;
+  }
+
+  /** Every now and then people in busy places stop to look around, or at their phone. */
+  private updatePause(p: Pedestrian, dt: number): void {
+    if (p.pauseTimer > 0) {
+      p.pauseTimer -= dt;
+      return;
+    }
+    p.nextPause -= dt;
+    if (p.nextPause > 0) return;
+    p.pauseTimer = p.inHotspot ? this.habits.range(4, 11) : 0;
+    p.nextPause = this.habits.range(14, 55);
   }
 
   private trySpawnPed(
@@ -900,10 +714,20 @@ export class PedestriansManager {
       p.y = this.map.heightMap.sample(x, z);
       p.walkDirX = walk.dirX * sign;
       p.walkDirZ = walk.dirZ * sign;
-      p.walkSpeed = rng.range(1.2, 2.0);
+      p.walkSpeed = rng.range(1.15, 1.6) * p.look.pace;
       p.stopped = false;
       p.diving = false;
       p.chainTimer = 0;
+      p.recoverTimer = 0;
+      p.fistTimer = 0;
+      p.pauseTimer = 0;
+      p.nextPause = this.habits.range(2, 40);
+      p.heading = Math.atan2(p.walkDirX, p.walkDirZ);
+      p.person = this.crowd.add(p.look.model, p.look.walk, p.look.colors);
+      if (p.person) {
+        p.person.scale = p.look.scale;
+        p.person.time = this.habits.range(0, 1);
+      }
       return true;
     }
     p.respawnTimer = 0.6;
@@ -914,12 +738,14 @@ export class PedestriansManager {
     waiting: WaitingPassenger[],
     timeSec: number,
     playerX: number,
-    playerZ: number
+    playerZ: number,
+    dt: number
   ): void {
     const liveIds = new Set(waiting.map((w) => w.id));
     for (const [id, vis] of this.passengerVisuals.entries()) {
       if (!liveIds.has(id)) {
         this.group.remove(vis.group);
+        this.crowd.remove(vis.person);
         this.passengerVisuals.delete(id);
       }
     }
@@ -929,9 +755,6 @@ export class PedestriansManager {
       if (!vis) {
         const colorHex = getTripColorHex(wp.tripCategory);
         const g = new THREE.Group();
-
-        const char = buildWaitingPassengerCharacter(wp.type.id, wp.type.shirtColor);
-        g.add(char.root);
 
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(4.8, 6.0, 26),
@@ -966,14 +789,29 @@ export class PedestriansManager {
         g.add(ring, beacon, pillar);
         g.position.set(wp.x, wp.y, wp.z);
         this.group.add(g);
-        vis = { group: g, ring, beacon, waveArm: char.waveArm };
+        const { wait, scale, colors } = PASSENGER_LOOKS[wp.type.id];
+        const person = this.crowd.add(wp.type.id, wait, { ...colors, top: wp.type.shirtColor });
+        if (person) {
+          person.scale = scale;
+          person.position.set(wp.x, wp.y + GROUND_LIFT, wp.z);
+          person.yaw = Math.atan2(playerX - wp.x, playerZ - wp.z);
+        }
+        vis = { group: g, ring, beacon, person };
         this.passengerVisuals.set(wp.id, vis);
       }
 
-      // Face toward the approaching taxi and enthusiastically wave their right arm!
-      const charRoot = vis.group.children[0];
-      charRoot.rotation.y = Math.atan2(playerX - wp.x, playerZ - wp.z);
-      vis.waveArm.rotation.z = -2.4 + Math.sin(timeSec * 8.5) * 0.35;
+      // Turn to the approaching taxi and wave at it once the driver can see that
+      const { person } = vis;
+      if (person) {
+        const { hail, wait } = PASSENGER_LOOKS[wp.type.id];
+        const near = Math.hypot(playerX - wp.x, playerZ - wp.z) < HAIL_RANGE;
+        person.play(near ? hail : wait, 0.35);
+        person.yaw = turnTowards(
+          person.yaw,
+          Math.atan2(playerX - wp.x, playerZ - wp.z),
+          TURN_SPEED * dt
+        );
+      }
 
       vis.beacon.position.y = 3.5 + Math.sin(timeSec * 4.5) * 0.45;
       vis.beacon.rotation.y = timeSec * 2.4;
