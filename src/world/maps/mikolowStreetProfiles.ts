@@ -1005,11 +1005,6 @@ export const MIKOLOW_STREET_PROFILES: readonly StreetBuildingProfile[] = [
     commercial: { roofPalette: [ROOF_GRAPHITE, ROOF_GRAPHITE, ROOF_LIGHT_GREY, ROOF_BRICK_RED] },
   },
   {
-    street: 'Plac 800 lecia Mikołowa',
-    observed: 'By the station: a terracotta-roofed villa among grey workshops.',
-    house: HOUSE_OLD_TOWN,
-  },
-  {
     street: 'ul. Dębowa',
     observed: 'South-east estate of square hipped-roof houses, mostly dark grey with some claret and red.',
     house: HOUSE_KOSTKA,

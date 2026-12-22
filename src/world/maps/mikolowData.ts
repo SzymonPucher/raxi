@@ -2874,7 +2874,7 @@ const MIKOLOW_LANDMARKS: readonly LandmarkDef[] = [
   { id: "lo_karola_miarki", name: "I LO im. Karola Miarki", district: "residential", x: -714, z: 269, footprintW: 52, footprintD: 42, height: 16, color: 0xb5533e, accentColor: 0xd8c39e, style: "campus", curbX: -706.4, curbZ: 218.1 },
   { id: "kaufland_mikolow", name: "Kaufland / DL Shopping", district: "docks", x: -660, z: -148, footprintW: 62, footprintD: 44, height: 10, color: 0xe8e4dc, accentColor: 0xc8232c, style: "retail_center", curbX: -656, curbZ: -215.8 },
   { id: "policja_mikolow", name: "Komenda Powiatowa Policji", district: "docks", x: -662.4, z: -270.2, footprintW: 28, footprintD: 36, height: 15, color: 0xd5dce3, accentColor: 0x1e4c8a, style: "police", curbX: -641.5, curbZ: -277.1 },
-  { id: "osiedle_mickiewicza", name: "Osiedle Adama Mickiewicza", district: "residential", x: -915, z: -35, footprintW: 52, footprintD: 22, height: 18, color: 0xeadbc5, accentColor: 0x99a5ad, style: "block_estate", curbX: -927.1, curbZ: 33.2 },
+  { id: "osiedle_mickiewicza", name: "Osiedle Adama Mickiewicza", district: "residential", x: -905, z: 46, footprintW: 52, footprintD: 22, height: 10, color: 0xeadbc5, accentColor: 0x99a5ad, style: "block_estate", curbX: -927.1, curbZ: 33.2 },
   { id: "osiedle_grunwaldzkie", name: "Osiedle Grunwaldzkie", district: "residential", x: 457.6, z: 319.9, footprintW: 52, footprintD: 22, height: 18, color: 0xe6d6be, accentColor: 0x8f9aa3, style: "block_estate", curbX: 444, curbZ: 346.6 },
   { id: "auchan_mikolow", name: "Centrum Handlowe Auchan", district: "outskirts", x: -1071.6, z: -1038.7, footprintW: 84, footprintD: 56, height: 11, color: 0xebeae6, accentColor: 0xd1262f, style: "retail_center", curbX: -1046.2, curbZ: -1000.4 },
   { id: "zaklady_yazaki_industrial", name: "Strefa Przemysłowa (Yazaki / FPM)", district: "docks", x: -795, z: -310, footprintW: 58, footprintD: 64, height: 13, color: 0xb9c0c7, accentColor: 0x3b5978, style: "mall", curbX: -797.6, curbZ: -234.5 },
@@ -6437,6 +6437,11 @@ function getMikolowDistrictAt(x: number, z: number, fallback: DistrictId): Distr
   return fallback;
 }
 
+/** Points tested along each side of a building when checking it against the landmark outlines. */
+const COVER_SAMPLES = 6;
+/** A building is dropped once a landmark covers at least this share of its footprint. */
+const MAX_LANDMARK_COVER = 0.25;
+
 /**
  * Real-world geospatial map of Mikołów, Poland centered on Rynek (50.1704°N, 18.9039°E).
  * Built on ONE unified EU-DEM 25m HeightMap with OSM roads, sidewalks, rail corridor,
@@ -6511,6 +6516,23 @@ export function createMikolowMapDefinition(): MapDefinition {
     for (const p of lm.footprintParts ?? []) reservedPolygons.push(p.polygon);
     for (const l of lm.parkingLots ?? []) reservedPolygons.push(l.polygon);
   }
+  const footprintPolygons = landmarks.flatMap((lm) => (lm.footprintParts ?? []).map((p) => p.polygon));
+  /** True if a landmark's real outline covers a good part of this building, whatever its rotation. */
+  const isCoveredByLandmark = (x: number, z: number, w: number, d: number, rotY: number): boolean => {
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    let covered = 0;
+    for (let i = 0; i < COVER_SAMPLES; i++) {
+      for (let j = 0; j < COVER_SAMPLES; j++) {
+        const px = ((i + 0.5) / COVER_SAMPLES - 0.5) * w;
+        const pz = ((j + 0.5) / COVER_SAMPLES - 0.5) * d;
+        const wx = x + px * cos + pz * sin;
+        const wz = z - px * sin + pz * cos;
+        if (footprintPolygons.some((poly) => pointInPolygon(wx, wz, poly))) covered++;
+      }
+    }
+    return covered >= COVER_SAMPLES * COVER_SAMPLES * MAX_LANDMARK_COVER;
+  };
   const isInsideReserved = (x: number, z: number, w: number, d: number): boolean =>
     reservedPolygons.some(
       (poly) =>
@@ -6545,6 +6567,7 @@ export function createMikolowMapDefinition(): MapDefinition {
     ([x, z, w, d, , rotY]) =>
       !inDetailedZone(x, z) &&
       !isInsideReserved(x, z, w, d) &&
+      !isCoveredByLandmark(x, z, w, d, rotY) &&
       !overlapsGarage(x, z, w, d) &&
       !overlapsStreetViewBuilding(x, z, w, d, rotY)
   ).map(([x, z, w, d, h, rotY, color, roofColor, style]) => ({
@@ -6568,7 +6591,8 @@ export function createMikolowMapDefinition(): MapDefinition {
       (b) => !isInsideReserved(b.x, b.z, b.w, b.d) && !overlapsGarage(b.x, b.z, b.w, b.d)
     ),
     ...MIKOLOW_STREET_VIEW_BUILDINGS.filter(
-      (b) => !isInsideReserved(b.x, b.z, b.w, b.d) && !overlapsGarage(b.x, b.z, b.w, b.d)
+      // Surveyed outlines were drawn clear of the landmarks, so only their centre has to be free
+      (b) => !isInsideReserved(b.x, b.z, 0, 0) && !overlapsGarage(b.x, b.z, b.w, b.d)
     ),
   ];
 

@@ -12,19 +12,7 @@ import { CustomBuildingDef } from '../../mapData';
  * landmarks (Szpital św. Józefa, Bazylika św. Wojciecha).
  */
 export const MIKOLOW_STEFANA_OKRZEI_BUILDINGS: readonly CustomBuildingDef[] = [
-  // ul. Stefana Okrzei 27 — Zgromadzenie Sióstr Miłosierdzia (Monastery) — SV P01_N: 3-story historic red-brown Silesian brick, pale stone portal, dark hipped roof
-  {
-    x: 303,
-    z: 24.3,
-    w: 39.7,
-    d: 26.5,
-    h: 12.6,
-    color: 0x9b503b,
-    roofColor: 0x3f3c3a,
-    style: 'brick',
-    roofStyle: 'hipped',
-    polygon: [[300.5, 14.6], [300.1, 16.4], [310.4, 18.7], [310.9, 16.7], [314.6, 17.5], [314.8, 17.6], [314.4, 19.5], [323.9, 21.5], [320.5, 37.3], [284.2, 28.4], [284.2, 20.8], [284.2, 10.8]],
-  },
+  // ul. Stefana Okrzei 27 — the monastery and the brick office wing are part of the landmark szpital_sw_jozefa
   // ul. Stefana Okrzei 27 — Monastery courtyard annex — SV P01_N: brick/plaster monastery outbuilding
   {
     x: 319.5,
@@ -37,19 +25,6 @@ export const MIKOLOW_STEFANA_OKRZEI_BUILDINGS: readonly CustomBuildingDef[] = [
     style: 'brick',
     roofStyle: 'gable',
     polygon: [[324.7, 17.6], [323.9, 21.5], [314.4, 19.5], [314.8, 17.6], [314.6, 17.5], [315.1, 15.7]],
-  },
-  // ul. Stefana Okrzei 27 — Historic Szpital brick office wing — SV P02_N: 3-story red brick with yellow banding & pale beige ground floor (west edge inset clear of szpital_sw_jozefa)
-  {
-    x: 341.5,
-    z: 42.1,
-    w: 18.1,
-    d: 17.1,
-    h: 10.8,
-    color: 0x98533d,
-    roofColor: 0x47423e,
-    style: 'brick',
-    roofStyle: 'gable',
-    polygon: [[343.7, 36.2], [351.5, 38.9], [350, 41.5], [349.1, 41.3], [348.4, 41.2], [346.5, 50.4], [333.4, 46.8], [334.1, 43.3], [336.2, 33.3]],
   },
   // ul. Stefana Okrzei 18 — MarmED Dental Clinic — SV P01_S: 2-story clinker red-brown brick commercial building, charcoal gabled tile roof
   {

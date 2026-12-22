@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import landmarkSpecs from '../blender/landmarks.json';
 import { Storage } from '../src/save/Storage';
 import { getLocationLabel } from '../src/ui/hud/HUD';
 import { AVAILABLE_MAPS, createMapById, getMapMeta } from '../src/world/MapRegistry';
@@ -72,6 +73,29 @@ describe('Mikołów, Poland MapDefinition', () => {
     expect(map.sidewalkSpots.some((s) => s.address.startsWith('ul. ') || s.address.includes('Rynek'))).toBe(
       true
     );
+  });
+
+  it('keeps the Blender landmark specs in step with the map', () => {
+    // blender/landmarks.json feeds blender/build_landmarks.py: after changing a footprint, run
+    // blender/export_landmark_specs.ts and rebuild the models, or they no longer match the colliders
+    const specs = landmarkSpecs.landmarks;
+    expect(specs.map((s) => s.id)).toEqual(map.landmarks.map((l) => l.id));
+    for (const lm of map.landmarks) {
+      const spec = specs.find((s) => s.id === lm.id)!;
+      expect([spec.x, spec.z], lm.id).toEqual([lm.x, lm.z]);
+      expect(spec.parts.map((p) => p.polygon), lm.id).toEqual(lm.footprintParts!.map((p) => p.polygon));
+    }
+  });
+
+  it('leaves no filler building standing inside a landmark', () => {
+    for (const b of map.customBuildings ?? []) {
+      if (b.polygon) continue;
+      for (const lm of map.landmarks) {
+        for (const p of lm.footprintParts!) {
+          expect(pointInPolygon2D(b.x, b.z, p.polygon), `${lm.id} at (${b.x},${b.z})`).toBe(false);
+        }
+      }
+    }
   });
 
   it('has a fully connected road graph linking all major Mikołów landmarks and garages', () => {

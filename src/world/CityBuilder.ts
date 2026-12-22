@@ -9,6 +9,7 @@ import {
   updateDistanceCulling,
 } from './StaticBatching';
 import { ChunkBuilder, SpatialChunk, updateChunkVisibility } from './Chunks';
+import { getLandmarkModels } from './landmarkModels';
 import {
   CustomBuildingDef,
   GarageDef,
@@ -528,8 +529,15 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   }
 
   // 5. Build all distinctive Landmarks
+  const landmarkModels = map.id === 'mikolow' ? getLandmarkModels() : undefined;
+  const landmarkMeshes: THREE.Mesh[] = [];
   for (const lm of map.landmarks) {
-    buildLandmark(lm, map, chunkBuilder, physics, roadIndex);
+    const model = landmarkModels?.get(lm.id);
+    if (model) {
+      landmarkMeshes.push(placeLandmarkModel(lm, map, root, physics, model));
+    } else {
+      buildLandmark(lm, map, chunkBuilder, physics, roadIndex);
+    }
   }
 
   // 6. Build Industrial Shipping Containers in Docks (Raxi City only)
@@ -582,7 +590,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   // 11. Split map-wide terrain/road meshes and instanced trees/lamps into spatial tiles so
   //     camera & shadow-camera frustum culling can skip everything off-screen (identical visuals).
   tileLargeStaticMeshes(terrainGroup);
-  const propCells = makeDistanceCulled(tileStaticInstancedMeshes(props.group));
+  const culled = makeDistanceCulled([...tileStaticInstancedMeshes(props.group), ...landmarkMeshes]);
 
   return {
     root,
@@ -594,7 +602,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
       // Same reach as a building chunk (centre within drawDistance + 180 m).
-      updateDistanceCulling(propCells, playerX, playerZ, drawDistance + 180);
+      updateDistanceCulling(culled, playerX, playerZ, drawDistance + 180);
     },
     setRoadWorksVisible,
   };
@@ -1981,6 +1989,55 @@ function buildPolygonalLandmark(
     // 4. Exact polygonal static trimesh physics collider (no oversized bounding box blocking parking lots!)
     addPolygonBuildingCollider(physics, poly, foundationBottom, topY + 0.5);
   }
+}
+
+/**
+ * Places the Blender model of a landmark (see landmarkModels.ts) and adds the same physics
+ * colliders the procedural build uses, so the model drives like the old landmark.
+ */
+function placeLandmarkModel(
+  lm: LandmarkDef,
+  map: MapDefinition,
+  root: THREE.Group,
+  physics: PhysicsWorld,
+  model: THREE.Mesh
+): THREE.Mesh {
+  const inst = model.clone();
+  inst.position.set(lm.x, map.heightMap.sample(lm.x, lm.z), lm.z);
+  root.add(inst);
+
+  const hm = map.heightMap;
+  const parts: LandmarkFootprintPart[] =
+    lm.footprintParts && lm.footprintParts.length > 0
+      ? lm.footprintParts
+      : [
+          {
+            polygon: [
+              [lm.x - lm.footprintW / 2, lm.z - lm.footprintD / 2],
+              [lm.x + lm.footprintW / 2, lm.z - lm.footprintD / 2],
+              [lm.x + lm.footprintW / 2, lm.z + lm.footprintD / 2],
+              [lm.x - lm.footprintW / 2, lm.z + lm.footprintD / 2],
+            ],
+          },
+        ];
+  for (const part of parts) {
+    if (part.polygon.length < 3) continue;
+    const poly = ensurePositiveXZArea(part.polygon);
+    let minY = Infinity;
+    let cx = 0;
+    let cz = 0;
+    for (const [px, pz] of poly) {
+      cx += px;
+      cz += pz;
+      minY = Math.min(minY, hm.sample(px, pz));
+    }
+    cx /= poly.length;
+    cz /= poly.length;
+    const centerY = hm.sample(cx, cz);
+    const topY = centerY + (part.height ?? lm.height);
+    addPolygonBuildingCollider(physics, poly, minY - 1.5, topY + 0.5);
+  }
+  return inst;
 }
 
 function buildLandmark(
