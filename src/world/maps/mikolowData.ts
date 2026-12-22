@@ -6815,8 +6815,8 @@ export function createMikolowMapDefinition(): MapDefinition {
   return {
     id: 'mikolow',
     displayName: 'Mikołów, Poland',
-    // Spawn parked in a bay of the car park by Dworzec PKP, nose toward the Plac 800 lecia Mikołowa road
-    spawn: { x: -271.0, z: -195.5, yaw: -2.3127 },
+    // Spawn parked in the Park and Ride car park on ul. Kolejowa, nose toward the road
+    spawn: { x: -206.2, z: -220.4, yaw: 2.4355 },
     graph,
     heightMap,
     landmarks,

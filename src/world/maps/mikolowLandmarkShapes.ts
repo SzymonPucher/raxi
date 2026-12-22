@@ -1212,11 +1212,11 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     ],
   },
   dworzec_pkp: {
-    // Painted car park on the east side of Plac 800 lecia Mikołowa, next to the station
+    // Park and Ride car park on the north-east side of ul. Kolejowa, next to the station
     parkingLots: [
       {
-        polygon: [[-274.3, -197.5], [-261.7, -217.9], [-249.7, -210.5], [-262.3, -190.1]],
-        stallAngle: -0.5527,
+        polygon: [[-214.4, -216.5], [-202.7, -193.4], [-194.6, -197.5], [-206.3, -220.6]],
+        stallAngle: 1.1,
       },
     ],
     footprintParts: [
