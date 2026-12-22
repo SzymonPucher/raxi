@@ -107,8 +107,8 @@ export function createCzernicaMapDefinition(): MapDefinition {
   return {
     id: 'czernica',
     displayName: 'Czernica, Poland',
-    // In the right-hand lane of Wrocławska, just past the square, heading west into the village.
-    spawn: { x: 64.4, z: 167.2, yaw: 1.36 },
+    // Beside the house at Jana Pawła II 3, which is ahead on the right, heading for the square.
+    spawn: { x: 155.39, z: 81.65, yaw: 2.8814 },
     trafficScale: 0.6,
     crowdScale: 0.35,
     busModel: 'bus_czernica',
