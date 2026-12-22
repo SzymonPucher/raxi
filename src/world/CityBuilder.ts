@@ -530,10 +530,11 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
 
   // 5. Build all distinctive Landmarks
   const landmarkModels = map.id === 'mikolow' ? getLandmarkModels() : undefined;
+  const landmarkMeshes: THREE.Mesh[] = [];
   for (const lm of map.landmarks) {
     const model = landmarkModels?.get(lm.id);
     if (model) {
-      placeLandmarkModel(lm, map, root, physics, model);
+      landmarkMeshes.push(placeLandmarkModel(lm, map, root, physics, model));
     } else {
       buildLandmark(lm, map, chunkBuilder, physics, roadIndex);
     }
@@ -589,7 +590,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   // 11. Split map-wide terrain/road meshes and instanced trees/lamps into spatial tiles so
   //     camera & shadow-camera frustum culling can skip everything off-screen (identical visuals).
   tileLargeStaticMeshes(terrainGroup);
-  const propCells = makeDistanceCulled(tileStaticInstancedMeshes(props.group));
+  const culled = makeDistanceCulled([...tileStaticInstancedMeshes(props.group), ...landmarkMeshes]);
 
   return {
     root,
@@ -601,7 +602,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
       // Same reach as a building chunk (centre within drawDistance + 180 m).
-      updateDistanceCulling(propCells, playerX, playerZ, drawDistance + 180);
+      updateDistanceCulling(culled, playerX, playerZ, drawDistance + 180);
     },
     setRoadWorksVisible,
   };
@@ -1999,9 +2000,9 @@ function placeLandmarkModel(
   map: MapDefinition,
   root: THREE.Group,
   physics: PhysicsWorld,
-  model: THREE.Object3D
-): void {
-  const inst = model.clone(true);
+  model: THREE.Mesh
+): THREE.Mesh {
+  const inst = model.clone();
   inst.position.set(lm.x, map.heightMap.sample(lm.x, lm.z), lm.z);
   root.add(inst);
 
@@ -2036,6 +2037,7 @@ function placeLandmarkModel(
     const topY = centerY + (part.height ?? lm.height);
     addPolygonBuildingCollider(physics, poly, minY - 1.5, topY + 0.5);
   }
+  return inst;
 }
 
 function buildLandmark(

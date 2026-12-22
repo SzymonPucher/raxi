@@ -4,7 +4,7 @@ Goal: restyle the filler buildings of at least 30 Mikołów streets to match wha
 real street looks like, using Google Maps satellite and Street View as a visual
 reference only (no imagery, traced footprints or sampled pixels go into the repo).
 
-Status: **every named street with filler houses is profiled**: 107 per-street profiles here, plus the 6 Street View modules on main.
+Status: **every named street with filler houses is profiled**: 106 per-street profiles here, plus the 6 Street View modules on main.
 525 filler buildings sit more than 45 m from any named road and keep their generic look.
 
 ## How it works

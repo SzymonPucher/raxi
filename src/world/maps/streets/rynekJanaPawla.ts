@@ -69,19 +69,7 @@ export const MIKOLOW_RYNEK_JANA_PAWLA_BUILDINGS: readonly CustomBuildingDef[] = 
     roofStyle: 'gable',
     polygon: [[13.2, 97.8], [13.9, 97.2], [19.4, 98.4], [17.9, 102.5], [12.2, 101.1]],
   },
-  // Rynek 19 (MDK front kamienica): warm ivory-cream plaster with ochre plinth, 2F, bright terracotta tile gable roof
-  {
-    x: 36.7,
-    z: 81.2,
-    w: 16.2,
-    d: 19.2,
-    h: 7.8,
-    color: 0xeae3cf,
-    roofColor: 0xbc4922,
-    style: 'kamienica',
-    roofStyle: 'gable',
-    polygon: [[36.8, 92.8], [28.5, 88.9], [34.1, 77.1], [36.8, 78.4], [39.1, 73.6], [44.7, 76.4]],
-  },
+  // Rynek 19 (MDK front kamienica) is the landmark mdk_mikolow
   // Rynek 20 (OPTOMED): dusty rose / blush pink plaster, 2F, vivid terracotta-orange gable roof
   {
     x: 40.7,

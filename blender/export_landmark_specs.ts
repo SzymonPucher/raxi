@@ -19,6 +19,27 @@ const rect = (x: number, z: number, w: number, d: number): Array<[number, number
   [x - w / 2, z + d / 2],
 ];
 
+/** Terrain around the footprints on a regular grid, relative to the ground at the landmark's centre. */
+function groundGrid(points: Array<[number, number]>, base: number) {
+  const margin = 12;
+  const xs = points.map((p) => p[0]);
+  const zs = points.map((p) => p[1]);
+  const x0 = Math.floor(Math.min(...xs) - margin);
+  const z0 = Math.floor(Math.min(...zs) - margin);
+  const width = Math.max(...xs) + margin - x0;
+  const depth = Math.max(...zs) + margin - z0;
+  const step = Math.max(3, Math.ceil(Math.sqrt((width * depth) / 4000)));
+  const nx = Math.ceil(width / step) + 1;
+  const nz = Math.ceil(depth / step) + 1;
+  const heights: number[] = [];
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      heights.push(Number((map.heightMap.sample(x0 + i * step, z0 + j * step) - base).toFixed(2)));
+    }
+  }
+  return { x0, z0, step, nx, nz, heights };
+}
+
 const landmarks = map.landmarks.map((lm) => {
   const parts =
     lm.footprintParts && lm.footprintParts.length > 0
@@ -38,6 +59,7 @@ const landmarks = map.landmarks.map((lm) => {
             roofStyle: lm.style === 'retail_center' ? 'flat_fascia' : 'flat',
           },
         ];
+  const ground = groundGrid(parts.flatMap((p) => p.polygon), map.heightMap.sample(lm.x, lm.z));
   return {
     id: lm.id,
     name: lm.name,
@@ -50,8 +72,9 @@ const landmarks = map.landmarks.map((lm) => {
     color: lm.color,
     accentColor: lm.accentColor,
     parts,
+    ground,
   };
 });
 
-writeFileSync(join(here, 'landmarks.json'), JSON.stringify({ map: 'mikolow', landmarks }, null, 1) + '\n');
+writeFileSync(join(here, 'landmarks.json'), JSON.stringify({ map: 'mikolow', landmarks }) + '\n');
 console.log(`wrote ${landmarks.length} landmarks`);

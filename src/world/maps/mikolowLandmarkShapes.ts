@@ -954,9 +954,9 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     footprintParts: [
       {
         polygon: [[9.5, 321.5], [-18.6, 392.4], [-2.9, 399.1], [-1.9, 403.4], [1.1, 404.5], [4.5, 402], [6.9, 404.2], [35.9, 331.5]],
-        height: 11,
-        color: 0xdcccb8,
-        accentColor: 0xb85234,
+        height: 9.5,
+        color: 0xc9cbcc,
+        accentColor: 0x3c4248,
         roofStyle: "flat_fascia",
       },
       {
@@ -968,10 +968,24 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
       },
       {
         polygon: [[-29.4, 339.5], [-24.3, 327.8], [-22.5, 328.5], [-20.1, 322.4], [-24.4, 320.7], [-21, 313.8], [-11.1, 318.3], [9.5, 321.5], [-1.7, 349.8]],
-        height: 16,
+        height: 14,
         color: 0xe6d8c3,
         accentColor: 0x8f422c,
         roofStyle: "flat",
+      },
+      {
+        polygon: [[-0.5, 404], [-0.7, 408.3], [-0.9, 412.8], [-31.7, 400.1], [-29.7, 395.9], [-29, 396.1], [-28.4, 394.3], [-28.3, 392.1], [-27.1, 389], [-18.6, 392.4], [-2.9, 399.1], [-2.9, 400.5], [-2.6, 402.2], [-1.9, 403.4]],
+        height: 8,
+        color: 0xc9cbcc,
+        accentColor: 0x3c4248,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[-0.9, 412.8], [-31.7, 400.1], [-36, 398.6], [-36.7, 400.7], [-38.7, 400], [-42.4, 414.3], [-42.7, 415.3], [-44.8, 421.1], [-2.4, 438.2], [2.7, 425.6], [5.1, 419.3], [-2.4, 416.2]],
+        height: 9,
+        color: 0xc9cbcc,
+        accentColor: 0x3c4248,
+        roofStyle: 'flat',
       },
     ],
     parkingLots: [
@@ -989,9 +1003,9 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     footprintParts: [
       {
         polygon: [[-237, 482.5], [-260.7, 520.6], [-242.4, 532.9], [-245.5, 537.6], [-236.8, 543.1], [-233.2, 537.5], [-221.4, 545], [-216.6, 536], [-217.3, 533.6], [-219.8, 531.7], [-202.9, 503.9]],
-        height: 14,
-        color: 0xd2d7dd,
-        accentColor: 0x2867a8,
+        height: 10,
+        color: 0xeceae6,
+        accentColor: 0xb0453c,
         roofStyle: "flat_fascia",
       },
     ],
@@ -1006,17 +1020,31 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     footprintParts: [
       {
         polygon: [[331.3, 43.3], [335.7, 23.2], [341.3, 24.5], [345.6, 3.9], [338.7, 2.3], [339.7, -1.8], [332.3, -4], [331.5, -0.1], [328.9, -0.6], [320.2, 41.1]],
-        height: 18,
+        height: 13.5,
         color: 0xeae5dc,
         accentColor: 0xc93838,
         roofStyle: "flat",
       },
       {
         polygon: [[340.4, -37.6], [332.5, -3.4], [339.7, -1.8], [338.7, 2.3], [357.6, 6.7], [359.4, -1.4], [351.2, -3.3], [357.1, -28.9], [350, -30.5], [351.1, -35.1]],
-        height: 15,
+        height: 13.5,
         color: 0xe6e0d6,
         accentColor: 0xc93838,
         roofStyle: "flat",
+      },
+      {
+        polygon: [[283, 10.8], [280.8, 20.8], [279.2, 28.4], [320.5, 37.3], [323.9, 21.5], [314.4, 19.5], [314.8, 17.6], [314.6, 17.5], [310.9, 16.7], [310.4, 18.7], [300.1, 16.4], [300.5, 14.6]],
+        height: 15,
+        color: 0x9a4a36,
+        accentColor: 0x6e3a30,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[333.4, 33.3], [331.3, 43.3], [330.6, 46.8], [346.5, 50.4], [348.4, 41.2], [349.1, 41.3], [350, 41.5], [351.5, 38.9], [343.7, 36.2]],
+        height: 11,
+        color: 0x98533d,
+        accentColor: 0x47423e,
+        roofStyle: 'flat',
       },
     ],
     parkingLots: [
@@ -1030,9 +1058,9 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     footprintParts: [
       {
         polygon: [[-744.4, 304.8], [-695.4, 311.7], [-691.3, 282.7], [-689.4, 282.9], [-689, 280.2], [-687.1, 280.4], [-684.9, 264.4], [-686.3, 264.2], [-685.9, 261], [-687.9, 260.7], [-683.8, 231.6], [-718.3, 226.7], [-720.1, 239.5], [-696.9, 242.8], [-699.2, 259.2], [-704.6, 258.4], [-705.3, 263.4], [-708.5, 263], [-710, 273.7], [-707, 274.1], [-707.9, 280.5], [-702.9, 281.2], [-705.1, 297.3], [-709.7, 296.7], [-709.9, 298.3], [-742.9, 293.7]],
-        height: 16,
-        color: 0xb5533e,
-        accentColor: 0xd8c39e,
+        height: 11.5,
+        color: 0xecebe6,
+        accentColor: 0x6f7478,
         roofStyle: "gable",
       },
     ],
@@ -1041,8 +1069,8 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     footprintParts: [
       {
         polygon: [[-643.6, -256.9], [-657.1, -251.9], [-669.8, -285.9], [-656.3, -291]],
-        height: 15,
-        color: 0xd5dce3,
+        height: 16.5,
+        color: 0xe9e4d6,
         accentColor: 0x1e4c8a,
         roofStyle: "flat",
       },
@@ -1052,10 +1080,17 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     footprintParts: [
       {
         polygon: [[-346.6449765114104, 47.64495999993642], [-359.46492977411333, 39.47407200015874], [-383.84280530506106, 78.4249399997401], [-370.7661677724019, 86.7071480000277]],
-        height: 17,
+        height: 11.5,
         color: 0xe3d6c2,
         accentColor: 0x7c3b2c,
-        roofStyle: "gable",
+        roofStyle: "flat",
+      },
+      {
+        polygon: [[-383.8, 78.4], [-386.8, 83.2], [-397.1, 76.9], [-400.4, 82.3], [-390.4, 88.7], [-404.7, 111.9], [-414.9, 105.6], [-419.7, 113.3], [-409.6, 119.8], [-396.7, 127.9], [-370.8, 86.7]],
+        height: 11.5,
+        color: 0xe3d6c2,
+        accentColor: 0x7c3b2c,
+        roofStyle: 'flat',
       },
     ],
     parkingLots: [
@@ -1069,10 +1104,241 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     footprintParts: [
       {
         polygon: [[-774.8, -442.6], [-844.8, -443.4], [-846.6, -288.5], [-776.6, -287.7]],
-        height: 13,
+        height: 11,
         color: 0xb9c0c7,
         accentColor: 0x3b5978,
         roofStyle: "industrial",
+      },
+    ],
+  },
+  ratusz_rynek: {
+    footprintParts: [
+      {
+        polygon: [[17.8, 156], [4.4, 153.6], [5.4, 149], [7, 142], [3.6, 141.4], [3.3, 142.2], [-19.3, 137.7], [-18.7, 133.3], [-20.5, 133.1], [-16.4, 120.6], [20.6, 132], [21.4, 133.3], [22.1, 134.5], [21.4, 138.6]],
+        height: 10,
+        color: 0xc8745c,
+        accentColor: 0xa8452f,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[3.2, 160], [-19.1, 155.9], [-17.9, 149.4], [4.4, 153.6], [3.6, 157.3]],
+        height: 8,
+        color: 0xe6dcc6,
+        accentColor: 0xa8452f,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[4.4, 153.6], [-17.9, 149.4], [-22.9, 148.5], [-21.9, 143.1], [2, 147.5], [1.8, 148.4], [5.4, 149]],
+        height: 8,
+        color: 0xe6dcc6,
+        accentColor: 0xa8452f,
+        roofStyle: 'flat',
+      },
+    ],
+  },
+  bazylika_wojciecha: {
+    footprintParts: [
+      {
+        polygon: [[341.4, 126.2], [348.4, 130.5], [387.6, 154.1], [384.7, 160.9], [385.8, 162.6], [386.3, 164.7], [386.1, 166.7], [385.3, 168.6], [383.4, 170.5], [380.9, 171.5], [378.2, 171.4], [374, 177], [334.7, 153.4], [327.6, 149.4], [331.8, 142], [337, 133.4]],
+        height: 17,
+        color: 0xeeebe2,
+        accentColor: 0x5f9c8a,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[327.6, 149.4], [331.8, 142], [338.9, 146.1], [334.7, 153.4]],
+        height: 31,
+        color: 0xeeebe2,
+        accentColor: 0x5f9c8a,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[337, 133.4], [341.4, 126.2], [348.4, 130.5], [344.1, 137.7]],
+        height: 31,
+        color: 0xeeebe2,
+        accentColor: 0x5f9c8a,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[360.6, 137.7], [366.2, 141.2], [367.5, 139.2], [361.9, 135.7]],
+        height: 4,
+        color: 0xeeebe2,
+        accentColor: 0x5f9c8a,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[345.3, 163.3], [350.9, 166.6], [352.4, 164.1], [346.9, 160.8]],
+        height: 4,
+        color: 0xeeebe2,
+        accentColor: 0x5f9c8a,
+        roofStyle: 'flat',
+      },
+    ],
+  },
+  kosciol_ewangelicki: {
+    footprintParts: [
+      {
+        polygon: [[-41.5, -233.6], [-48.1, -261.3], [-44.7, -262.2], [-43.5, -266], [-39.6, -266.9], [-36.9, -264], [-33.5, -264.8], [-26.9, -237.1]],
+        height: 11,
+        color: 0xe9dcbb,
+        accentColor: 0x7b3b36,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[-36.1, -230.8], [-37.5, -236.6], [-31.8, -238], [-30.5, -232.1]],
+        height: 24,
+        color: 0xe9dcbb,
+        accentColor: 0x6fae98,
+        roofStyle: 'flat',
+      },
+    ],
+  },
+  mdk_mikolow: {
+    footprintParts: [
+      {
+        polygon: [[44.7, 76.4], [36.8, 92.8], [28.5, 88.9], [34.1, 77.1], [36.8, 78.4], [39.1, 73.6]],
+        height: 8,
+        color: 0xece7da,
+        accentColor: 0xa8452f,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[-9.2, 72], [-10.8, 77.5], [-4.6, 80.8], [-4.7, 81.5], [-0.8, 82.7], [7.1, 85.8], [20.9, 92.6], [20.6, 93.2], [22.2, 94.2], [23.8, 95], [26.3, 89.3], [27.2, 87.3], [12.2, 80.7], [2.9, 76.7]],
+        height: 7,
+        color: 0xe3d3b0,
+        accentColor: 0xa8452f,
+        roofStyle: 'flat',
+      },
+    ],
+  },
+  dworzec_pkp: {
+    footprintParts: [
+      {
+        polygon: [[-321.8, -226.9], [-315.3, -222.2], [-317.1, -219.8], [-314.3, -217.7], [-318.7, -211.7], [-328.9, -198], [-330.3, -199], [-332.6, -195.8], [-331.1, -194.7], [-335.2, -189.1], [-338.1, -191.3], [-339.8, -189], [-344.7, -192.7], [-346.2, -193.8], [-341, -200.9], [-335.4, -208.5], [-335.1, -208.9], [-332.1, -213], [-327.5, -219.2]],
+        height: 5.5,
+        color: 0xb59a68,
+        accentColor: 0x9a4a3c,
+        roofStyle: 'flat',
+      },
+    ],
+  },
+  osiedle_mickiewicza: {
+    footprintParts: [
+      {
+        polygon: [[-924, 21.7], [-925.8, 33.8], [-878.8, 40.8], [-877, 28.7]],
+        height: 9.6,
+        color: 0xd5d6d2,
+        accentColor: 0xb9502f,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[-929.8, 55.9], [-931.7, 67.7], [-884.7, 75.4], [-882.8, 63.7]],
+        height: 9.6,
+        color: 0xd5d6d2,
+        accentColor: 0xb9502f,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[-947, 25.8], [-952, 61], [-939.1, 62.9], [-934, 27.7]],
+        height: 9.6,
+        color: 0xd5d6d2,
+        accentColor: 0xb9502f,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[-871.9, 39.2], [-876.7, 74.1], [-864.7, 75.7], [-859.8, 40.9]],
+        height: 9.6,
+        color: 0xd5d6d2,
+        accentColor: 0xb9502f,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[-855.1, -8.7], [-842.7, -6.8], [-847.5, 24.6], [-859.9, 22.7]],
+        height: 9.6,
+        color: 0xd5d6d2,
+        accentColor: 0xb9502f,
+        roofStyle: 'flat',
+      },
+    ],
+  },
+  osiedle_grunwaldzkie: {
+    footprintParts: [
+      {
+        polygon: [[435, 298], [444.4, 281.6], [455.2, 287.8], [445.8, 304.2]],
+        height: 12.4,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[445.7, 304.1], [436, 321], [425.3, 314.9], [435, 298]],
+        height: 12.4,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[487.3, 306.7], [477.3, 323.8], [466.3, 317.3], [476.3, 300.2]],
+        height: 12.4,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[456.6, 333.9], [466.4, 317.3], [477.4, 323.7], [467.6, 340.3]],
+        height: 15.3,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[487.7, 352.2], [498.2, 334.7], [508.9, 341], [498.4, 358.5]],
+        height: 12.4,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[498.1, 334.8], [507.4, 319.1], [518.1, 325.4], [508.8, 341.1]],
+        height: 15.3,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[400.3, 320.5], [417.8, 330.7], [411.5, 341.3], [394, 331.1]],
+        height: 12.4,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[417.8, 330.7], [432.9, 339.5], [426.6, 350.1], [411.5, 341.3]],
+        height: 12.4,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[454.3, 367.9], [438.3, 358.2], [444.7, 347.7], [460.7, 357.4]],
+        height: 15.3,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[477, 367.3], [470.5, 377.8], [454.2, 367.9], [460.7, 357.4]],
+        height: 12.4,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
+      },
+      {
+        polygon: [[477, 367.2], [493.1, 377.1], [486.6, 387.6], [470.5, 377.7]],
+        height: 12.4,
+        color: 0xe2d8c0,
+        accentColor: 0x8f7a63,
+        roofStyle: 'flat',
       },
     ],
   },
