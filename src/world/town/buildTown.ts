@@ -74,7 +74,7 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
   root.add(field.group);
 
   root.add(buildRamps(map.ramps, map, textures, physics));
-  const { group: garages, beams: garageBeams } = buildGarages(map.garages, map, physics);
+  const { group: garages, beams: garageBeams, markers: garageMarkers } = buildGarages(map.garages, map, physics);
   root.add(garages);
 
   const props = new PropsManager(map, physics, looseParts(assets, data, scenery, materials.solid));
@@ -89,6 +89,7 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
     props,
     textures,
     garageBeams,
+    garageMarkers,
     roadWorksBarricades,
     fogColor: SKY_HAZE,
     updateVisibility(x, z, drawDistance, shadowRange = 150, view) {

@@ -915,6 +915,7 @@ export class Game {
             x: f.destinationX,
             y: f.destinationY,
             z: f.destinationZ,
+            tripCategory: f.tripCategory,
           })),
       this.rng,
       this.timeSec,
@@ -1996,6 +1997,12 @@ export class Game {
     for (const beam of this.city.garageBeams) {
       beam.visible = this.state === 'Break' || this.state === 'Driving' || this.state === 'MainMenu';
       beam.rotation.y = this.timeSec * 0.8;
+    }
+    for (const m of this.city.garageMarkers) {
+      const pulse = 1 + Math.sin(this.timeSec * 3.2) * 0.06;
+      m.pad.scale.set(pulse, pulse, 1);
+      m.beacon.position.y = m.baseY + Math.sin(this.timeSec * 4.5) * 0.35;
+      m.beacon.rotation.y = this.timeSec * 2.4;
     }
 
     // Audio engine update

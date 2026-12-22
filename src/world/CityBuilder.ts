@@ -24,6 +24,12 @@ import { PropsManager } from './Props';
 import { buildTerrain } from './Terrain';
 import { CityTextures, createCityTextures } from './textures/ProceduralTextures';
 
+export interface GarageMarker {
+  pad: THREE.Mesh;
+  beacon: THREE.Mesh;
+  baseY: number;
+}
+
 export interface CityBuildResult {
   root: THREE.Group;
   chunks: SpatialChunk[];
@@ -32,6 +38,7 @@ export interface CityBuildResult {
   garageBeams: THREE.Mesh[];
   /** Places on benches where someone sits. */
   benchSeats?: BenchSeat[];
+  garageMarkers: GarageMarker[];
   roadWorksBarricades: THREE.Group;
   /** Colour that distant things fade into, for maps with a sky of their own. */
   fogColor?: number;
@@ -570,7 +577,11 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   root.add(rampsGroup);
 
   // 8. 4 Raxi Garages with drivable bays & beams
-  const { group: garagesGroup, beams: garageBeams } = buildGarages(map.garages, map, physics);
+  const { group: garagesGroup, beams: garageBeams, markers: garageMarkers } = buildGarages(
+    map.garages,
+    map,
+    physics
+  );
   root.add(garagesGroup);
 
   // 9. Props (instanced trees, lamps + dynamic breakables)
@@ -597,6 +608,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     textures,
     garageBeams,
     benchSeats: mainSquare?.seats,
+    garageMarkers,
     roadWorksBarricades,
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
@@ -2598,9 +2610,18 @@ export function buildGarages(
   garages: GarageDef[],
   map: MapDefinition,
   physics: PhysicsWorld
-): { group: THREE.Group; beams: THREE.Mesh[] } {
+): { group: THREE.Group; beams: THREE.Mesh[]; markers: GarageMarker[] } {
   const group = new THREE.Group();
   const beams: THREE.Mesh[] = [];
+  const markers: GarageMarker[] = [];
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
+  const padCoreMat = new THREE.MeshBasicMaterial({
+    color: 0x00e676,
+    transparent: true,
+    opacity: 0.16,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
   const isHillyMap = map.id === 'mikolow';
 
   const wallMat = new THREE.MeshLambertMaterial({ color: 0x37474f });
@@ -2664,11 +2685,18 @@ export function buildGarages(
     rightSign.rotation.y = Math.PI * 0.5;
     gGroup.add(rightSign);
 
-    // Glowing floor pad
+    // Glowing floor pad (pulses in Game) with a faint inner disc, plus a floating cyan beacon
+    // above the roof so the garage reads from across the street, like the fare markers do.
     const pad = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.8, 24), padMat);
     pad.rotation.x = -Math.PI * 0.5;
     pad.position.y = 0.14;
-    gGroup.add(pad);
+    const padCore = new THREE.Mesh(new THREE.CircleGeometry(4.2, 24), padCoreMat);
+    padCore.rotation.x = -Math.PI * 0.5;
+    padCore.position.y = 0.12;
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), beaconMat);
+    beacon.position.set(0, 9.4, 0);
+    gGroup.add(pad, padCore, beacon);
+    markers.push({ pad, beacon, baseY: 9.4 });
 
     // Tall garage beam visible from across the city (§8.5)
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.8, 120, 12, 1, true), beamMat);
@@ -2688,7 +2716,7 @@ export function buildGarages(
     }
   }
 
-  return { group, beams };
+  return { group, beams, markers };
 }
 
 function scaleUVs(geo: THREE.BufferGeometry, su: number, sv: number): void {
