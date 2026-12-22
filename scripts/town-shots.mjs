@@ -30,7 +30,7 @@ const VIEWS = {
   wojska_flats_south: street(385, -60, 180),
   dino: street(400, 170, 90),
   church: street(330, 180, 80, -30, 5),
-  town_hall: street(-352, -98, 285, -30, 3),
+  town_hall: free(-335, -128, 240, 3, 2),
   kochanowskiego: street(300, 280, 180),
   gajowa: street(-900, -300, 0),
   morelowa: street(-700, 120, 180),
