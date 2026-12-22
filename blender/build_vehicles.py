@@ -724,10 +724,10 @@ def build_van():
     return finish(v, wheel, [('f', -1.6, 0.34), ('r', 1.6, 0.34)], 0.885, ('Paint',))
 
 
-def build_bus():
+def build_bus(name, destination):
     """Low-floor city bus, 8.6 m. Doors on the right-hand kerb side, driver on the left."""
-    wheel = build_wheel('bus_wheel', 0.46, 0.27, 0.3, 0, 20, spoke_mat='Steel')
-    v = Vehicle('bus')
+    wheel = build_wheel(name + '_wheel', 0.46, 0.27, 0.3, 0, 20, spoke_mat='Steel')
+    v = Vehicle(name)
     c = {
         'floor': curve([(-4.3, 0.34), (-4.0, 0.28), (4.0, 0.28), (4.3, 0.36)]),
         'width': curve([(-4.3, 1.02), (-4.2, 1.12), (-3.9, 1.19), (-3.5, 1.205), (3.9, 1.205), (4.2, 1.17), (4.3, 1.1)]),
@@ -775,10 +775,10 @@ def build_bus():
     v.patch('body', front_quad(0.92, 2.27, 2.52, -4.6, 0.88), front, 'Display', off=0.014, nu=6, nv=2, rounded=0.08,
             mirror=False)
     v.add_surface('display', v.parts[-1])
-    v.text('display', '29  MIKO\u0141\u00d3W', (0, 2.395, -4.6), 0.15, front, 'DisplayText', spacing=1.05, bold=0.004)
+    v.text('display', destination, (0, 2.395, -4.6), 0.14, front, 'DisplayText', off=0.014, spacing=1.05, bold=0.004)
     v.patch('body', side_quad(-1.42, -0.42, 2.05, 2.21), (-1, 0, 0), 'Display', off=0.02, nu=2, nv=1, mirror=False)
     v.add_surface('side_display', v.parts[-1])
-    v.text('side_display', '29  MIKO\u0141\u00d3W', (1.6, 2.13, -0.92), 0.095, (-1, 0, 0), 'DisplayText')
+    v.text('side_display', destination, (1.6, 2.13, -0.92), 0.095, (-1, 0, 0), 'DisplayText')
     for s in (-1, 1):
         v.tube([(s * 0.05, 1.03, -4.36), (s * 0.55, 1.12, -4.35), (s * 0.5, 1.75, -4.27)], 0.012, 'Trim', segs=4)
 
@@ -913,7 +913,8 @@ BUILDERS = {
     'police': lambda: build_saloon('police', police=True),
     'hatchback': build_hatchback,
     'van': build_van,
-    'bus': build_bus,
+    'bus': lambda: build_bus('bus', '29  MIKO\u0141\u00d3W'),
+    'bus_czernica': lambda: build_bus('bus_czernica', '920 WROC\u0141AW'),
     'truck': build_truck,
 }
 

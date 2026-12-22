@@ -505,6 +505,10 @@ def hedge(m):
             v0, v1 = (h - y0) / 1.1, (h - y1) / 1.1
             m.face([(-side * x, y0, side * z0), (side * x, y0, side * z0), (side * x, y1, side * z1), (-side * x, y1, side * z1)],
                    [(0, v0), (2 * x / 1.1, v0), (2 * x / 1.1, v1), (0, v1)], [n] * 4)
+            # The ends, seen where a hedge stops
+            e = side * (x + 0.02)
+            m.face([(e, y0, side * z0), (e, y0, -side * z0), (e, y1, -side * z1), (e, y1, side * z1)],
+                   [(0, v0), (2 * z0 / 1.1, v0), (2 * z1 / 1.1, v1), (0, v1)], [unit((side, 0.35, 0))] * 4)
     m.face([(-x, h + 0.03, d - 0.05), (x, h + 0.03, d - 0.05), (x, h + 0.03, -d + 0.05), (-x, h + 0.03, -d + 0.05)],
            [(0, 0.7), (2 * x / 1.1, 0.7), (2 * x / 1.1, 0), (0, 0)], [(0, 1, 0)] * 4)
     m.paint('Thuja', '66893f', tinted=True)

@@ -120,7 +120,7 @@ export class TrafficManager {
     this.cyclistCandidateEdges = nonHighwayEdges.length > 0 ? nonHighwayEdges : this.candidateEdges;
 
     for (let i = 0; i < BALANCE.trafficMaxCount; i++) {
-      const car = new TrafficCar(i + 1, pickTrafficKindForPoolIndex(i), physics);
+      const car = new TrafficCar(i + 1, pickTrafficKindForPoolIndex(i), physics, map.busModel);
       this.cars.push(car);
       this.allTraffic.push(car);
       this.carById.set(car.id, car);

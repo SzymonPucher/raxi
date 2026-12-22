@@ -111,6 +111,7 @@ export function createCzernicaMapDefinition(): MapDefinition {
     spawn: { x: 64.4, z: 167.2, yaw: 1.36 },
     trafficScale: 0.6,
     crowdScale: 0.35,
+    busModel: 'bus_czernica',
     graph: createGraph(),
     heightMap: createHeightMap(),
     landmarks: layout.places.map(({ w, d, ...place }) => ({

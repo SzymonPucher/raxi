@@ -9,7 +9,7 @@ import vehiclesUrl from '../assets/models/vehicles.glb?url';
  * Vertex colours hold baked ambient occlusion and, in the 'Details' part, the colours of every
  * trim, lamp and window, so a traffic car costs one draw call for paint and one for the rest.
  */
-export type VehicleModelName = 'taxi' | 'sedan' | 'hatchback' | 'police' | 'van' | 'bus' | 'truck';
+export type VehicleModelName = 'taxi' | 'sedan' | 'hatchback' | 'police' | 'van' | 'bus' | 'bus_czernica' | 'truck';
 
 export const VEHICLE_MODEL_NAMES: readonly VehicleModelName[] = [
   'taxi',
@@ -18,6 +18,7 @@ export const VEHICLE_MODEL_NAMES: readonly VehicleModelName[] = [
   'police',
   'van',
   'bus',
+  'bus_czernica',
   'truck',
 ];
 

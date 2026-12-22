@@ -235,6 +235,8 @@ export interface MapDefinition {
   trafficScale?: number;
   /** Share of the usual number of people around busy places. */
   crowdScale?: number;
+  /** The bus that shows where the local line goes. */
+  busModel?: 'bus' | 'bus_czernica';
   /** Middle and radius of the view that slowly turns behind the main menu */
   menuView?: { x: number; z: number; radius: number; height: number };
   parkBounds: { minX: number; maxX: number; minZ: number; maxZ: number };

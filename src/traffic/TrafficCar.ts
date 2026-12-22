@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CG, makeCollisionGroups } from '../physics/collisionGroups';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
-import { ROAD_SURFACE_LIFT, getVehicleModel } from '../vehicle/VehicleModels';
+import { ROAD_SURFACE_LIFT, VehicleModelName, getVehicleModel } from '../vehicle/VehicleModels';
+import { MapDefinition } from '../world/mapData';
 import { RoadEdge } from '../world/RoadGraph';
 
 export type TrafficMotorVehicleKind = 'sedan' | 'hatchback' | 'van' | 'bus' | 'truck' | 'police';
@@ -97,7 +98,7 @@ interface MergedVehicleTemplate {
 }
 
 interface TrafficSharedAssets {
-  templates: Record<TrafficVehicleKind, MergedVehicleTemplate>;
+  templates: Record<TrafficVehicleKind | 'bus_czernica', MergedVehicleTemplate>;
   detailsMat: THREE.MeshPhongMaterial;
   cyclistWheelGeo: THREE.BufferGeometry;
   cyclistLegGeo: THREE.BufferGeometry;
@@ -267,8 +268,8 @@ function buildCyclistTemplate(): MergedVehicleTemplate {
 }
 
 /** Blender model of a motor vehicle, or a plain box of the right size where none is loaded. */
-function buildCarTemplate(spec: VehicleSpec, kind: TrafficMotorVehicleKind): MergedVehicleTemplate {
-  const model = getVehicleModel(kind);
+function buildCarTemplate(spec: VehicleSpec, name: VehicleModelName): MergedVehicleTemplate {
+  const model = getVehicleModel(name);
   if (!model) {
     const box = new THREE.BoxGeometry(spec.w, spec.h, spec.l);
     return { paintGeo: prepNonIndexed(box, 0xffffff), detailsGeo: new THREE.BufferGeometry() };
@@ -288,10 +289,11 @@ function buildCarTemplate(spec: VehicleSpec, kind: TrafficMotorVehicleKind): Mer
 
 function getSharedAssets(): TrafficSharedAssets {
   if (sharedAssets) return sharedAssets;
-  const templates = {} as Record<TrafficVehicleKind, MergedVehicleTemplate>;
+  const templates = {} as TrafficSharedAssets['templates'];
   for (const spec of SPECS) {
     templates[spec.kind] = spec.kind === 'cyclist' ? buildCyclistTemplate() : buildCarTemplate(spec, spec.kind);
   }
+  templates.bus_czernica = buildCarTemplate(VEHICLE_SPECS.bus, 'bus_czernica');
   sharedAssets = {
     templates,
     detailsMat: new THREE.MeshPhongMaterial({
@@ -377,7 +379,12 @@ export class TrafficCar {
   private rightLegMesh: THREE.Mesh | null = null;
   private pedalPhase = 0;
 
-  constructor(id: number, specIndexOrKind: number | TrafficVehicleKind, physics: PhysicsWorld) {
+  constructor(
+    id: number,
+    specIndexOrKind: number | TrafficVehicleKind,
+    physics: PhysicsWorld,
+    busModel: MapDefinition['busModel'] = 'bus'
+  ) {
     this.id = id;
     const kind: TrafficVehicleKind =
       typeof specIndexOrKind === 'string'
@@ -386,7 +393,7 @@ export class TrafficCar {
     this.spec = VEHICLE_SPECS[kind];
     this.isCyclist = kind === 'cyclist';
     this.cruiseSpeed = this.isCyclist ? getCyclistCruiseSpeed(id) : 0;
-    this.mesh = this.buildMesh(this.spec, id);
+    this.mesh = this.buildMesh(this.spec, id, kind === 'bus' ? busModel : kind);
     this.mesh.visible = false;
 
     const bodyDesc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -200, 0);
@@ -407,10 +414,10 @@ export class TrafficCar {
     physics.registerTag(this.collider, { kind: 'traffic', id });
   }
 
-  private buildMesh(spec: VehicleSpec, seed: number): THREE.Group {
+  private buildMesh(spec: VehicleSpec, seed: number, model: keyof TrafficSharedAssets['templates']): THREE.Group {
     const group = new THREE.Group();
     const assets = getSharedAssets();
-    const tmpl = assets.templates[spec.kind];
+    const tmpl = assets.templates[model];
     const color = spec.colors[seed % spec.colors.length];
     const paintMat = new THREE.MeshPhongMaterial({
       color,

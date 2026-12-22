@@ -6,7 +6,7 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { TrafficCar, TrafficMotorVehicleKind, VEHICLE_SPECS } from '../src/traffic/TrafficCar';
 import { VEHICLE_MODEL_NAMES, getVehicleModel, registerVehicleModels } from '../src/vehicle/VehicleModels';
 
-const TRAFFIC_KINDS = VEHICLE_MODEL_NAMES.filter((n) => n !== 'taxi') as TrafficMotorVehicleKind[];
+const TRAFFIC_MODELS = VEHICLE_MODEL_NAMES.filter((n) => n !== 'taxi') as Array<TrafficMotorVehicleKind | 'bus_czernica'>;
 
 function bodyBounds(name: (typeof VEHICLE_MODEL_NAMES)[number]): THREE.Box3 {
   const box = new THREE.Box3();
@@ -39,15 +39,15 @@ describe('Blender vehicle models', () => {
   });
 
   it('keeps traffic models the size of their collision boxes, facing -Z', () => {
-    for (const kind of TRAFFIC_KINDS) {
-      const spec = VEHICLE_SPECS[kind];
-      const model = getVehicleModel(kind)!;
+    for (const name of TRAFFIC_MODELS) {
+      const spec = VEHICLE_SPECS[name === 'bus_czernica' ? 'bus' : name];
+      const model = getVehicleModel(name)!;
       const paint = model.parts.get('Paint')!;
       paint.computeBoundingBox();
-      const size = bodyBounds(kind).getSize(new THREE.Vector3());
-      expect(Math.abs(size.z - spec.l), `${kind} length`).toBeLessThan(0.4);
-      expect(Math.abs(paint.boundingBox!.max.x * 2 - spec.w), `${kind} width`).toBeLessThan(0.4);
-      expect(Math.abs(bodyBounds(kind).max.y - spec.h), `${kind} height`).toBeLessThan(0.35);
+      const size = bodyBounds(name).getSize(new THREE.Vector3());
+      expect(Math.abs(size.z - spec.l), `${name} length`).toBeLessThan(0.4);
+      expect(Math.abs(paint.boundingBox!.max.x * 2 - spec.w), `${name} width`).toBeLessThan(0.4);
+      expect(Math.abs(bodyBounds(name).max.y - spec.h), `${name} height`).toBeLessThan(0.35);
     }
   });
 
