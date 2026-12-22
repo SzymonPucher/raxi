@@ -1,7 +1,7 @@
 # Credits & Licenses
 
 ## Game & Procedural Assets
-- **RAXI** — Original game code, procedural 3D low-poly city & vehicle geometry, procedural canvas textures, and Web Audio API procedural SFX & music synthesizer created for this project.
+- **RAXI** — Original game code, procedural 3D low-poly city geometry, Blender-modelled vehicles, procedural canvas textures, and Web Audio API procedural SFX & music synthesizer created for this project.
 
 ## Open-Source Libraries
 - **Three.js** — MIT License (3D WebGL2 rendering)

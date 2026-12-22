@@ -5,7 +5,7 @@ import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { MapDefinition } from '../world/mapData';
 import { RoadEdge } from '../world/RoadGraph';
-import { TrafficCar, TrafficTurnCurve, pickTrafficKindForPoolIndex } from './TrafficCar';
+import { RIDE_CLEARANCE, TrafficCar, TrafficTurnCurve, pickTrafficKindForPoolIndex } from './TrafficCar';
 import { TrafficLights } from './TrafficLights';
 
 export interface NearMissHit {
@@ -502,7 +502,7 @@ export class TrafficManager {
         }
         nx = pt.x;
         nz = pt.z;
-        ny = this.map.heightMap.sample(nx, nz) + c.spec.h * 0.5 + 0.04;
+        ny = this.map.heightMap.sample(nx, nz) + c.spec.h * 0.5 + RIDE_CLEARANCE;
         nyaw = Math.atan2(-moveDirX, -moveDirZ);
 
         if (u >= 1) {
@@ -539,7 +539,7 @@ export class TrafficManager {
           );
           nx = pt.x;
           nz = pt.z;
-          ny = this.map.heightMap.sample(nx, nz) + c.spec.h * 0.5 + 0.04;
+          ny = this.map.heightMap.sample(nx, nz) + c.spec.h * 0.5 + RIDE_CLEARANCE;
           const tLen = Math.hypot(pt.tx, pt.tz);
           if (tLen > 0.001) {
             moveDirX = pt.tx / tLen;
@@ -571,7 +571,7 @@ export class TrafficManager {
             const tLen = Math.max(0.001, Math.hypot(tx, tz));
             moveDirX = tx / tLen;
             moveDirZ = tz / tLen;
-            ny = this.map.heightMap.sample(nx, nz) + c.spec.h * 0.5 + 0.04;
+            ny = this.map.heightMap.sample(nx, nz) + c.spec.h * 0.5 + RIDE_CLEARANCE;
             nyaw = Math.atan2(-moveDirX, -moveDirZ);
           } else {
             moveDirX = dx / len;
@@ -581,7 +581,7 @@ export class TrafficManager {
             const lat = c.laneOffset + c.swerveOffset;
             nx = fromN.x + dx * tFrac + rx * lat;
             nz = fromN.z + dz * tFrac + rz * lat;
-            ny = this.map.heightMap.sample(nx, nz) + c.spec.h * 0.5 + 0.04;
+            ny = this.map.heightMap.sample(nx, nz) + c.spec.h * 0.5 + RIDE_CLEARANCE;
             nyaw = Math.atan2(-moveDirX, -moveDirZ);
           }
         }
@@ -813,7 +813,7 @@ export class TrafficManager {
       const dirZ = dz / len;
       const sx = fromN.x + dx * t - dirZ * laneOffset;
       const sz = fromN.z + dz * t + dirX * laneOffset;
-      const sy = this.map.heightMap.sample(sx, sz) + slot.spec.h * 0.5 + 0.04;
+      const sy = this.map.heightMap.sample(sx, sz) + slot.spec.h * 0.5 + RIDE_CLEARANCE;
 
       if (
         this.allTraffic.some(
@@ -858,7 +858,7 @@ export class TrafficManager {
       const dirZ = dz / len;
       const sx = fromN.x + dx * t - dirZ * laneOffset;
       const sz = fromN.z + dz * t + dirX * laneOffset;
-      const sy = this.map.heightMap.sample(sx, sz) + slot.spec.h * 0.5 + 0.04;
+      const sy = this.map.heightMap.sample(sx, sz) + slot.spec.h * 0.5 + RIDE_CLEARANCE;
 
       if (this.allTraffic.some((o) => o.active && Math.hypot(o.x - sx, o.z - sz) < 9)) {
         continue;

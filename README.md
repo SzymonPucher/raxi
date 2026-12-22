@@ -35,6 +35,14 @@ npm run lint       # ESLint check
 npm run build      # Production static build -> dist/ (deployable to itch.io / GitHub Pages)
 ```
 
+### Vehicle models
+The taxi and all traffic cars are modelled in Blender 5.x. `blender/build_vehicles.py` builds every car and writes both `blender/vehicles.blend` and the `src/assets/models/vehicles.glb` the game loads:
+```bash
+blender -b -P blender/build_vehicles.py                            # rebuild all models from the script (overwrites vehicles.blend)
+blender -b blender/vehicles.blend -P blender/export_vehicles.py    # export after editing vehicles.blend by hand
+```
+Without a Blender install, `pip install bpy` and run the same scripts with `python`. Keep the object and material names, because the game uses them to find the lamps, paint and wheels.
+
 ### Performance benchmarks
 Both scripts drive a seeded shift with scripted input in headless Chromium (Playwright) against a running `npm run preview` (default `http://localhost:4173/`):
 ```bash

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CG, makeCollisionGroups } from '../physics/collisionGroups';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
+import { ROAD_SURFACE_LIFT, getVehicleModel } from '../vehicle/VehicleModels';
 import { RoadEdge } from '../world/RoadGraph';
 
 export type TrafficMotorVehicleKind = 'sedan' | 'hatchback' | 'van' | 'bus' | 'truck' | 'police';
@@ -15,6 +16,9 @@ export interface VehicleSpec {
   mass: number;
   colors: number[];
 }
+
+/** Gap TrafficManager keeps between the road and the bottom of a vehicle's collision box. */
+export const RIDE_CLEARANCE = 0.04;
 
 export const CYCLIST_SPEED_MIN = 5.5;
 export const CYCLIST_SPEED_MAX = 7.0;
@@ -68,26 +72,6 @@ export function getCyclistCruiseSpeed(seed: number): number {
   return CYCLIST_SPEED_MIN + idx * ((CYCLIST_SPEED_MAX - CYCLIST_SPEED_MIN) / (steps - 1));
 }
 
-function extrudeProfile(points: Array<[number, number]>, width: number, bevel = 0.06): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(points[0][0], points[0][1]);
-  for (let i = 1; i < points.length; i++) shape.lineTo(points[i][0], points[i][1]);
-  shape.closePath();
-
-  const innerW = Math.max(0.1, width - bevel * 2);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: innerW,
-    bevelEnabled: bevel > 0,
-    bevelThickness: bevel,
-    bevelSize: bevel * 0.75,
-    bevelSegments: 2,
-  });
-  geo.translate(0, 0, -innerW * 0.5);
-  geo.rotateY(-Math.PI * 0.5);
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function prepNonIndexed(geo: THREE.BufferGeometry, colorHex?: number): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
   if (!g.attributes.normal) g.computeVertexNormals();
@@ -108,7 +92,8 @@ function prepNonIndexed(geo: THREE.BufferGeometry, colorHex?: number): THREE.Buf
 
 interface MergedVehicleTemplate {
   paintGeo: THREE.BufferGeometry; // Tinted by per-car paint material (1 draw call)
-  detailsGeo: THREE.BufferGeometry; // Vertex-colored glass, bumpers, wheels, lights, trim (1 draw call)
+  detailsGeo: THREE.BufferGeometry; // Vertex-colored glass, bumpers, lights, trim (1 draw call)
+  wheels?: { geo: THREE.BufferGeometry; radius: number; centers: THREE.Vector3[] }; // Instanced (1 draw call)
 }
 
 interface TrafficSharedAssets {
@@ -281,163 +266,31 @@ function buildCyclistTemplate(): MergedVehicleTemplate {
   return { paintGeo, detailsGeo };
 }
 
-function buildTemplate(spec: VehicleSpec): MergedVehicleTemplate {
-  if (spec.kind === 'cyclist') {
-    return buildCyclistTemplate();
+/** Blender model of a motor vehicle, or a plain box of the right size where none is loaded. */
+function buildCarTemplate(spec: VehicleSpec, kind: TrafficMotorVehicleKind): MergedVehicleTemplate {
+  const model = getVehicleModel(kind);
+  if (!model) {
+    const box = new THREE.BoxGeometry(spec.w, spec.h, spec.l);
+    return { paintGeo: prepNonIndexed(box, 0xffffff), detailsGeo: new THREE.BufferGeometry() };
   }
-  const paintParts: THREE.BufferGeometry[] = [];
-  const detailParts: THREE.BufferGeometry[] = [];
-
-  const addPaint = (geo: THREE.BufferGeometry, tx = 0, ty = 0, tz = 0, rx = 0) => {
-    const g = geo.clone();
-    if (rx !== 0) g.rotateX(rx);
-    if (tx !== 0 || ty !== 0 || tz !== 0) g.translate(tx, ty, tz);
-    paintParts.push(prepNonIndexed(g));
-    g.dispose();
+  // Models stand on the road; the rigid body's centre rides half a car height above it.
+  const dropToRoad = ROAD_SURFACE_LIFT - (spec.h * 0.5 + RIDE_CLEARANCE);
+  return {
+    paintGeo: model.parts.get('Paint')!.clone().translate(0, dropToRoad, 0),
+    detailsGeo: model.parts.get('Details')!.clone().translate(0, dropToRoad, 0),
+    wheels: {
+      geo: model.wheelGeo,
+      radius: model.wheelRadius,
+      centers: model.wheelCenters.map((c) => new THREE.Vector3(c.x, c.y + dropToRoad, c.z)),
+    },
   };
-
-  const addDetail = (geo: THREE.BufferGeometry, hex: number, tx = 0, ty = 0, tz = 0, rx = 0) => {
-    const g = geo.clone();
-    if (rx !== 0) g.rotateX(rx);
-    if (tx !== 0 || ty !== 0 || tz !== 0) g.translate(tx, ty, tz);
-    detailParts.push(prepNonIndexed(g, hex));
-    g.dispose();
-  };
-
-  const hw = spec.w * 0.5;
-  const hl = spec.l * 0.5;
-
-  if (spec.kind === 'sedan') {
-    const body = extrudeProfile(
-      [[-2.12, -0.46], [-2.18, -0.18], [-2.08, 0.04], [-0.82, 0.1], [1.15, 0.12], [2.12, 0.06], [2.18, -0.16], [2.1, -0.46]],
-      spec.w,
-      0.06
-    );
-    const cab = extrudeProfile([[-0.92, 0.06], [-0.4, 0.62], [0.72, 0.62], [1.22, 0.08]], 1.56, 0.05);
-    addPaint(body);
-    addDetail(cab, 0x1e3040);
-    body.dispose();
-    cab.dispose();
-    addPaint(new THREE.BoxGeometry(spec.w * 0.8, 0.08, 1.06), 0, 0.64, 0.16);
-    addPaint(new THREE.BoxGeometry(spec.w * 0.84, 0.5, 0.13), 0, 0.35, 0.15);
-    for (const sx of [-1, 1]) addPaint(new THREE.BoxGeometry(0.18, 0.1, 0.13), sx * (hw + 0.06), 0.18, -0.58);
-  } else if (spec.kind === 'hatchback') {
-    const body = extrudeProfile(
-      [[-1.82, -0.44], [-1.88, -0.16], [-1.76, 0.06], [-0.65, 0.12], [1.76, 0.12], [1.86, -0.14], [1.8, -0.44]],
-      spec.w,
-      0.06
-    );
-    const cab = extrudeProfile([[-0.78, 0.08], [-0.25, 0.62], [1.25, 0.6], [1.78, 0.08]], 1.5, 0.05);
-    addPaint(body);
-    addDetail(cab, 0x1e3040);
-    body.dispose();
-    cab.dispose();
-    addPaint(new THREE.BoxGeometry(spec.w * 0.8, 0.08, 1.42), 0, 0.64, 0.5);
-    addPaint(new THREE.BoxGeometry(spec.w * 0.84, 0.5, 0.13), 0, 0.35, 0.15);
-    addPaint(new THREE.BoxGeometry(spec.w * 0.78, 0.08, 0.22), 0, 0.66, 1.38);
-    for (const sx of [-1, 1]) addPaint(new THREE.BoxGeometry(0.18, 0.1, 0.13), sx * (hw + 0.06), 0.18, -0.58);
-  } else if (spec.kind === 'police') {
-    const body = extrudeProfile(
-      [[-2.2, -0.46], [-2.26, -0.18], [-2.14, 0.05], [-0.86, 0.11], [1.2, 0.13], [2.18, 0.06], [2.25, -0.16], [2.16, -0.46]],
-      spec.w,
-      0.06
-    );
-    const cab = extrudeProfile([[-0.95, 0.07], [-0.42, 0.64], [0.76, 0.64], [1.28, 0.09]], 1.58, 0.05);
-    addPaint(body);
-    addDetail(cab, 0x1e3040);
-    body.dispose();
-    cab.dispose();
-    addDetail(new THREE.BoxGeometry(spec.w * 0.8, 0.08, 1.08), 0xf4f6f8, 0, 0.66, 0.16);
-    addDetail(new THREE.BoxGeometry(spec.w * 0.84, 0.5, 0.13), 0xf4f6f8, 0, 0.36, 0.15);
-    addDetail(new THREE.BoxGeometry(spec.w + 0.02, 0.52, 1.75), 0xf4f6f8, 0, -0.16, 0.12);
-    addDetail(new THREE.BoxGeometry(1.15, 0.38, 0.16), 0x1d2126, 0, -0.18, -hl - 0.12);
-    addDetail(new THREE.BoxGeometry(0.42, 0.16, 0.24), 0xff1744, -0.36, 0.76, 0.1);
-    addDetail(new THREE.BoxGeometry(0.3, 0.16, 0.24), 0xf4f6f8, 0, 0.76, 0.1);
-    addDetail(new THREE.BoxGeometry(0.42, 0.16, 0.24), 0x2979ff, 0.36, 0.76, 0.1);
-  } else if (spec.kind === 'van') {
-    const body = extrudeProfile(
-      [[-2.42, -0.72], [-2.48, -0.25], [-2.32, 0.08], [-1.75, 0.14], [-1.25, 0.88], [2.38, 0.88], [2.46, 0.68], [2.46, -0.72]],
-      spec.w,
-      0.06
-    );
-    addPaint(body);
-    body.dispose();
-    addDetail(new THREE.BoxGeometry(spec.w * 0.88, 0.65, 0.12), 0x1e3040, 0, 0.45, -1.55, 0.48);
-    addDetail(new THREE.BoxGeometry(spec.w + 0.03, 0.52, 1.4), 0x1e3040, 0, 0.44, -0.55);
-    addDetail(new THREE.BoxGeometry(spec.w * 0.84, 0.09, 2.8), 0x22262b, 0, 0.94, 0.5);
-  } else if (spec.kind === 'bus') {
-    const body = extrudeProfile(
-      [[-4.24, -1.08], [-4.32, -0.4], [-4.12, 1.18], [-3.95, 1.32], [4.2, 1.32], [4.3, 1.14], [4.3, -1.08]],
-      spec.w,
-      0.07
-    );
-    addPaint(body);
-    body.dispose();
-    addDetail(new THREE.BoxGeometry(spec.w + 0.04, 0.82, spec.l * 0.84), 0x1e3040, 0, 0.42, 0.1);
-    addDetail(new THREE.BoxGeometry(spec.w * 0.9, 0.95, 0.12), 0x1e3040, 0, 0.44, -hl + 0.1);
-    addDetail(new THREE.BoxGeometry(1.5, 0.24, 0.14), 0xffd600, 0, 1.08, -hl + 0.12);
-    addDetail(new THREE.BoxGeometry(1.4, 0.22, 1.6), 0xeceff1, 0, 1.42, -0.8);
-    addDetail(new THREE.BoxGeometry(1.4, 0.22, 1.6), 0xeceff1, 0, 1.42, 1.9);
-    addDetail(new THREE.BoxGeometry(spec.w + 0.04, 0.24, spec.l * 0.94), 0xf4f6f8, 0, -0.25, 0);
-  } else if (spec.kind === 'truck') {
-    const cab = extrudeProfile(
-      [[-3.62, -1.0], [-3.7, -0.42], [-3.55, 0.05], [-2.75, 0.12], [-2.4, 0.98], [-1.25, 0.98], [-1.25, -1.0]],
-      2.18,
-      0.06
-    );
-    addPaint(cab);
-    cab.dispose();
-    addPaint(new THREE.BoxGeometry(spec.w + 0.03, 0.26, 4.7), 0, 0.1, 1.25);
-    addDetail(new THREE.BoxGeometry(spec.w, 2.25, 4.75), 0xf0f3f6, 0, 0.22, 1.25);
-    addDetail(new THREE.BoxGeometry(1.92, 0.62, 0.12), 0x1e3040, 0, 0.54, -2.55, 0.28);
-    addDetail(new THREE.BoxGeometry(1.25, 0.65, 0.12), 0xd9e2ea, 0, -0.28, -hl + 0.02);
-  }
-
-  // Bumpers + grille for cars
-  if (spec.kind === 'sedan' || spec.kind === 'hatchback' || spec.kind === 'police') {
-    addDetail(new THREE.BoxGeometry(spec.w + 0.06, 0.18, 0.16), 0x1d2126, 0, -0.34, -hl - 0.02);
-    addDetail(new THREE.BoxGeometry(spec.w + 0.06, 0.18, 0.16), 0x1d2126, 0, -0.34, hl + 0.02);
-    addDetail(new THREE.BoxGeometry(0.84, 0.2, 0.06), 0x1d2126, 0, -0.14, -hl - 0.01);
-  }
-
-  // Headlights & Taillights
-  const lightY = spec.kind === 'bus' || spec.kind === 'truck' ? -0.58 : -0.14;
-  for (const sx of [-1, 1]) {
-    addDetail(new THREE.BoxGeometry(0.32, 0.16, 0.08), 0xfff8d6, sx * (hw - 0.32), lightY, -hl - 0.01);
-    addDetail(new THREE.BoxGeometry(0.32, 0.16, 0.08), 0xe52020, sx * (hw - 0.32), lightY + 0.04, hl + 0.01);
-  }
-
-  // 4 sculpted 14-segment wheels with alloy rims
-  const tireGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.25, 14);
-  tireGeo.rotateZ(Math.PI * 0.5);
-  const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.27, 10);
-  rimGeo.rotateZ(Math.PI * 0.5);
-  const wzFront = -spec.l * 0.32;
-  const wzRear = spec.l * 0.32;
-  const wx = hw - 0.06;
-  const wy = -spec.h * 0.5 + 0.26;
-  for (const sx of [-1, 1]) {
-    for (const wz of [wzFront, wzRear]) {
-      addDetail(tireGeo, 0x181a1d, sx * wx, wy, wz);
-      addDetail(rimGeo, 0xd4dde5, sx * wx, wy, wz);
-    }
-  }
-  tireGeo.dispose();
-  rimGeo.dispose();
-
-  const paintGeo = mergeGeometries(paintParts, false)!;
-  const detailsGeo = mergeGeometries(detailParts, false)!;
-  for (const g of paintParts) g.dispose();
-  for (const g of detailParts) g.dispose();
-
-  return { paintGeo, detailsGeo };
 }
 
 function getSharedAssets(): TrafficSharedAssets {
   if (sharedAssets) return sharedAssets;
   const templates = {} as Record<TrafficVehicleKind, MergedVehicleTemplate>;
   for (const spec of SPECS) {
-    templates[spec.kind] = buildTemplate(spec);
+    templates[spec.kind] = spec.kind === 'cyclist' ? buildCyclistTemplate() : buildCarTemplate(spec, spec.kind);
   }
   sharedAssets = {
     templates,
@@ -472,6 +325,7 @@ export interface TrafficTurnCurve {
 
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _tmpQuat = new THREE.Quaternion();
+const _tmpMatrix = new THREE.Matrix4();
 
 const CYCLIST_WHEEL_RADIUS = 0.34;
 const CYCLIST_HIP_Y = 0.1;
@@ -510,6 +364,11 @@ export class TrafficCar {
   public yaw = 0;
   public dirX = 0;
   public dirZ = -1;
+
+  // Spinning wheels of motor vehicles
+  private wheelMesh: THREE.InstancedMesh | null = null;
+  private wheels: MergedVehicleTemplate['wheels'];
+  private wheelSpin = 0;
 
   // Optional animated sub-meshes for cyclists
   private frontWheelMesh: THREE.Mesh | null = null;
@@ -555,15 +414,25 @@ export class TrafficCar {
     const color = spec.colors[seed % spec.colors.length];
     const paintMat = new THREE.MeshPhongMaterial({
       color,
+      vertexColors: !!tmpl.paintGeo.attributes.color, // baked ambient occlusion
       specular: 0x555555,
       shininess: 55,
     });
 
-    // Only 2 draw calls per visible motor vehicle!
+    // Only 3 draw calls per visible motor vehicle: paint, details and its four wheels
     const paintMesh = new THREE.Mesh(tmpl.paintGeo, paintMat);
     paintMesh.castShadow = true;
     const detailsMesh = new THREE.Mesh(tmpl.detailsGeo, assets.detailsMat);
+    detailsMesh.castShadow = spec.kind === 'truck'; // its white cargo box is a detail, not paint
     group.add(paintMesh, detailsMesh);
+
+    if (tmpl.wheels) {
+      this.wheelMesh = new THREE.InstancedMesh(tmpl.wheels.geo, assets.detailsMat, tmpl.wheels.centers.length);
+      this.wheels = tmpl.wheels;
+      this.poseWheels();
+      this.wheelMesh.computeBoundingSphere();
+      group.add(this.wheelMesh);
+    }
 
     if (spec.kind === 'cyclist') {
       const frontWheel = new THREE.Mesh(assets.cyclistWheelGeo, assets.detailsMat);
@@ -621,9 +490,27 @@ export class TrafficCar {
     this.mesh.visible = true;
   }
 
-  /** Animates cyclist wheel spin and antiphase pedaling legs proportional to ground speed. */
+  private poseWheels(): void {
+    if (!this.wheelMesh || !this.wheels) return;
+    this.wheels.centers.forEach((center, i) => {
+      // Left-hand wheels are the same model turned around, so the rims face outwards on both sides.
+      _tmpEuler.set(-this.wheelSpin, center.x < 0 ? Math.PI : 0, 0, 'XYZ');
+      _tmpMatrix.makeRotationFromEuler(_tmpEuler).setPosition(center);
+      this.wheelMesh!.setMatrixAt(i, _tmpMatrix);
+    });
+    this.wheelMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Spins the wheels with ground speed; cyclists also pedal, legs in antiphase. */
   updateAnimation(dt: number): void {
-    if (!this.isCyclist || this.knocked) return;
+    if (this.knocked) return;
+    if (!this.isCyclist) {
+      if (this.wheels && this.speed > 0.05 && dt > 0) {
+        this.wheelSpin = (this.wheelSpin + (this.speed / this.wheels.radius) * dt) % (Math.PI * 2);
+        this.poseWheels();
+      }
+      return;
+    }
     if (this.speed > 0.15 && dt > 0) {
       const wheelStep = (this.speed / CYCLIST_WHEEL_RADIUS) * dt;
       if (this.frontWheelMesh) this.frontWheelMesh.rotation.x -= wheelStep;
