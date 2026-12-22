@@ -31,6 +31,7 @@ PALETTE = {
     'Rim': (0xB4BCC4, 0.25, 0.9),
     'RimDark': (0x2B2F35, 0.4, 0.5),
     'LampHousing': (0x2A2F35, 0.3, 0.0),
+    'LampClear': (0x98A3AC, 0.15, 0.4),
     'LampLens': (0xFFF6D8, 0.1, 0.0),
     'TailRed': (0xD81818, 0.2, 0.0),
     'TailDark': (0x5E0C0C, 0.2, 0.0),
@@ -338,7 +339,6 @@ class Vehicle:
         """Projects a quad (given corner by corner, starting where uv is 0, 0) onto a surface.
         off is how far it stands proud of the paint."""
         bl, br, tr, tl = (Vector(c) for c in corners)
-        row = nu + 1
         grid = []
         for iv in range(nv + 1):
             for iu in range(nu + 1):
@@ -348,6 +348,36 @@ class Vehicle:
                 s, t = (ru + 1) / 2, (rv + 1) / 2
                 hit, normal = self.cast(surface, bl.lerp(br, s).lerp(tl.lerp(tr, s), t), direction)
                 grid.append(hit + normal * off)
+        self.project(surface, grid, nu, nv, direction, mat, off, mirror, side_mat, uv, angle)
+
+    def panel(self, surface, rows, z, direction, mat, off=0.006, nu=10, side_mat=None, angle=35):
+        """Projects a symmetrical outline given as [(y, half width, bow), ...] from the bottom up.
+        y is the height at the outer ends; bow is how much higher the row is in the middle."""
+        grid = []
+        for y, w, bow in rows:
+            for iu in range(nu + 1):
+                t = 2 * iu / nu - 1
+                hit, normal = self.cast(surface, (w * t, y + bow * (1 - t * t), z), direction)
+                grid.append(hit + normal * off)
+        self.project(surface, grid, nu, len(rows) - 1, direction, mat, off, False, side_mat, None, angle)
+
+    def blade(self, surface, low, high, direction, mat, off=0.006, nu=8, nv=2, u=(0, 1), v=(0, 1), mirror=True,
+              side_mat=None, angle=35):
+        """Projects the area between two smooth edge lines, e.g. a lamp that ends in a point.
+        u and v pick a part of it (along and across), so that lenses can follow their housing."""
+        edges = [[curve([(i / (len(line) - 1), p[k]) for i, p in enumerate(line)]) for k in range(3)]
+                 for line in (low, high)]
+        grid = []
+        for iv in range(nv + 1):
+            for iu in range(nu + 1):
+                s, t = lerp(*u, iu / nu), lerp(*v, iv / nv)
+                hit, normal = self.cast(surface, [lerp(lo(s), hi(s), t) for lo, hi in zip(*edges)], direction)
+                grid.append(hit + normal * off)
+        self.project(surface, grid, nu, nv, direction, mat, off, mirror, side_mat, None, angle)
+
+    def project(self, surface, grid, nu, nv, direction, mat, off, mirror, side_mat, uv, angle):
+        """Lifts a grid of projected points clear of the surface and turns it into faces."""
+        row = nu + 1
         links = [(i, i + 1) for i in range(len(grid)) if (i + 1) % row]
         links += [(i, i + row) for i in range(len(grid) - row)]
         links += [(i, i + row + 1) for i in range(len(grid) - row) if (i + 1) % row]
@@ -355,26 +385,14 @@ class Vehicle:
         self.lift(surface, grid, links, direction, off)
         self.sheet(grid, nu, nv, direction, mat, off, mirror, side_mat, uv, angle)
 
-    def panel(self, surface, rows, z, direction, mat, off=0.006, nu=10, arch=0.0, side_mat=None, angle=35):
-        """Projects a symmetrical outline given as [(y, half width), ...] from the bottom up.
-        arch bows every row upwards in the middle."""
-        grid = []
-        for y, w in rows:
-            for iu in range(nu + 1):
-                t = 2 * iu / nu - 1
-                hit, normal = self.cast(surface, (w * t, y + arch * (1 - t * t), z), direction)
-                grid.append(hit + normal * off)
-        row, nv = nu + 1, len(rows) - 1
-        links = [(i, i + 1) for i in range(len(grid)) if (i + 1) % row]
-        links += [(i, i + row) for i in range(len(grid) - row)]
-        self.lift(surface, grid, links, direction, off)
-        self.sheet(grid, nu, nv, direction, mat, off, False, side_mat, None, angle)
-
     def sheet(self, grid, nu, nv, direction, mat, off, mirror, side_mat, uv, angle):
-        """Turns a projected grid into faces, with a rim down to the paint when it stands proud."""
+        """Turns a projected grid into faces, with a rim down to the paint when it stands proud.
+        mat can be a (right, left) pair."""
         row = nu + 1
+        right_mat, left_mat = mat if isinstance(mat, tuple) else (mat, mat)
         for side in ((1, -1) if mirror else (1,)):
             verts, faces, mats, uvs = [(q.x * side, q.y, q.z) for q in grid], [], [], []
+            face_mat = right_mat if side > 0 else left_mat
             facing = Vector((direction[0] * side, direction[1], direction[2])).normalized()
             across, up = Vector(verts[nu]) - Vector(verts[0]), Vector(verts[row * nv]) - Vector(verts[0])
             flip = across.cross(up).dot(facing) > 0
@@ -390,7 +408,7 @@ class Vehicle:
                         f, fuv = f[::-1], fuv[::-1]
                     faces.append(f)
                     uvs.append(fuv)
-                    mats.append(mat)
+                    mats.append(face_mat)
             if off > 0.007:
                 rim = ([i for i in range(nu)] + [nu + row * i for i in range(nv)]
                        + [row * nv + i for i in range(nu, 0, -1)] + [row * i for i in range(nv, 0, -1)])
@@ -402,7 +420,7 @@ class Vehicle:
                     f = [rim[k], rim[i], base + i, base + k]
                     faces.append(f[::-1] if flip else f)
                     uvs.append([(0, 0)] * 4)
-                    mats.append(side_mat or mat)
+                    mats.append(side_mat or face_mat)
             self.add(verts, faces, mats, uvs=uvs if uv else None, angle=angle)
 
     def lift(self, surface, points, links, direction, off):

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { ArcadeVehicle } from './ArcadeVehicle';
 import { ROAD_SURFACE_LIFT, getVehicleModel } from './VehicleModels';
 
+/** Unlit indicators: smoked clear plastic, dark enough for the amber to stand out. */
+const BLINKER_OFF = 0x6f6a66;
+
 function createTaxiStripeTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -70,7 +73,7 @@ function createPlateTexture(text: string): THREE.CanvasTexture {
   return tex;
 }
 
-/** Tiny sky-over-asphalt cube map that gives the windows and gloss black roof something to reflect. */
+/** Tiny sky-over-asphalt cube map that gives the windows and gloss black pillars something to reflect. */
 function createReflectionTexture(): THREE.CubeTexture {
   const size = 16;
   const zenith = new THREE.Color(0x4f9fe0);
@@ -168,8 +171,8 @@ export class VehicleVisual {
       combine: THREE.MixOperation,
     });
     this.brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x770000 });
-    this.leftBlinkerMat = new THREE.MeshBasicMaterial({ color: 0x553300 });
-    this.rightBlinkerMat = new THREE.MeshBasicMaterial({ color: 0x553300 });
+    this.leftBlinkerMat = new THREE.MeshBasicMaterial({ color: BLINKER_OFF });
+    this.rightBlinkerMat = new THREE.MeshBasicMaterial({ color: BLINKER_OFF });
     const detailsMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x555555, shininess: 70 });
     const materials: Record<string, THREE.Material> = {
       Paint: this.bodyMat,
@@ -198,10 +201,10 @@ export class VehicleVisual {
     flameGeo.rotateX(Math.PI * 0.5);
     this.flameMat = new THREE.MeshBasicMaterial({ color: 0x33ddff, transparent: true, opacity: 0.85 });
     this.flameLeft = new THREE.Mesh(flameGeo, this.flameMat);
-    this.flameLeft.position.set(-0.6, groundY + 0.322, 3.03);
+    this.flameLeft.position.set(-0.65, groundY + 0.322, 2.97);
     this.flameLeft.visible = false;
     this.flameRight = new THREE.Mesh(flameGeo, this.flameMat);
-    this.flameRight.position.set(0.6, groundY + 0.322, 3.03);
+    this.flameRight.position.set(0.65, groundY + 0.322, 2.97);
     this.flameRight.visible = false;
     this.bodyTiltGroup.add(this.flameLeft, this.flameRight);
 
@@ -251,10 +254,10 @@ export class VehicleVisual {
     this.blinkerPhase += dt * 7.0;
     const blinkOn = Math.sin(this.blinkerPhase * Math.PI) > 0;
     this.leftBlinkerMat.color.setHex(
-      this.vehicle.blinker === 'left' && blinkOn ? 0xffaa00 : 0x553300
+      this.vehicle.blinker === 'left' && blinkOn ? 0xffaa00 : BLINKER_OFF
     );
     this.rightBlinkerMat.color.setHex(
-      this.vehicle.blinker === 'right' && blinkOn ? 0xffaa00 : 0x553300
+      this.vehicle.blinker === 'right' && blinkOn ? 0xffaa00 : BLINKER_OFF
     );
 
     const ghostOpacity = this.vehicle.isGhost ? 0.42 : 1.0;
