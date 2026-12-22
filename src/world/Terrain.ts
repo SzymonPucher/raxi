@@ -201,8 +201,8 @@ function buildParkingLots(map: MapDefinition): THREE.Group | null {
   const linePos: number[] = [];
   const lineIdx: number[] = [];
 
-  const asphaltLift = 0.065;
-  const lineLift = 0.105;
+  const asphaltLift = 0.12;
+  const lineLift = 0.16;
 
   // Subdivide any triangle whose longest edge > 12m so asphalt conforms smoothly to rolling hills
   const pushSubdividedTri = (
@@ -352,14 +352,14 @@ function buildParkingLots(map: MapDefinition): THREE.Group | null {
         const centerOk = isWellInside(sx, sz);
         if (centerOk) {
           if (prevSpine) {
-            pushLineStrip(prevSpine[0], prevSpine[1], sx, sz, 0.16);
+            pushLineStrip(prevSpine[0], prevSpine[1], sx, sz, 0.25);
           }
           prevSpine = [sx, sz];
           if (isWellInside(tx0, tz0)) {
-            pushLineStrip(sx, sz, tx0, tz0, 0.15);
+            pushLineStrip(sx, sz, tx0, tz0, 0.25);
           }
           if (isWellInside(tx1, tz1)) {
-            pushLineStrip(sx, sz, tx1, tz1, 0.15);
+            pushLineStrip(sx, sz, tx1, tz1, 0.25);
           }
         } else {
           prevSpine = null;

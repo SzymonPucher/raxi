@@ -6816,7 +6816,7 @@ export function createMikolowMapDefinition(): MapDefinition {
     id: 'mikolow',
     displayName: 'Mikołów, Poland',
     // Spawn parked in the Park and Ride car park on ul. Kolejowa, nose toward the road
-    spawn: { x: -206.2, z: -220.4, yaw: 2.4355 },
+    spawn: { x: -199.9, z: -213.1, yaw: 2.0363 },
     graph,
     heightMap,
     landmarks,
