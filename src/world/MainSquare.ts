@@ -15,6 +15,14 @@ import { HeightMap } from './HeightMap';
 import { MapDefinition } from './mapData';
 import { planShopfronts } from './Shopfronts';
 
+/** Someone's place on a bench: the middle of the bench at that spot, and the way they face. */
+export interface BenchSeat {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
 /**
  * Mikołów's Rynek, ul. Jana Pawła II and ul. Krakowska, made in Blender
  * (blender/build_main_square.py → src/assets/models/main_square.glb and src/assets/textures).
@@ -27,6 +35,8 @@ import { planShopfronts } from './Shopfronts';
  */
 export interface MainSquare {
   group: THREE.Group;
+  /** Places on the benches that are taken. */
+  seats: BenchSeat[];
   /** Moves the water. */
   update(timeSec: number): void;
   updateVisibility(x: number, z: number, drawDistance: number): void;
@@ -83,11 +93,6 @@ const SOLID: Record<string, [number, number, number]> = {
 };
 
 const SMALL = new Set([
-  'SitterA',
-  'SitterB',
-  'SitterC',
-  'SitterD',
-  'SitterE',
   'Bench',
   'Bin',
   'PlanterSpruce',
@@ -150,6 +155,7 @@ export function buildMainSquare(map: MapDefinition, physics: PhysicsWorld): Main
   const jets: THREE.Object3D[] = [];
   const shopModels: THREE.Object3D[] = [];
   const doorModels: THREE.Object3D[] = [];
+  const seats: BenchSeat[] = [];
   let fountainLevel = 0;
   const tileAt = (x: number, z: number): Tile => {
     const key = `${Math.floor(x / TILE)}_${Math.floor(z / TILE)}`;
@@ -190,6 +196,12 @@ export function buildMainSquare(map: MapDefinition, physics: PhysicsWorld): Main
     }
     if (kind.startsWith('Shop') || kind.startsWith('Door')) {
       (kind.startsWith('Shop') ? shopModels : doorModels).push(piece);
+      continue;
+    }
+
+    if (kind === 'Seat') {
+      const yaw = new THREE.Euler().setFromQuaternion(piece.quaternion, 'YXZ').y;
+      seats.push({ x, y: heightMap.sample(x, z) + PAVING_LIFT, z, yaw });
       continue;
     }
 
@@ -309,6 +321,7 @@ export function buildMainSquare(map: MapDefinition, physics: PhysicsWorld): Main
 
   return {
     group,
+    seats,
     update(timeSec: number) {
       time.value = timeSec;
     },

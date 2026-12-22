@@ -44,6 +44,14 @@ blender -b blender/vehicles.blend -P blender/export_vehicles.py    # export afte
 ```
 Without a Blender install, `pip install bpy` and run the same scripts with `python`. Keep the object and material names, because the game uses them to find the lamps, paint and wheels.
 
+### People and onewheel riders
+Everyone on foot, on benches and on a onewheel is modelled, rigged and animated in Blender. `blender/build_people.py` builds the 20 people and the board (shapes in `peoplekit.py`, movements in `people_motion.py`) and writes `blender/people.blend` and `src/assets/models/people.glb`:
+```bash
+python blender/build_people.py                               # rebuild from the scripts (pip install bpy pillow; overwrites people.blend)
+blender -b blender/people.blend -P blender/export_people.py  # export after editing people.blend by hand
+```
+All people share two skeletons, `man` and `woman`, with the same movements. Parts with the material `Skin`, `Hair`, `Top` or `Bottom` get their colours in the game; who wears what is in `src/people/cast.ts`. `src/people/Crowd.ts` moves and draws everyone. `scripts/people-shots.mjs` takes pictures of the models and of each movement.
+
 ### Main square (Mikołów)
 Rynek, ul. Jana Pawła II and ul. Krakowska are car-free, as in the real town. `blender/build_main_square.py` builds their paving, fountain, lamps, benches, trees, cafés and shopfronts. It writes `blender/main_square.blend`, `src/assets/models/main_square.glb` and the pictures in `src/assets/textures`:
 ```bash
