@@ -1512,10 +1512,15 @@ def thuja(m, name):
 
 @asset()
 def tuft(m):
-    """Uncut grass of verges and meadows."""
-    for a, s in ((0.2, 1.0), (1.9, 0.85)):
-        m.paint('GrassTuft', '6b8a3c' if a < 1 else '789444', tinted=True)
-        m.card((0, 0.21 * s, 0), (math.cos(a) * 0.55 * s, 0, math.sin(a) * 0.55 * s), (0, 0.24 * s, 0), (0, 1, 0))
+    """Uncut grass of verges and meadows: small fans of blades that lean apart."""
+    for k, (a, off, s) in enumerate(((0.3, 0.04, 1.0), (1.5, 0.2, 0.8), (2.8, 0.23, 0.92), (4.1, 0.2, 0.75), (5.3, 0.25, 0.86))):
+        m.paint('GrassTuft', '789444' if k % 2 else '6b8a3c', tinted=True)
+        cx, cz = math.cos(a), math.sin(a)
+        rx, rz = math.cos(a + 1.1) * 0.27 * s, math.sin(a + 1.1) * 0.27 * s
+        low, high = (-0.03, off), (0.46 * s, off + 0.13)
+        u = 0.02 + 0.48 * (k % 2)
+        m.face([(cx * d + rx * e, y, cz * d + rz * e) for (y, d), e in ((low, -1), (low, 1), (high, 1), (high, -1))],
+               [(u, 0.98), (u + 0.48, 0.98), (u + 0.48, 0.02), (u, 0.02)], [(0, 1, 0)] * 4)
 
 
 @asset()
