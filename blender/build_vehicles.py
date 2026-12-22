@@ -120,30 +120,31 @@ def build_taxi():
 
     Real car: 4870 x 1840 x 1450 mm, wheelbase 2830 mm. Here the wheels sit where the physics has them
     (z +-1.42, radius 0.36, see vehicle.ts) and the overhangs are evened out so the car is centred.
+    Lamp, grille and boot outlines were measured from photos of the real car.
     """
-    wheel = build_wheel('taxi_wheel', 0.36, 0.235, 0.265, 10, 32, dish=0.035, spoke_width=0.05)
+    wheel = build_wheel('taxi_wheel', 0.36, 0.235, 0.27, 5, 32, dish=0.035, spoke_width=0.066, twin=True)
     v = Vehicle('taxi')
     c = {
         'floor': curve([(-2.4, 0.22), (-2.1, 0.19), (1.9, 0.19), (2.47, 0.27)]),
         'sill_w': curve([(-2.4, 0.5), (-2.34, 0.62), (-2.2, 0.74), (-1.95, 0.83), (-1.42, 0.875), (1.42, 0.88),
-                         (2.0, 0.85), (2.3, 0.78), (2.47, 0.68)]),
+                         (2.0, 0.85), (2.25, 0.79), (2.39, 0.715), (2.45, 0.645), (2.47, 0.57)]),
         'side_w': curve([(-2.4, 0.53), (-2.34, 0.67), (-2.2, 0.795), (-1.95, 0.885), (-1.7, 0.92), (-1.42, 0.935),
                          (-0.9, 0.918), (-0.2, 0.905), (0.5, 0.908), (1.0, 0.922), (1.42, 0.938), (1.9, 0.92),
-                         (2.2, 0.875), (2.38, 0.81), (2.47, 0.74)]),
+                         (2.15, 0.88), (2.3, 0.83), (2.4, 0.765), (2.45, 0.695), (2.47, 0.62)]),
         'side_y': curve([(-2.4, 0.5), (-1.42, 0.58), (0, 0.56), (1.42, 0.62), (2.47, 0.56)]),
         'shoulder_w': curve([(-2.4, 0.51), (-2.34, 0.635), (-2.2, 0.755), (-1.95, 0.845), (-1.42, 0.905), (-0.2, 0.882),
-                             (0.6, 0.885), (1.42, 0.908), (1.9, 0.885), (2.2, 0.835), (2.38, 0.765), (2.47, 0.69)]),
+                             (0.6, 0.878), (1.42, 0.86), (1.9, 0.835), (2.15, 0.81), (2.3, 0.775), (2.4, 0.72), (2.45, 0.655), (2.47, 0.585)]),
         'shoulder_y': curve([(-2.4, 0.7), (-2.2, 0.765), (-1.9, 0.83), (-1.42, 0.885), (-0.9, 0.9), (-0.2, 0.9),
-                             (0.6, 0.925), (1.4, 0.98), (1.9, 1.0), (2.3, 0.995), (2.47, 0.95)]),
+                             (0.6, 0.92), (1.4, 0.955), (1.9, 0.98), (2.3, 0.985), (2.47, 0.95)]),
         'crest_w': curve([(-2.4, 0.45), (-2.2, 0.68), (-1.9, 0.775), (-1.42, 0.825), (-0.6, 0.84), (0.6, 0.84),
-                          (1.4, 0.83), (1.9, 0.79), (2.25, 0.73), (2.47, 0.6)]),
+                          (1.4, 0.8), (1.9, 0.765), (2.25, 0.725), (2.4, 0.67), (2.45, 0.61), (2.47, 0.54)]),
         'crest_y': curve([(-2.4, 0.76), (-2.2, 0.825), (-1.9, 0.892), (-1.42, 0.945), (-0.9, 0.958), (-0.2, 0.955),
-                          (0.6, 0.98), (1.4, 1.035), (1.9, 1.06), (2.3, 1.06), (2.47, 1.02)]),
-        'inner_w': curve([(-2.4, 0.33), (-1.9, 0.52), (-1.42, 0.58), (-0.6, 0.66), (1.5, 0.66), (2.47, 0.45)]),
+                          (0.6, 0.98), (1.4, 1.035), (1.9, 1.062), (2.3, 1.06), (2.47, 1.02)]),
+        'inner_w': curve([(-2.4, 0.33), (-1.9, 0.52), (-1.42, 0.58), (-0.6, 0.66), (1.5, 0.65), (2.3, 0.6), (2.45, 0.52), (2.47, 0.45)]),
         'inner_y': curve([(-2.4, 0.785), (-2.2, 0.84), (-1.9, 0.892), (-1.42, 0.938), (-0.9, 0.97), (0.6, 0.99),
-                          (1.4, 1.045), (1.9, 1.08), (2.3, 1.09), (2.42, 1.09), (2.47, 1.045)]),
+                          (1.4, 1.05), (1.9, 1.095), (2.3, 1.1), (2.42, 1.093), (2.47, 1.045)]),
         'centre_y': curve([(-2.4, 0.797), (-2.2, 0.855), (-1.9, 0.91), (-1.42, 0.96), (-0.9, 0.995), (0.6, 0.995),
-                           (1.4, 1.05), (1.9, 1.09), (2.3, 1.105), (2.42, 1.105), (2.47, 1.055)]),
+                           (1.4, 1.055), (1.9, 1.105), (2.3, 1.113), (2.42, 1.105), (2.47, 1.055)]),
     }
     # Pressed character lines: (height along z, depth along z)
     creases = [
@@ -172,34 +173,35 @@ def build_taxi():
         f = 1 - ramp(-2.4, -1.75, z)
         lean = 0.1 * max(0.0, (y - 0.44) / 0.32) ** 1.5 + 0.07 * max(0.0, (0.36 - y) / 0.14)
         z += f * (0.09 * (x / 0.55) ** 2 * (abs(x) < 0.55 or 0) + 0.09 * (abs(x) >= 0.55) + lean)
-        # Tail: boot lid set in above the bumper, with a ducktail lip
+        # Tail: boot lid set in above the bumper, with only a slight lip above it
         r = ramp(1.95, 2.47, z)
-        z -= r * (0.075 * ramp(0.6, 0.8, y) * (1 - 0.65 * ramp(0.96, 1.07, y)) + 0.07 * max(0.0, (0.38 - y) / 0.12)
-                  + 0.07 * min(1.0, (x / 0.72) ** 2))
+        z -= r * (0.075 * ramp(0.6, 0.8, y) * (1 - 0.15 * ramp(0.96, 1.07, y)) + 0.07 * max(0.0, (0.38 - y) / 0.12)
+                  + 0.09 * min(1.0, (x / 0.72) ** 2))
         return (x, y, z)
 
-    zs = sorted(stations(-2.4, 2.47, 40, ends=0.5) + [-2.385, 2.455])
+    zs = sorted(stations(-2.4, 2.47, 40, ends=0.5) + [-2.385, 2.41, 2.437, 2.453, 2.463])
     body = v.body(zs, standard_ring(c), lambda j, z: 'Cladding' if j in (0, 1) else 'Paint', refine=3, angle=40,
                   warp=sculpt, cap_cols=8)
     v.add_surface('body', body)
 
+    pillars = [
+        ((0, 0.955, -0.9), (0, 1.42, -0.04), (0, 0.02, -0.02)),
+        ((0.42, 0.955, -0.84), (0.35, 1.417, -0.01), (0, 0.02, -0.02)),
+        ((0.735, 0.94, -0.64), (0.555, 1.4, 0.11), (0.01, 0.02, -0.01)),
+        ((0.812, 0.935, -0.51), (0.612, 1.385, 0.2), (0.02, 0.01, 0)),
+        ((0.825, 0.935, 0.27), (0.632, 1.4, 0.33), (0.028, 0, 0)),
+        ((0.825, 0.935, 0.36), (0.632, 1.4, 0.41), (0.028, 0, 0)),
+        ((0.812, 0.945, 1.06), (0.614, 1.387, 0.93), (0.025, 0, 0)),
+        ((0.81, 0.947, 1.09), (0.613, 1.386, 0.955), (0.025, 0, 0)),
+        ((0.752, 1.04, 1.56), (0.595, 1.376, 1.12), (0.018, 0.005, 0)),
+        ((0.655, 1.06, 1.93), (0.545, 1.375, 1.35), (0.01, 0.015, 0.01)),
+        ((0.36, 1.075, 2.05), (0.3, 1.39, 1.4), (0, 0.015, 0.01)),
+        ((0, 1.08, 2.08), (0, 1.395, 1.41), (0, 0.015, 0.01)),
+    ]
     cabin = v.cabin(
-        [
-            ((0, 0.955, -0.9), (0, 1.42, -0.04), (0, 0.02, -0.02)),
-            ((0.42, 0.955, -0.84), (0.35, 1.415, -0.01), (0, 0.02, -0.02)),
-            ((0.74, 0.94, -0.64), (0.56, 1.392, 0.11), (0.01, 0.02, -0.01)),
-            ((0.812, 0.935, -0.51), (0.612, 1.372, 0.2), (0.02, 0.01, 0)),
-            ((0.825, 0.935, 0.27), (0.638, 1.392, 0.33), (0.028, 0, 0)),
-            ((0.825, 0.935, 0.36), (0.638, 1.392, 0.41), (0.028, 0, 0)),
-            ((0.818, 0.955, 1.06), (0.625, 1.372, 1.0), (0.025, 0, 0)),
-            ((0.817, 0.958, 1.09), (0.624, 1.37, 1.03), (0.025, 0, 0)),
-            ((0.8, 1.05, 1.5), (0.604, 1.347, 1.24), (0.018, 0.005, 0)),
-            ((0.66, 1.05, 1.9), (0.52, 1.345, 1.38), (0.01, 0.015, 0.01)),
-            ((0.36, 1.065, 2.02), (0.3, 1.365, 1.42), (0, 0.015, 0.01)),
-            ((0, 1.07, 2.05), (0, 1.37, 1.43), (0, 0.015, 0.01)),
-        ],
+        pillars,
         ['ws*', 'ws*', None, 'front', '#Roof', 'rear', '#Roof', 'quarter', None, 'rw*', 'rw*'],
-        'Paint', crown=0.038, rows=(0, 0.1, 0.32, 0.55, 0.76, 0.94, 1), roof_rings=(0.95, 0.82, 0.6, 0.3), recess=0.006)
+        'Paint', crown=0.032, rows=(0, 0.1, 0.32, 0.55, 0.76, 0.94, 1), roof_rings=(0.95, 0.82, 0.6, 0.3), recess=0.006)
     v.add_surface('cabin', cabin)
     v.add_surface('all', body, cabin)
     v.arches(body, 'body', [(-1.42, 0.36), (1.42, 0.36)], 0.4, half_width=0.95, lip=0.03, proud=0.008, sill=0.21, segs=26,
@@ -207,57 +209,66 @@ def build_taxi():
 
     front, back, inward = (0, 0, 1), (0, 0, -1), (-1, 0, 0)
 
-    # Five-point grille with a studded mesh, framed below by the thick chrome wing
-    v.panel('body', [(0.325, 0.25), (0.345, 0.33), (0.41, 0.425), (0.5, 0.5), (0.6, 0.53), (0.7, 0.54), (0.742, 0.51)], -2.6,
-            front, 'Well', off=0.004, nu=12, arch=0.012)
+    # Shield grille with a studded mesh, cradled by the chrome wing that runs out under the headlights
+    grille = [(0.479, 0.25, -0.03), (0.515, 0.35, -0.02), (0.56, 0.415, -0.01), (0.62, 0.455, 0.004),
+              (0.675, 0.475, 0.024), (0.712, 0.475, 0.044)]
+    v.panel('body', grille, -2.6, front, 'Well', off=0.004, nu=14)
     v.add_surface('grille', v.parts[-1])
+    outline = [(w * t / 8, y + bow * (1 - (t / 8) ** 2)) for (y, w, bow), ts in
+               ((grille[0], range(-8, 9)), (grille[-1], range(8, -9, -1))) for t in ts]
+    outline[17:17] = [(w, y) for y, w, _ in grille[1:-1]]
+    outline += [(-w, y) for y, w, _ in grille[-2:0:-1]]
     studs, faces = [], []
-    for r in range(12):
-        y = 0.362 + r * 0.031
-        half = (curve([(0.325, 0.23), (0.41, 0.4), (0.5, 0.475), (0.6, 0.505), (0.74, 0.5)]))(y)
-        for k in range(-11, 12):
-            x = (k + 0.5 * (r % 2)) * 0.047
-            if abs(x) > half - 0.02:
+    for row in range(13):
+        y = 0.462 + row * 0.0235
+        for k in range(-13, 14):
+            x = (k + 0.5 * (row % 2)) * 0.038
+            if not all(inside(outline, x + dx, y + dy) for dx, dy in ((0.02, 0), (-0.02, 0), (0, 0.012), (0, -0.012))):
                 continue
             base = len(studs)
-            for dx, dy in ((-0.017, 0.0), (0, -0.007), (0.017, 0.0), (0, 0.007)):
+            for dx, dy in ((-0.0145, 0.004), (0, -0.006), (0.0145, 0.004), (0, 0.0015)):
                 hit, normal = v.cast('grille', (x + dx, y + dy, -2.6), front)
                 studs.append(tuple(hit + normal * 0.006))
             faces.append([base + 3, base + 2, base + 1, base])
-    v.add(studs, faces, 'DarkMetal')
-    v.rail('body', [(0.87, 0.69, -2.1), (0.7, 0.664, -2.3), (0.578, 0.652, -2.5), (0.548, 0.61, -2.6), (0.515, 0.5, -2.6),
-                    (0.44, 0.405, -2.6), (0.35, 0.342, -2.6), (0.26, 0.318, -2.6), (0, 0.312, -2.6)], (-0.12, 0, 1),
-           width=[0.008, 0.013, 0.02, 0.03, 0.036, 0.04, 0.042, 0.042, 0.042],
-           proud=[0.006, 0.01, 0.014, 0.018, 0.022, 0.024, 0.024, 0.024, 0.024])
-    emblem(v, 'grille', (0, 0.625, -2.6), front, 0.075, off=0.02)
-    v.box((0, 0.43, -2.418), (0.46, 0.13, 0.02), 'Trim', bevel=0.005)
-    v.add([(0.21, 0.372, -2.4305), (-0.21, 0.372, -2.4305), (-0.21, 0.488, -2.4305), (0.21, 0.488, -2.4305)],
+    v.add(studs, faces, 'Steel')
+    v.rail('body', [(0.66, 0.672, -2.2), (0.57, 0.682, -2.3), (0.512, 0.66, -2.4), (0.478, 0.6, -2.5), (0.432, 0.538, -2.6),
+                    (0.355, 0.484, -2.6), (0.25, 0.457, -2.6), (0.12, 0.439, -2.6), (0, 0.434, -2.6)], (-0.12, 0, 1),
+           width=[0.012, 0.03, 0.058, 0.05, 0.042, 0.036, 0.032, 0.03, 0.03],
+           proud=[0.008, 0.014, 0.02, 0.022, 0.024, 0.024, 0.024, 0.024, 0.024])
+    emblem(v, 'grille', (0, 0.65, -2.6), front, 0.08, off=0.014)
+
+    # Swept-back headlights that start as a point at the chrome wing: twin projectors in a clear reflector,
+    # running light along the bottom, indicator along the top
+    lamp_dir = (-0.5, -0.12, 1)
+    lamp_low = [(0.55, 0.696, -2.25), (0.66, 0.672, -2.2), (0.776, 0.668, -2.09), (0.865, 0.7, -1.93), (0.892, 0.79, -1.8)]
+    lamp_high = [(0.552, 0.71, -2.25), (0.65, 0.76, -2.15), (0.753, 0.794, -2.03), (0.83, 0.81, -1.9), (0.893, 0.815, -1.79)]
+    v.blade('body', lamp_low, lamp_high, lamp_dir, 'LampHousing', off=0.006, nu=12, nv=3)
+    v.add_surface('lamp', v.parts[-2])
+    v.blade('lamp', lamp_low, lamp_high, lamp_dir, 'LampClear', off=0.003, nu=10, nv=2, u=(0.14, 0.93), v=(0.14, 0.7))
+    for x, y, z in ((0.688, 0.716, -2.15), (0.785, 0.728, -2.05)):
+        disc(v, 'lamp', (x, y, z), lamp_dir, 0.037, 'Trim', off=0.006)
+        disc(v, 'lamp', (x, y, z), lamp_dir, 0.027, 'Headlight', off=0.009)
+    v.blade('lamp', lamp_low, lamp_high, lamp_dir, 'Headlight', off=0.007, nu=12, nv=1, u=(0.05, 0.9), v=(0.06, 0.17))
+    v.blade('lamp', lamp_low, lamp_high, lamp_dir, ('BlinkerRight', 'BlinkerLeft'), off=0.006, nu=10, nv=1, u=(0.2, 0.95),
+            v=(0.78, 0.92))
+
+    # Bumper: separate lower intake carrying the plate, chrome blades at its outer ends
+    v.panel('body', [(0.298, 0.5, -0.008), (0.33, 0.51, -0.008), (0.372, 0.49, -0.01), (0.4, 0.455, -0.012)], -2.6, front,
+            'Well', off=0.005, nu=14)
+    for y in (0.325, 0.357):
+        v.rail('body', [(0.47, y, -2.6), (0, y - 0.008, -2.6)], front, 0.008, 0.01, mat='DarkMetal')
+    v.blade('body', [(0.515, 0.318, -2.4), (0.7, 0.318, -2.25), (0.86, 0.325, -2.05)],
+            [(0.5, 0.365, -2.4), (0.7, 0.342, -2.25), (0.868, 0.338, -2.05)], (-0.5, 0, 1), 'Well', off=0.005, nu=7, nv=1)
+    v.rail('body', [(0.49, 0.312, -2.4), (0.7, 0.312, -2.25), (0.868, 0.322, -2.05)], (-0.5, 0, 1),
+           width=[0.022, 0.018, 0.012], proud=[0.014, 0.014, 0.008])
+    z = min(v.cast('body', (0, y, -2.7), front)[0].z for y in (0.29, 0.35, 0.41)) - 0.028
+    v.box((0, 0.35, z + 0.012), (0.45, 0.13, 0.02), 'Trim', bevel=0.004)
+    v.add([(0.21, 0.292, z - 0.002), (-0.21, 0.292, z - 0.002), (-0.21, 0.408, z - 0.002), (0.21, 0.408, z - 0.002)],
           [[0, 1, 2, 3]], 'Plate', uvs=[[(0, 0), (1, 0), (1, 1), (0, 1)]])
 
-    # Slim swept-back headlights: twin projectors, running-light line below, indicator along the top
-    lamp_dir = (-0.5, -0.12, 1)
-    v.patch('body', [(0.563, 0.667, -2.45), (0.878, 0.705, -2.05), (0.9, 0.825, -1.78), (0.572, 0.757, -2.4)], lamp_dir,
-            'LampHousing', off=0.006, nu=9, nv=3, rounded=0.22)
-    v.add_surface('lamp', v.parts[-2])
-    v.add_surface('lamp_left', v.parts[-1])
-    for x, y, z in ((0.645, 0.718, -2.33), (0.745, 0.738, -2.2)):
-        disc(v, 'lamp', (x, y, z), lamp_dir, 0.036, 'Chrome', off=0.004)
-        disc(v, 'lamp', (x, y, z), lamp_dir, 0.028, 'Headlight', off=0.007)
-    v.seam('lamp', [(0.585, 0.681, -2.43), (0.7, 0.692, -2.28), (0.8, 0.707, -2.14), (0.862, 0.735, -2.0)], lamp_dir,
-           width=0.011, mat='Headlight', off=0.007, step=0.05)
-    for side, name in ((1, 'BlinkerRight'), (-1, 'BlinkerLeft')):
-        half_seam(v, 'lamp', [(0.6, 0.752, -2.37), (0.72, 0.774, -2.2), (0.86, 0.802, -1.88)], lamp_dir, 0.011, name, side)
-
-    # Bumper: thin outer slits with a bright edge, low full-width intake
-    v.patch('body', [(0.6, 0.375, -2.5), (0.86, 0.385, -2.1), (0.86, 0.425, -2.1), (0.62, 0.4, -2.5)], (-0.5, 0, 1), 'Well',
-            off=0.005, nu=6, nv=1)
-    v.rail('body', [(0.58, 0.366, -2.5), (0.72, 0.368, -2.3), (0.865, 0.38, -2.1)], (-0.5, 0, 1), 0.011, 0.008)
-    v.patch('body', [(-0.7, 0.243, -2.6), (0.7, 0.243, -2.6), (0.66, 0.286, -2.6), (-0.66, 0.286, -2.6)], front, 'Well',
-            off=0.006, nu=12, nv=1, mirror=False)
-
     # Bonnet and glass
-    v.seam('body', [(0.76, 1.3, -0.7), (0.755, 1.3, -1.3), (0.69, 1.3, -1.9), (0.6, 1.3, -2.18), (0.45, 1.3, -2.24),
-                    (0, 1.3, -2.265)], (0, -1, 0))
+    v.seam('body', [(0.755, 1.3, -0.7), (0.765, 1.3, -1.3), (0.755, 1.3, -1.68), (0.72, 1.3, -1.9), (0.64, 1.3, -2.06),
+                    (0.5, 1.3, -2.155), (0.3, 1.3, -2.205), (0, 1.3, -2.22)], (0, -1, 0))
     v.tube([(0.06, 0.995, -0.93), (0.1, 1.015, -0.85), (0.62, 1.03, -0.64)], 0.009, 'Trim', segs=5)
     v.tube([(-0.58, 0.985, -0.82), (-0.52, 1.015, -0.76), (-0.02, 1.03, -0.81)], 0.009, 'Trim', segs=5)
     v.patch('body', [(-0.66, 1.3, -0.84), (0.66, 1.3, -0.84), (0.6, 1.3, -0.95), (-0.6, 1.3, -0.95)], (0, -1, 0), 'Trim',
@@ -265,54 +276,75 @@ def build_taxi():
 
     # Sides: doors, handles, bright window line, checker band, mirrors
     v.seam('all', [(1.2, 0.95, -0.58), (1.2, 0.8, -0.7), (1.2, 0.4, -0.74), (1.2, 0.28, -0.68), (1.2, 0.25, 0.2),
-                   (1.2, 0.26, 0.78), (1.2, 0.42, 0.93), (1.2, 0.66, 1.0), (1.2, 0.82, 1.16), (1.2, 0.98, 1.3)], inward)
+                   (1.2, 0.26, 0.78), (1.2, 0.42, 0.93), (1.2, 0.66, 1.0), (1.2, 0.82, 1.16), (1.2, 0.965, 1.27)], inward)
+    v.seam('body', [(1.2, 0.92, 2.16), (1.2, 0.76, 1.98), (1.2, 0.64, 1.76)], inward)
+    v.seam('cabin', [(0.5, 1.7, 1.26), (0.515, 1.7, 0.7), (0.5, 1.7, 0.16)], (0, -1, 0), step=0.05)
     v.seam('all', [(1.2, 0.95, 0.315), (1.2, 0.6, 0.31), (1.2, 0.25, 0.28)], inward)
-    v.rail('all', [(1.2, 0.975, -0.58), (1.2, 0.977, 0.3), (1.2, 0.994, 1.04), (1.2, 1.04, 1.3), (1.2, 1.09, 1.475),
-                   (1.2, 1.2, 1.42)], inward, width=[0.01, 0.018, 0.02, 0.022, 0.024, 0.01], proud=0.007, step=0.08)
+    def window_line(i, t, dz=0.0):
+        bottom, top, bulge = pillars[i]
+        x, y, z = (lerp(b, a, t) + c * math.sin(math.pi * t) for b, a, c in zip(bottom, top, bulge))
+        return (1.2, y, z + dz)
+
+    loop = [window_line(i, 0.07) for i in (3, 4, 6)]
+    loop += [window_line(8, t, 0.016) for t in (0.07, 0.35, 0.65, 0.92)]
+    loop += [window_line(i, 0.97) for i in (7, 4)] + [window_line(3, t, -0.012) for t in (0.95, 0.7, 0.4, 0.07)]
+    v.rail('all', loop, inward, proud=0.007, step=0.08,
+           width=[0.02, 0.02, 0.024, 0.03, 0.026, 0.022, 0.018, 0.014, 0.013, 0.013, 0.013, 0.013, 0.014])
     for z in (0.17, 1.0):
         v.patch('body', [(1.2, 0.808, z + 0.095), (1.2, 0.808, z - 0.095), (1.2, 0.836, z - 0.095), (1.2, 0.836, z + 0.095)],
                 inward, 'Paint', off=0.024, nu=4, nv=1, rounded=0.3)
     v.patch('body', [(1.2, 0.6, 0.88), (1.2, 0.6, -0.86), (1.2, 0.71, -0.86), (1.2, 0.71, 0.93)], inward, 'Checker',
             off=0.004, nu=14, nv=3, uv=(0, 0, 3.6, 1))
-    v.box((1.0, 1.045, -0.43), (0.21, 0.125, 0.12), 'Paint', bevel=0.032, segs=2, taper=(0.9, 0.75), mirror=True)
-    v.box((1.0, 1.045, -0.366), (0.17, 0.09, 0.012), 'Glass', bevel=0.003, mirror=True)
-    v.box((0.88, 0.99, -0.43), (0.14, 0.03, 0.07), 'Roof', bevel=0.008, rot=(0, 0, 12), mirror=True)
+    v.box((0.962, 1.045, -0.43), (0.21, 0.125, 0.12), 'Paint', bevel=0.032, segs=2, taper=(0.9, 0.75), mirror=True)
+    v.box((0.962, 1.045, -0.366), (0.17, 0.09, 0.012), 'Glass', bevel=0.003, mirror=True)
+    v.box((0.85, 0.99, -0.43), (0.14, 0.03, 0.07), 'Roof', bevel=0.008, rot=(0, 0, 12), mirror=True)
     for side, name in ((1, 'BlinkerRight'), (-1, 'BlinkerLeft')):
-        v.box((1.03 * side, 1.045, -0.494), (0.12, 0.014, 0.01), name, bevel=0)
+        v.box((0.992 * side, 1.045, -0.494), (0.12, 0.014, 0.01), name, bevel=0)
 
-    # Tail: slim wrap-round lights joined by a chrome wing, plate in the boot lid, twin round exhausts
+    # Tail: big lamps that wrap round to a point on the wings, with a slimmer part on the boot lid under the chrome bar
     tail_dir = (-0.35, 0, -1)
-    v.patch('body', [(0.41, 0.868, 2.6), (0.89, 0.835, 2.1), (0.875, 0.95, 2.05), (0.42, 0.925, 2.6)], tail_dir,
-            'LampHousing', off=0.006, nu=10, nv=3, rounded=0.2)
+    outer_low = [(0.618, 0.862, 2.36), (0.7, 0.862, 2.32), (0.782, 0.874, 2.27), (0.83, 0.925, 2.2), (0.85, 1.0, 2.07)]
+    outer_high = [(0.618, 1.002, 2.36), (0.69, 1.014, 2.31), (0.755, 1.02, 2.25), (0.81, 1.022, 2.16), (0.853, 1.016, 2.06)]
+    inner_low = [(0.606, 0.862, 2.36), (0.52, 0.87, 2.37), (0.42, 0.915, 2.38), (0.345, 0.95, 2.38)]
+    inner_high = [(0.606, 1.0, 2.36), (0.52, 0.985, 2.37), (0.43, 0.972, 2.38), (0.345, 0.966, 2.38)]
+    v.blade('body', outer_low, outer_high, tail_dir, 'LampHousing', off=0.006, nu=12, nv=4)
     v.add_surface('tail', v.parts[-2])
-    v.add_surface('tail_left', v.parts[-1])
-    v.patch('tail', [(0.43, 0.893, 2.6), (0.872, 0.89, 2.13), (0.862, 0.938, 2.1), (0.435, 0.917, 2.6)], tail_dir,
-            'BrakeLight', off=0.006, nu=9, nv=2, rounded=0.25)
-    for side, name in ((1, 'BlinkerRight'), (-1, 'BlinkerLeft')):
-        half_seam(v, 'tail', [(0.535, 0.865, 2.5), (0.7, 0.861, 2.35), (0.872, 0.857, 2.12)], tail_dir, 0.026, name, side)
-    v.patch('tail', [(0.44, 0.868, 2.6), (0.51, 0.863, 2.55), (0.51, 0.879, 2.55), (0.44, 0.884, 2.6)], tail_dir, 'Reverse',
-            off=0.007, nu=2, nv=1)
-    v.rail('all', [(0.86, 0.881, 2.15), (0.62, 0.885, 2.45), (0.42, 0.888, 2.6), (0, 0.89, 2.6)], tail_dir,
-           width=[0.008, 0.012, 0.02, 0.022], proud=[0.016, 0.018, 0.016, 0.014])
-    emblem(v, 'body', (0, 0.965, 2.7), back, 0.062, off=0.012)
-    v.seam('body', [(0.7, 1.4, 1.98), (0.665, 1.4, 2.2)], (0, -1, 0))
-    v.seam('body', [(0.6, 0.83, 2.7), (0.57, 0.68, 2.7), (0.5, 0.635, 2.7), (0, 0.63, 2.7)], back)
-    v.patch('body', [(-0.31, 0.675, 2.7), (0.31, 0.675, 2.7), (0.34, 0.84, 2.7), (-0.34, 0.84, 2.7)], back, 'Trim',
-            off=0.004, nu=6, nv=2, rounded=0.12, mirror=False)
-    z = max(v.cast('body', (0, y, 2.7), back)[0].z for y in (0.7, 0.76, 0.81)) + 0.024
-    v.box((0, 0.757, z - 0.008), (0.45, 0.135, 0.016), 'Trim', bevel=0.004)
-    v.add([(-0.21, 0.697, z + 0.002), (0.21, 0.697, z + 0.002), (0.21, 0.817, z + 0.002), (-0.21, 0.817, z + 0.002)],
+    v.blade('tail', outer_low, outer_high, tail_dir, 'BrakeLight', off=0.005, nu=12, nv=2, u=(0.04, 0.9), v=(0.07, 0.56))
+    v.blade('tail', outer_low, outer_high, tail_dir, ('BlinkerRight', 'BlinkerLeft'), off=0.005, nu=12, nv=1, u=(0.04, 0.95),
+            v=(0.62, 0.84))
+    disc(v, 'tail', (0.7, 0.915, 2.31), tail_dir, 0.036, 'TailDark', off=0.009, segs=18)
+    disc(v, 'tail', (0.7, 0.915, 2.31), tail_dir, 0.024, 'BrakeLight', off=0.012, segs=18)
+    v.blade('body', inner_low, inner_high, tail_dir, 'LampHousing', off=0.006, nu=8, nv=4)
+    v.add_surface('tail', v.parts[-2])
+    v.blade('tail', inner_low, inner_high, tail_dir, 'BrakeLight', off=0.005, nu=8, nv=1, u=(0.03, 0.74), v=(0.08, 0.5))
+    v.blade('tail', inner_low, inner_high, tail_dir, 'Reverse', off=0.008, nu=4, nv=1, u=(0.16, 0.56), v=(0.2, 0.36))
+    v.rail('all', [(0.612, 0.944, 2.6), (0.5, 0.95, 2.6), (0.38, 0.955, 2.6), (0.2, 0.96, 2.6), (0, 0.962, 2.6)], back,
+           width=[0.008, 0.02, 0.031, 0.036, 0.037], proud=[0.016, 0.022, 0.026, 0.026, 0.026])
+    emblem(v, 'body', (0, 1.032, 2.4), (0, -0.4, -1), 0.056, off=0.012)
+    v.text('body', 'RAXI', (-0.49, 0.79, 2.7), 0.036, back, 'White', off=0.006, spacing=1.15, bold=0.002)
+
+    # Boot lid: shut line from the rear glass down between the lamp halves and round under the plate
+    v.seam('body', [(0.6, 1.4, 1.86), (0.625, 1.4, 2.1), (0.622, 1.4, 2.27)], (0, -1, 0))
+    v.seam('body', [(0.612, 1.0, 2.7), (0.61, 0.86, 2.7), (0.585, 0.785, 2.7), (0.54, 0.725, 2.7), (0.46, 0.695, 2.7),
+                    (0.3, 0.68, 2.7), (0, 0.676, 2.7)], back, step=0.04)
+    z = max(v.cast('body', (0, y, 2.7), back)[0].z for y in (0.79, 0.85, 0.91)) + 0.018
+    v.box((0, 0.85, z - 0.012), (0.45, 0.135, 0.024), 'Trim', bevel=0.004)
+    v.add([(-0.21, 0.79, z + 0.002), (0.21, 0.79, z + 0.002), (0.21, 0.91, z + 0.002), (-0.21, 0.91, z + 0.002)],
           [[0, 1, 2, 3]], 'Plate', uvs=[[(0, 0), (1, 0), (1, 1), (0, 1)]])
-    v.patch('body', [(-0.78, 0.275, 2.7), (0.78, 0.275, 2.7), (0.7, 0.41, 2.7), (-0.7, 0.41, 2.7)], back, 'Trim',
-            off=0.007, nu=12, nv=2, rounded=0.15, mirror=False)
-    v.rail('body', [(0.72, 0.422, 2.7), (0, 0.426, 2.7)], back, 0.01, 0.008)
-    v.patch('body', [(0.62, 0.468, 2.6), (0.82, 0.468, 2.4), (0.82, 0.488, 2.4), (0.62, 0.488, 2.6)], tail_dir, 'TailRed',
-            off=0.008, nu=4, nv=1)
+
+    # Bumper: reflectors in slits, dark lower edge, round exhausts in cut-outs
+    v.blade('body', [(0.535, 0.462, 2.5), (0.66, 0.448, 2.45), (0.775, 0.452, 2.35)],
+            [(0.545, 0.485, 2.5), (0.66, 0.49, 2.45), (0.77, 0.488, 2.35)], tail_dir, 'Well', off=0.004, nu=6, nv=1)
+    v.add_surface('slit', v.parts[-2])
+    v.blade('slit', [(0.56, 0.462, 2.5), (0.66, 0.454, 2.45), (0.755, 0.456, 2.35)],
+            [(0.56, 0.48, 2.5), (0.66, 0.483, 2.45), (0.755, 0.482, 2.35)], tail_dir, 'TailRed', off=0.005, nu=5, nv=1)
+    v.panel('body', [(0.27, 0.6, 0), (0.31, 0.58, 0), (0.342, 0.54, 0.006)], 2.7, back, 'Trim', off=0.006, nu=12)
+    disc(v, 'body', (0.65, 0.325, 2.7), back, 0.074, 'Well', off=0.006, segs=20)
     for s in (1, -1):
-        v.lathe([(0.04, 0.03), (0.047, 0.07), (0.058, 0.07), (0.058, -0.14)], ['Well', 'Chrome', 'Chrome'],
-                centre=(0.6 * s, 0.322, 2.38), axis='z', segs=20)
-        v.lathe([(0, 0.02), (0.05, 0.02)], 'Well', centre=(0.6 * s, 0.322, 2.38), axis='z', segs=20)
-    v.patch('cabin', [(-0.15, 1.322, 2.2), (0.15, 1.322, 2.2), (0.15, 1.337, 2.2), (-0.15, 1.337, 2.2)], back, 'BrakeLight',
+        v.lathe([(0.04, 0.03), (0.046, 0.07), (0.054, 0.07), (0.054, -0.14)], ['Well', 'Chrome', 'Chrome'],
+                centre=(0.65 * s, 0.322, 2.318), axis='z', segs=20)
+        v.lathe([(0, 0.02), (0.05, 0.02)], 'Well', centre=(0.65 * s, 0.322, 2.318), axis='z', segs=20)
+    v.patch('cabin', [(-0.15, 1.346, 2.2), (0.15, 1.346, 2.2), (0.15, 1.36, 2.2), (-0.15, 1.36, 2.2)], back, 'BrakeLight',
             off=0.006, nu=4, nv=1, mirror=False)
     v.box((0, 1.475, 1.12), (0.045, 0.06, 0.17), 'Roof', bevel=0.012, taper=(0.35, 0.45), shift=(0, 0.035))
 
@@ -347,17 +379,26 @@ def disc(v, surface, centre, direction, radius, mat, off=0.006, segs=14, squash=
 
 def emblem(v, surface, centre, direction, radius, off):
     """Oval badge with the game's own R, where the maker's emblem would be."""
-    disc(v, surface, centre, direction, radius, 'Chrome', off=off, segs=24, squash=0.8)
-    disc(v, surface, centre, direction, radius * 0.84, 'Trim', off=off + 0.003, segs=24, squash=0.78)
+    d = Vector(direction).normalized()
+    face = v.cast(surface, centre, d)[0] - d * off
+    for r, squash, lift, mat in ((radius, 0.8, 0, 'Chrome'), (radius * 0.84, 0.78, 0.003, 'Trim')):
+        ring = [Vector((math.cos(2 * math.pi * i / 24) * r, math.sin(2 * math.pi * i / 24) * r * squash, 0)) for i in range(24)]
+        top = [face + p - d * lift for p in ring]
+        obj = v.add([tuple(p) for p in top] + [tuple(p + d * (off + 0.05)) for p in top],
+                    [list(range(24))] + [[i, (i + 1) % 24, 24 + (i + 1) % 24, 24 + i] for i in range(24)], mat)
+        if obj.data.polygons[0].normal.dot(to_blender(d)) > 0:
+            obj.data.flip_normals()
     v.add_surface('badge', v.parts[-1])
     v.text('badge', 'R', centre, radius * 0.95, direction, 'Chrome', off=0.003, bold=0.003)
 
 
-def half_seam(v, surface, points, direction, width, mat, side):
-    """A lit strip on one side only, for the indicators."""
-    flip = [(p[0] * side, p[1], p[2]) for p in points]
-    v.seam(surface if side > 0 else f'{surface}_left', flip, (direction[0] * side, direction[1], direction[2]),
-           width=width, mat=mat, off=0.007, step=0.05, mirror=False)
+def inside(outline, x, y):
+    """Whether a point lies within a closed outline (even-odd rule)."""
+    hit = False
+    for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) / (y1 - y0) * (x1 - x0):
+            hit = not hit
+    return hit
 
 
 # -- traffic cars ------------------------------------------------------------------------------
