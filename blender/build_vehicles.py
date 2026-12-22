@@ -173,9 +173,9 @@ def build_taxi():
         f = 1 - ramp(-2.4, -1.75, z)
         lean = 0.1 * max(0.0, (y - 0.44) / 0.32) ** 1.5 + 0.07 * max(0.0, (0.36 - y) / 0.14)
         z += f * (0.09 * (x / 0.55) ** 2 * (abs(x) < 0.55 or 0) + 0.09 * (abs(x) >= 0.55) + lean)
-        # Tail: boot lid set in above the bumper, with a ducktail lip
+        # Tail: boot lid set in above the bumper, with only a slight lip above it
         r = ramp(1.95, 2.47, z)
-        z -= r * (0.075 * ramp(0.6, 0.8, y) * (1 - 0.65 * ramp(0.96, 1.07, y)) + 0.07 * max(0.0, (0.38 - y) / 0.12)
+        z -= r * (0.075 * ramp(0.6, 0.8, y) * (1 - 0.15 * ramp(0.96, 1.07, y)) + 0.07 * max(0.0, (0.38 - y) / 0.12)
                   + 0.09 * min(1.0, (x / 0.72) ** 2))
         return (x, y, z)
 
@@ -320,7 +320,7 @@ def build_taxi():
     v.blade('tail', inner_low, inner_high, tail_dir, 'Reverse', off=0.008, nu=4, nv=1, u=(0.16, 0.56), v=(0.2, 0.36))
     v.rail('all', [(0.612, 0.944, 2.6), (0.5, 0.95, 2.6), (0.38, 0.955, 2.6), (0.2, 0.96, 2.6), (0, 0.962, 2.6)], back,
            width=[0.008, 0.02, 0.031, 0.036, 0.037], proud=[0.016, 0.022, 0.026, 0.026, 0.026])
-    emblem(v, 'body', (0, 1.043, 2.42), (0, -0.25, -1), 0.056, off=0.016)
+    emblem(v, 'body', (0, 1.032, 2.4), (0, -0.4, -1), 0.056, off=0.012)
     v.text('body', 'RAXI', (-0.49, 0.79, 2.7), 0.036, back, 'White', off=0.006, spacing=1.15, bold=0.002)
 
     # Boot lid: shut line from the rear glass down between the lamp halves and round under the plate
@@ -384,7 +384,7 @@ def emblem(v, surface, centre, direction, radius, off):
     for r, squash, lift, mat in ((radius, 0.8, 0, 'Chrome'), (radius * 0.84, 0.78, 0.003, 'Trim')):
         ring = [Vector((math.cos(2 * math.pi * i / 24) * r, math.sin(2 * math.pi * i / 24) * r * squash, 0)) for i in range(24)]
         top = [face + p - d * lift for p in ring]
-        obj = v.add([tuple(p) for p in top] + [tuple(p + d * (off + 0.02)) for p in top],
+        obj = v.add([tuple(p) for p in top] + [tuple(p + d * (off + 0.05)) for p in top],
                     [list(range(24))] + [[i, (i + 1) % 24, 24 + (i + 1) % 24, 24 + i] for i in range(24)], mat)
         if obj.data.polygons[0].normal.dot(to_blender(d)) > 0:
             obj.data.flip_normals()
