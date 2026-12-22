@@ -1,27 +1,27 @@
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AVAILABLE_MAPS, createMapById } from '../src/world/MapRegistry';
 import { CZERNICA_SCENERY } from '../src/world/maps/czernicaData';
 import { TownHeightMap } from '../src/world/town/TownHeightMap';
 import { readPlacements } from '../src/world/town/buildTown';
 
-const asset = (name: string) => readFileSync(new URL(`../src/assets/czernica/${name}`, import.meta.url));
+const { readFileSync } = await vi.importActual<{ readFileSync(path: URL): Uint8Array }>('node:fs');
+const { gunzipSync } = await vi.importActual<{ gunzipSync(data: Uint8Array): Uint8Array }>('node:zlib');
 
-function gunzip(name: string): ArrayBuffer {
-  const file = gunzipSync(asset(name));
-  return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
-}
+/** A file of the map, copied so that it starts at the beginning of its buffer. */
+const asset = (name: string) => new Uint8Array(readFileSync(new URL(`../src/assets/czernica/${name}`, import.meta.url)));
+const gunzip = (name: string) => new Uint8Array(gunzipSync(asset(name))).buffer;
 
 /** Names of the objects in a binary glTF file. */
 function objectNames(name: string): Set<string> {
   const file = asset(name);
-  const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString('utf8')) as { nodes: Array<{ name: string }> };
+  const length = new DataView(file.buffer).getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(file.subarray(20, 20 + length))) as { nodes: Array<{ name: string }> };
   return new Set(json.nodes.map((node) => node.name));
 }
 
 const map = createMapById('czernica');
 const graph = map.graph;
+const spawn = map.spawn!;
 const heightMap = map.heightMap as TownHeightMap;
 const { boxes } = readPlacements(gunzip('placements.pack'), CZERNICA_SCENERY.placements);
 
@@ -73,7 +73,7 @@ describe('Czernica map', () => {
       next.set(from, [...(next.get(from) ?? []), to]);
       next.set(to, [...(next.get(to) ?? []), from]);
     }
-    const start = graph.findNearestNode(map.spawn.x, map.spawn.z).id;
+    const start = graph.findNearestNode(spawn.x, spawn.z).id;
     const reached = new Set([start]);
     const queue = [start];
     for (let id = queue.pop(); id; id = queue.pop()) {
@@ -88,7 +88,7 @@ describe('Czernica map', () => {
   });
 
   it('starts the taxi on the road, facing along it', () => {
-    const { x, z, yaw } = map.spawn;
+    const { x, z, yaw } = spawn;
     const at = graph.projectPoint(x, z, -Math.sin(yaw), -Math.cos(yaw), 20)!;
     expect(at.distFromCenter).toBeLessThan(at.halfWidth);
     expect(Math.abs(at.dirX * -Math.sin(yaw) + at.dirZ * -Math.cos(yaw))).toBeGreaterThan(0.98);
