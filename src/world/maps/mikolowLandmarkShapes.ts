@@ -1215,7 +1215,7 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     // Park and Ride car park on the north-east side of ul. Kolejowa, next to the station
     parkingLots: [
       {
-        polygon: [[-213.3, -218.7], [-201.7, -195.4], [-185.6, -203.5], [-197.3, -226.8]],
+        polygon: [[-219.2, -230.3], [-210.6, -213.3], [-194.6, -221.4], [-203.1, -238.4]],
         stallAngle: 1.1053,
       },
     ],
