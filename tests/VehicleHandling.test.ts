@@ -331,4 +331,30 @@ describe('Taxi body length vs handling', () => {
     sorted(reference.principalInertia()).forEach((value, i) => expect(actual[i] / value).toBeCloseTo(1, 3));
     physics.dispose();
   });
+
+  it('stays put on a slope while parked and drives off on the throttle', async () => {
+    const physics = new PhysicsWorld();
+    const slope = (_x: number, z: number) => 5 + z * 0.06;
+    const heightMap = new HeightMap(600, 12, slope);
+    const h = 60;
+    physics.world.createCollider(
+      RAPIER.ColliderDesc.trimesh(
+        new Float32Array([-h, slope(0, -h), -h, h, slope(0, -h), -h, h, slope(0, h), h, -h, slope(0, h), h]),
+        new Uint32Array([0, 2, 1, 0, 3, 2])
+      )
+    );
+    const taxi = new ArcadeVehicle(physics, new VehicleStats(new StatSystem()), heightMap, new THREE.Vector3(0, 6, 0), 0);
+    const run = (throttle: number, steps: number) => {
+      for (let i = 0; i < steps; i++) {
+        taxi.step(1 / 60, { ...createEmptyInputState(), throttle }, { allowControl: true, boostActive: false });
+        physics.step(1 / 60);
+        taxi.syncFromBody();
+      }
+      return Math.hypot(taxi.body.translation().x, taxi.body.translation().z);
+    };
+    taxi.park();
+    expect(run(0, 600)).toBeLessThan(0.05);
+    expect(run(1, 60)).toBeGreaterThan(1);
+    physics.dispose();
+  });
 });

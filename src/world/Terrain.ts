@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildStreetParking } from './StreetParking';
 import { CG } from '../physics/collisionGroups';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { GreenZoneDef, GreenZoneKind, MapDefinition } from './mapData';
@@ -564,6 +565,11 @@ export function buildTerrain(
   const parkingLots = buildParkingLots(map);
   if (parkingLots) {
     group.add(parkingLots);
+  }
+
+  const streetParking = buildStreetParking(map);
+  if (streetParking) {
+    group.add(streetParking);
   }
 
   // Drape infinite-resolution analytic GLSL vector roads onto the exact same heightmap!

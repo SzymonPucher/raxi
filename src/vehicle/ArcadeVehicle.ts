@@ -133,6 +133,9 @@ export class ArcadeVehicle {
   public resetHoldTimer = 0;
   public distanceDriven = 0;
 
+  /** Where the car stands with its parking brake on, or null while it is free to roll */
+  private parkedAt: { x: number; z: number } | null = null;
+
   // Visual helpers
   public visualRoll = 0;
   public visualPitch = 0;
@@ -226,7 +229,29 @@ export class ArcadeVehicle {
     this.collider.setCollisionGroups(makeCollisionGroups(CG.PLAYER, filter));
   }
 
+  /** Keeps the car from rolling downhill until the player first drives off or something pushes it. */
+  park(): void {
+    const p = this.body.translation();
+    this.parkedAt = { x: p.x, z: p.z };
+  }
+
+  private holdWhileParked(throttle: number, brake: number): void {
+    if (!this.parkedAt) return;
+    const p = this.body.translation();
+    if (throttle > 0.05 || brake > 0.05 || Math.hypot(p.x - this.parkedAt.x, p.z - this.parkedAt.z) > 0.15) {
+      this.parkedAt = null;
+      return;
+    }
+    const v = this.body.linvel();
+    const w = this.body.angvel();
+    this.body.setTranslation({ x: this.parkedAt.x, y: p.y, z: this.parkedAt.z }, true);
+    this.body.setLinvel({ x: 0, y: v.y, z: 0 }, true);
+    this.body.setAngvel({ x: w.x, y: 0, z: w.z }, true);
+    this.velocity.set(0, v.y, 0);
+  }
+
   setPositionAndYaw(x: number, y: number, z: number, yaw = 0): void {
+    this.parkedAt = null;
     this.body.setTranslation({ x, y, z }, true);
     this.body.setRotation(
       { x: 0, y: Math.sin(yaw * 0.5), z: 0, w: Math.cos(yaw * 0.5) },
@@ -457,6 +482,7 @@ export class ArcadeVehicle {
     const brake = options.allowControl ? input.brake : 0;
     const steerInput = options.allowControl ? input.steer : 0;
     const handbrake = options.allowControl ? input.handbrake : false;
+    this.holdWhileParked(throttle, brake);
 
     this.forwardSpeed = this.velocity.dot(this.forwardDir);
     this.lateralSpeed = this.velocity.dot(this.rightDir);

@@ -585,6 +585,7 @@ export class Game {
     // Spawn taxi at active map's starting road position
     const spawn = this.getMapSpawn();
     this.vehicle.setPositionAndYaw(spawn.x, spawn.y, spawn.z, spawn.yaw);
+    this.vehicle.park();
     this.chaseCam.snapToVehicle(this.vehicle);
 
     // Spawn initial batch of waiting passengers around downtown

@@ -435,8 +435,8 @@ export const MIKOLOW_CENTER_INFRASTRUCTURE: SectorInfrastructureDef = {
     { style: 'concrete_barrier', points: [[-218.3, -220.6], [-227, -228.9]], height: 0.9 },
     // ul. Kolejowa station sidewalk railing (m_792->m_808)
     { style: 'pedestrian_railing', points: [[-224.2, -214.5], [-232.9, -222.7]], height: 1.05, color: 0x9aa3ad },
-    // ul. Kolejowa railway-side barrier (m_808->m_771)
-    { style: 'concrete_barrier', points: [[-236.2, -237.5], [-253.4, -253.5], [-270.6, -269.5]], height: 0.9 },
+    // ul. Kolejowa railway-side barrier (m_808->m_771), from the end of the Kolejowa 2 car park
+    { style: 'concrete_barrier', points: [[-255.9, -255.8], [-270.6, -269.5]], height: 0.9 },
     // ul. Kolejowa station sidewalk railing (m_808->m_771)
     { style: 'pedestrian_railing', points: [[-242, -231.2], [-259.2, -247.3], [-276.4, -263.3]], height: 1.05, color: 0x9aa3ad },
     // ul. Świętego Wojciecha bollards (m_612->m_677)

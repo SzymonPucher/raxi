@@ -1,8 +1,9 @@
-import { LandmarkFootprintPart, ParkingLotDef } from '../mapData';
+import { LandmarkFootprintPart, ParkingLotDef, BayRowDef } from '../mapData';
 
 export interface LandmarkShapeSpec {
   footprintParts: LandmarkFootprintPart[];
   parkingLots?: ParkingLotDef[];
+  bayRows?: BayRowDef[];
 }
 
 /**
@@ -1212,6 +1213,19 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     ],
   },
   dworzec_pkp: {
+    // Car park of ul. Kolejowa 2: eight bays (the first for disabled drivers) between the street and
+    // the office, from OpenStreetMap way 1376523841, squared up to the game's street edge m_808->m_771
+    bayRows: [
+      {
+        origin: [-238.76, -238.78],
+        along: [-0.73206, -0.68124],
+        inward: [0.68124, -0.73206],
+        bayWidths: [3.6, 2.6, 2.6, 2.6, 2.6, 2.6, 2.6, 2.6],
+        depth: 5.1,
+        disabledBays: [0],
+        paving: { side: 1.5, behind: [2.05, 1.1] },
+      },
+    ],
     footprintParts: [
       {
         polygon: [[-321.8, -226.9], [-315.3, -222.2], [-317.1, -219.8], [-314.3, -217.7], [-318.7, -211.7], [-328.9, -198], [-330.3, -199], [-332.6, -195.8], [-331.1, -194.7], [-335.2, -189.1], [-338.1, -191.3], [-339.8, -189], [-344.7, -192.7], [-346.2, -193.8], [-341, -200.9], [-335.4, -208.5], [-335.1, -208.9], [-332.1, -213], [-327.5, -219.2]],

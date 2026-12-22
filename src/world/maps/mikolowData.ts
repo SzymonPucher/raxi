@@ -12,6 +12,7 @@ import {
   SidewalkSpot,
 } from '../mapData';
 import { DistrictId, RoadEdge, RoadGraph, RoadNode, RoadType } from '../RoadGraph';
+import { bayRowOutline } from '../StreetParking';
 import { createMikolowHeightMap, MIKOLOW_WORLD_HALF_SIZE } from './mikolowHeight';
 import { MIKOLOW_LANDMARK_SHAPES } from './mikolowLandmarkShapes';
 import {
@@ -6503,6 +6504,7 @@ export function createMikolowMapDefinition(): MapDefinition {
         ...p,
         polygon: p.polygon.map(([px, pz]) => [px, pz] as [number, number]),
       })),
+      bayRows: shape.bayRows,
       parkingLots: shape.parkingLots?.map((l) => ({
         ...l,
         polygon: l.polygon.map(([px, pz]) => [px, pz] as [number, number]),
@@ -6515,7 +6517,9 @@ export function createMikolowMapDefinition(): MapDefinition {
   for (const lm of landmarks) {
     for (const p of lm.footprintParts ?? []) reservedPolygons.push(p.polygon);
     for (const l of lm.parkingLots ?? []) reservedPolygons.push(l.polygon);
+    for (const r of lm.bayRows ?? []) reservedPolygons.push(bayRowOutline(r));
   }
+  const bayOutlines = landmarks.flatMap((lm) => (lm.bayRows ?? []).map(bayRowOutline));
   const footprintPolygons = landmarks.flatMap((lm) => (lm.footprintParts ?? []).map((p) => p.polygon));
   /** True if a landmark's real outline covers a good part of this building, whatever its rotation. */
   const isCoveredByLandmark = (x: number, z: number, w: number, d: number, rotY: number): boolean => {
@@ -6777,6 +6781,12 @@ export function createMikolowMapDefinition(): MapDefinition {
       const sideW = side > 0 ? rightW : leftW;
       if (sideW <= 0) continue;
       const offset = e.width * 0.5 + Math.min(2.2, Math.max(0.7, sideW * 0.55));
+      // Nobody waits for a taxi in a parking bay: use the other pavement there
+      if (
+        bayOutlines.some((p) => pointInPolygon(a.x + dx * t + rx * offset * side, a.z + dz * t + rz * offset * side, p))
+      ) {
+        side = -side;
+      }
       const sx = a.x + dx * t + rx * offset * side;
       const sz = a.z + dz * t + rz * offset * side;
 
@@ -6815,8 +6825,8 @@ export function createMikolowMapDefinition(): MapDefinition {
   return {
     id: 'mikolow',
     displayName: 'Mikołów, Poland',
-    // Spawn on Rynek / ul. św. Wojciecha in the right-hand lane facing East toward Bazylika św. Wojciecha
-    spawn: { x: 63.4, z: 124.7, yaw: 2.9309 },
+    // Spawn parked in a bay of the ul. Kolejowa 2 car park by the railway station, facing the street
+    spawn: { x: -244.35, z: -247.60, yaw: 2.3921 },
     graph,
     heightMap,
     landmarks,
