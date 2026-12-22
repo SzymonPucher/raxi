@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildStreetParking } from './StreetParking';
 import { CG } from '../physics/collisionGroups';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { GreenZoneDef, GreenZoneKind, MapDefinition } from './mapData';
@@ -201,8 +202,8 @@ function buildParkingLots(map: MapDefinition): THREE.Group | null {
   const linePos: number[] = [];
   const lineIdx: number[] = [];
 
-  const asphaltLift = 0.12;
-  const lineLift = 0.16;
+  const asphaltLift = 0.065;
+  const lineLift = 0.105;
 
   // Subdivide any triangle whose longest edge > 12m so asphalt conforms smoothly to rolling hills
   const pushSubdividedTri = (
@@ -352,14 +353,14 @@ function buildParkingLots(map: MapDefinition): THREE.Group | null {
         const centerOk = isWellInside(sx, sz);
         if (centerOk) {
           if (prevSpine) {
-            pushLineStrip(prevSpine[0], prevSpine[1], sx, sz, 0.25);
+            pushLineStrip(prevSpine[0], prevSpine[1], sx, sz, 0.16);
           }
           prevSpine = [sx, sz];
           if (isWellInside(tx0, tz0)) {
-            pushLineStrip(sx, sz, tx0, tz0, 0.25);
+            pushLineStrip(sx, sz, tx0, tz0, 0.15);
           }
           if (isWellInside(tx1, tz1)) {
-            pushLineStrip(sx, sz, tx1, tz1, 0.25);
+            pushLineStrip(sx, sz, tx1, tz1, 0.15);
           }
         } else {
           prevSpine = null;
@@ -564,6 +565,11 @@ export function buildTerrain(
   const parkingLots = buildParkingLots(map);
   if (parkingLots) {
     group.add(parkingLots);
+  }
+
+  const streetParking = buildStreetParking(map);
+  if (streetParking) {
+    group.add(streetParking);
   }
 
   // Drape infinite-resolution analytic GLSL vector roads onto the exact same heightmap!

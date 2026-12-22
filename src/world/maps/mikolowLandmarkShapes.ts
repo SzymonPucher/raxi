@@ -1,8 +1,9 @@
-import { LandmarkFootprintPart, ParkingLotDef } from '../mapData';
+import { LandmarkFootprintPart, ParkingLotDef, BayRowDef } from '../mapData';
 
 export interface LandmarkShapeSpec {
   footprintParts: LandmarkFootprintPart[];
   parkingLots?: ParkingLotDef[];
+  bayRows?: BayRowDef[];
 }
 
 /**
@@ -1212,11 +1213,17 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     ],
   },
   dworzec_pkp: {
-    // Park and Ride car park on the north-east side of ul. Kolejowa, next to the station
-    parkingLots: [
+    // Car park of ul. Kolejowa 2: eight bays (the first for disabled drivers) between the street and
+    // the office, from OpenStreetMap way 1376523841, squared up to the game's street edge m_808->m_771
+    bayRows: [
       {
-        polygon: [[-219.2, -230.3], [-210.6, -213.3], [-194.6, -221.4], [-203.1, -238.4]],
-        stallAngle: 1.1053,
+        origin: [-238.76, -238.78],
+        along: [-0.73206, -0.68124],
+        inward: [0.68124, -0.73206],
+        bayWidths: [3.6, 2.6, 2.6, 2.6, 2.6, 2.6, 2.6, 2.6],
+        depth: 5.1,
+        disabledBays: [0],
+        paving: { side: 1.5, behind: [2.05, 1.1] },
       },
     ],
     footprintParts: [
