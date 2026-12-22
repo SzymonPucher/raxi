@@ -30,16 +30,18 @@ from shapely.ops import nearest_points, unary_union
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+from corrections import load
 from details import Details
-from ground import CUT_LEFT, DATUM, FINE, HALF, PATH_FROM, PATH_LEFT, PATH_TO, WATER_LEVEL, Ground
+from ground import COARSE, CUT_LEFT, DATUM, FINE, PATH_FROM, PATH_LEFT, PATH_TO, WATER_LEVEL, X0, X1, Z0, Z1, Ground, grid_points
 from groundworks import Groundworks
 from houses import plan_buildings
 from kit import PANELS
-from landmarks import Landmark, bell_tower
-from meshkit import MATERIALS, Model, linear
+from landmarks import Landmark
+from meshkit import MATERIALS, Model
+from places import all_places, replaced
 from plots import Furniture, Greenery, Plots
 from shells import draw_building
-from streets import DRIVABLE, EDGE_LIMIT, Streets
+from streets import DRIVABLE, VILLAGE, Streets
 from textures import OUT, STREET_NAMES
 
 CELL = 200
@@ -62,7 +64,11 @@ PLACES = [
     ('swietlica', 'Świetlica i OSP Czernica', 'hall', (77.0, 239.0), 'Odrzańska', 7),
     ('osiedle', 'Osiedle przy Wojska Polskiego', 'block_estate', (385.0, 20.0), 'Wojska Polskiego', 15),
     ('barn', 'Stara stodoła', 'hall', (-5.7, 168.6), 'Wrocławska', 9),
+    ('centrum_ogrodnicze', 'Centrum Ogrodnicze, Główna 2', 'retail_center', (-1378.0, -567.5), 'Główna', 5),
+    ('swietlica_jeszkowice', 'Świetlica w Jeszkowicach', 'hall', (-1333.0, -946.0), 'Główna', 6),
 ]
+# Addresses that always have a passenger spot; the others are drawn from the whole village.
+ALWAYS = {('Jana Pawła II', '3'), ('Truskawkowa', '8')}
 # Workshops of the village, each with a bay to drive into: name, (x, z) wanted, street.
 GARAGES = [
     ('garage_wroclawska', 'Auto Naprawa, Wrocławska', (-92, 84), 'Wrocławska'),
@@ -76,7 +82,7 @@ RAMPS = [('Skocznia w polu przy Gajowej', (-905, -330)), ('Nasyp za stacją', (-
 
 # Half width and half depth of the street furniture that stops a car.
 BLOCKING = {
-    'pole_power': (0.13, 0.13), 'pole_low': (0.13, 0.13), 'lamp_street': (0.11, 0.11), 'lamp_modern': (0.09, 0.09), 'rail_mast': (0.2, 0.2),
+    'pole_power': (0.13, 0.13), 'pole_low': (0.13, 0.13), 'pole_lamp': (0.13, 0.13), 'pylon': (2.0, 2.0), 'lamp_street': (0.11, 0.11), 'lamp_modern': (0.09, 0.09), 'rail_mast': (0.2, 0.2),
     'transformer_box': (1.3, 1.3), 'crossing_gate': (0.3, 0.3), 'crossing_signal': (0.08, 0.08), 'planter': (0.6, 0.6), 'topiary': (0.35, 0.35),
     'info_board': (1.0, 0.1), 'flagpole': (0.06, 0.06), 'grave': (0.45, 0.95), 'grave_light': (0.42, 0.9), 'goal': (3.7, 0.1), 'swing': (1.7, 0.8),
     'slide': (0.6, 1.2), 'trampoline': (1.5, 1.5), 'woodpile': (1.2, 0.4), 'garden_set': (0.8, 0.8),
@@ -166,22 +172,22 @@ def clear_spot(wanted, half_w, half_d, yaw, blocked, reach=60, way=None):
     raise ValueError(f'no free place near {wanted}')
 
 
-def ground_picture(streets, ground, data, size=2048):
+def ground_picture(streets, ground, data, height=2048):
     """Paints the open ground from the satellite classes, softened, with worn verges."""
-    classes = np.asarray(Image.open(os.path.join(HERE, 'ground_classes.png')))
-    k = size / (2 * HALF)
-    x = np.clip(((np.arange(size) + 0.5) / k - HALF + 1200) / 1.5, 0, classes.shape[1] - 1).astype(int)
-    z = ((np.arange(size) + 0.5) / k - HALF + 720) / 1.5
-    inside = (z >= 0) & (z < classes.shape[0])
-    grid = classes[np.clip(z, 0, classes.shape[0] - 1).astype(int)][:, x]
-    grid = np.where(inside[:, None], grid, 0)
-    base = Image.new('L', (size, size), 0)
+    k = height / (Z1 - Z0)
+    size = round((X1 - X0) * k), height
+    # The classes cover the whole map, one pixel for every 1.5 m.
+    grid = np.asarray(Image.open(os.path.join(HERE, 'ground_classes.png')).resize(size, Image.NEAREST))
+    base = Image.new('L', size, 0)
     draw = ImageDraw.Draw(base)
+
+    def pixels(coords):
+        return [((a - X0) * k, (b - Z0) * k) for a, b in coords]
 
     def fill(polygon, value):
         for p in shapely.get_parts(polygon):
             if p.geom_type == 'Polygon':
-                draw.polygon([((a + HALF) * k, (b + HALF) * k) for a, b in p.exterior.coords], fill=value)
+                draw.polygon(pixels(p.exterior.coords), fill=value)
     kinds = {'farmland': 3, 'farmyard': 2, 'forest': 6, 'wood': 6, 'scrub': 2, 'meadow': 1, 'grass': 1, 'orchard': 1, 'allotments': 1, 'cemetery': 5, 'railway': 2, 'industrial': 1, 'residential': 1}
     for a in sorted((a for a in data['areas'] if a['shape'] == 'poly'), key=lambda a: -Polygon(a['pts']).area):
         kind = kinds.get(a['cls']) or kinds.get(a['sub'])
@@ -198,7 +204,7 @@ def ground_picture(streets, ground, data, size=2048):
     rng = np.random.default_rng(3)
 
     def cloud(cells):
-        a = Image.fromarray((rng.random((cells, cells)) * 255).astype(np.uint8)).resize((size, size), Image.BICUBIC)
+        a = Image.fromarray((rng.random((cells, cells)) * 255).astype(np.uint8)).resize(size, Image.BICUBIC)
         return np.asarray(a, np.float32) / 255 - 0.5
     img = np.stack([np.asarray(Image.fromarray(img[..., c].astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6)), np.float32) for c in range(3)], 2)
     tone = 1 + cloud(48) * 0.20 + cloud(220) * 0.22
@@ -207,18 +213,18 @@ def ground_picture(streets, ground, data, size=2048):
     img[..., 0] *= 1 + warm
     img[..., 2] *= 1 - warm
     # Worn, sandy strips beside the streets; shade under the trees.
-    mask = Image.new('L', (size, size), 0)
+    mask = Image.new('L', size, 0)
     draw = ImageDraw.Draw(mask)
     for w, line, *_ in streets.pieces:
         if w['cls'] in DRIVABLE or w['cls'] in ('service', 'track'):
-            draw.line([((a + HALF) * k, (b + HALF) * k) for a, b in line.coords], fill=150, width=round(8.5 * k))
+            draw.line(pixels(line.coords), fill=150, width=round(8.5 * k))
     worn = np.asarray(mask.filter(ImageFilter.GaussianBlur(1.3)), np.float32)[..., None] / 255
     img = img * (1 - worn) + np.array([118, 126, 74], np.float32) * tone[..., None] * worn
     for bank, colour in ((ground.water.buffer(7), (104, 100, 66)), (ground.water.buffer(1), (72, 74, 54))):
-        mask = Image.new('L', (size, size), 0)
+        mask = Image.new('L', size, 0)
         draw = ImageDraw.Draw(mask)
         for p in shapely.get_parts(bank):
-            draw.polygon([((a + HALF) * k, (b + HALF) * k) for a, b in p.exterior.coords], fill=255)
+            draw.polygon(pixels(p.exterior.coords), fill=255)
         m = np.asarray(mask.filter(ImageFilter.GaussianBlur(2)), np.float32)[..., None] / 255
         img = img * (1 - m) + np.array(colour, np.float32) * m
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
@@ -316,16 +322,15 @@ def main():
 
     def log(*what):
         print(f'{time.time() - start:5.1f}s', *what)
-    data = json.load(open(os.path.join(HERE, 'map_data.json')))
-    survey = json.load(open(os.path.join(HERE, 'survey.json')))
+    data, survey = load()
     ground = Ground(data)
     streets = Streets(data, ground)
-    buildings = plan_buildings(data, survey, streets, ground)
+    buildings = [b for b in plan_buildings(data, survey, streets, ground) if not replaced(b)]
+    places = all_places(ground)
     log('planned', len(buildings), 'buildings')
 
-    rails = [LineString(w['pts']).intersection(box(-1200, -1200, 1200, 1200)) for w in data['ways'] if w['kind'] != 'road']
+    rails = [LineString(w['pts']).intersection(box(X0, Z0, X1, Z1)) for w in data['ways'] if w['kind'] != 'road']
     rail_zone = unary_union([r.buffer(4.5) for r in rails])
-    square = Polygon(next(a['pts'] for a in data['areas'] if a['cls'] == 'square')) if any(a['cls'] == 'square' for a in data['areas']) else Point(BELL).buffer(9)
     bell = box(BELL[0] - 1.7, BELL[1] - 1.7, BELL[0] + 1.7, BELL[1] + 1.7)
 
     # Garages and ramps need free ground, so they are placed before anything grows there.
@@ -353,12 +358,13 @@ def main():
         x, z, body = clear_spot(wanted, 5, 16, yaw, unary_union([taken, *reserved]))
         reserved.append(body)
         ramps.append(dict(id=f'ramp_{i + 1}', x=round(x, 2), y=0, z=round(z, 2), width=5.5, length=9, height=2.1, yaw=round(yaw, 3), label=label))
-    keep_clear = [rail_zone, bell.buffer(1.2), *reserved]
+    keep_clear = [rail_zone, bell.buffer(1.2), *reserved, *[p.area for p in places]]
     log('garages', [(g['x'], g['z']) for g in garages], 'ramps', [(r['x'], r['z']) for r in ramps])
 
     plots = Plots(data, streets, buildings, ground, keep_clear)
     greenery = Greenery(data, survey, streets, plots, buildings, ground, keep_clear)
     furniture = Furniture(data, streets, plots, ground)
+    furniture.leave(unary_union([p.area for p in places]))
     details = Details(data, streets, plots, greenery, furniture, buildings, ground, keep_clear, BELL)
     log(len(plots.fences), 'fences', len(greenery.trees), 'trees', len(furniture.items), 'street items')
 
@@ -371,6 +377,9 @@ def main():
         works.lay(area, ('Pavers', '9a938b'), 0.05, angle=g['yaw'])
     for area, colour in details.lines:
         works.lay(area, ('Plain', colour), 0.03, decal=True)
+    for place in places:
+        for area, look, lift, angle, decal in place.paving:
+            works.lay(area, look, lift, angle=angle, decal=decal)
     log('streets and rails')
 
     boxes = [(x, (y0 + y1) / 2, z, half, (y1 - y0) / 2, thick, yaw) for x, z, half, thick, yaw, y0, y1 in works.wall_boxes]
@@ -393,7 +402,12 @@ def main():
     level = lambda x, z: float(ground.top(np.array([x]), np.array([z]))[0])
     parts.append(('lm_bell_tower', BELL[0], level(*BELL) + 0.1, BELL[1], 0.35, 0.0, 1, 1, 1, 'ffffff'))
     boxes.append((BELL[0], level(*BELL) + 2, BELL[1], 1.7, 2.6, 1.7, 0.35))
-    for fences, height_at in ((plots.fences, ground.top), (plots.bridge_rails, ground.natural)):
+    for place in places:
+        parts += place.parts
+        boxes += place.boxes
+        furniture.wires += place.wires
+        furniture.parked += [(round(x, 2), round(furniture.top(x, z), 2), round(z, 2), round(yaw, 3), model, colour) for x, z, yaw, model, colour in place.cars]
+    for fences, height_at in ((plots.fences + [f for p in places for f in p.fences], ground.top), (plots.bridge_rails, ground.natural)):
         panels, fence_boxes = fence_panels(fences, height_at)
         parts += panels
         boxes += fence_boxes
@@ -446,11 +460,10 @@ def main():
 
 def heights(ground):
     """Coarse 48 m grid in centimetres plus the 4 m cells that differ from it."""
-    ticks = np.arange(-HALF, HALF + 1, FINE)
-    x, z = np.meshgrid(ticks, ticks)
+    x, z = grid_points(FINE)
     off = np.abs(ground.fine - ground.natural(x, z)) > 0.011
     flat = np.nonzero(off.ravel())[0]
-    return dict(datum=DATUM, coarse=np.round(ground.coarse * 100).astype(int).ravel().tolist(),
+    return dict(area=[X0, X1, Z0, Z1], coarseCell=COARSE, fineCell=FINE, datum=DATUM, coarse=np.round(ground.coarse * 100).astype(int).ravel().tolist(),
                 at=np.diff(flat, prepend=0).tolist(), to=np.round(ground.fine.ravel()[flat] * 100).astype(int).tolist(),
                 fineTiles=np.nonzero(ground.fine_tiles.ravel())[0].tolist())
 
@@ -513,7 +526,7 @@ def graph(data, streets, ground):
     shapely.prepare(blocked)
 
     def add(x, z, i, address, place=None, gap=17):
-        if any(math.hypot(x - s[0], z - s[1]) < gap for s in spots) or max(abs(x), abs(z)) > 1120 or shapely.contains_xy(blocked, x, z):
+        if any(math.hypot(x - s[0], z - s[1]) < gap for s in spots) or not VILLAGE.contains(Point(x, z).buffer(16)) or shapely.contains_xy(blocked, x, z):
             return False
         y = float(ground.surface(np.array([x]), np.array([z]))[0])
         if float(ground.natural(np.array([x]), np.array([z]))[0]) - y > 0.5:        # nobody waits down in the underpass
@@ -528,8 +541,9 @@ def graph(data, streets, ground):
                            curbX=round(x, 2), curbZ=round(z, 2)))
         add(x, z, i, name, pid, 6)
     rng = random.Random(11)
-    homes = [a for a in data['addresses'] if a['town'] in (None, 'Czernica') and a['street'] and max(abs(a['at'][0]), abs(a['at'][1])) < 1110]
+    homes = [a for a in data['addresses'] if a['town'] in (None, 'Czernica', 'Jeszkowice') and a['street'] and VILLAGE.contains(Point(a['at']).buffer(26))]
     rng.shuffle(homes)
+    homes.sort(key=lambda a: (a['street'], a['number']) not in ALWAYS)
     for a in homes:
         i, x, z = curb(*a['at'], a['street'])
         if math.hypot(x - a['at'][0], z - a['at'][1]) < 60:

@@ -7,7 +7,8 @@ import shapely
 from shapely.geometry import LineString, MultiLineString, MultiPoint, Point, Polygon, box
 from shapely.ops import linemerge, substring, unary_union
 
-from streets import DRIVABLE, spec
+from ground import SHORE, X0, X1, Z0, Z1, RoadFrame
+from streets import DRIVABLE, MAIN_ROAD, VILLAGE, spec
 from textures import STREET_NAMES
 
 # Fence styles seen on each street in Street View, as (style, tint, weight).
@@ -31,11 +32,18 @@ STREET_FENCES = {
     'Spokojna': [('picket_metal', '7a4032', 4), ('mesh', '4f6b52', 3), ('hedge', '', 2)],
     'Polna': [('mesh', '6d7470', 6), ('picket_metal', '3a3d41', 2), ('hedge', '', 2)],
     'Plac Jana Pawła II': [('picket_metal', '3a3d41', 4), ('concrete', 'b9b6ae', 3), ('sheet', '8c2f27', 2), ('hedge', '', 2)],
+    'Jelczańska': [('picket_metal', '3a3d41', 4), ('hedge', '', 4), ('mesh', '6d7470', 3), ('concrete', 'e4e2db', 3), ('picket_wood', '5a3a28', 2)],
+    'Główna': [('mesh', '55595c', 5), ('slats', '8f9396', 3), ('picket_wood', '5a3a28', 3), ('picket_metal', '3a3d41', 3), ('hedge', '', 2), ('concrete', 'c9c6bd', 2)],
+    'Szkolna': [('picket_metal', '3a3d41', 4), ('mesh', '6d7470', 4), ('hedge', '', 4)],
+    'Truskawkowa': [('mesh', '4f6b52', 5), ('picket_metal', '3a3d41', 4), ('hedge', '', 4), ('picket_wood', '9a958c', 2)],
+    'Wiejska': [('mesh', '6d7470', 4), ('hedge', '', 3), ('picket_wood', '8a8378', 2)],
+    'Ciepła': [('hedge', '', 6), ('mesh', '4f6b52', 3)],
 }
 HEIGHTS = {'picket_metal': 1.35, 'picket_wood': 1.4, 'mesh': 1.5, 'hedge': 1.8, 'concrete': 1.75, 'slats': 1.45,
-           'gabion': 1.4, 'slab_wall': 1.5, 'sheet': 1.8, 'security': 2.4, 'bars': 1.6}
+           'gabion': 1.4, 'slab_wall': 1.5, 'sheet': 1.8, 'security': 2.4, 'bars': 1.6, 'rail_safety': 1.1}
 NEW = {'Gajowa', 'Klonowa', 'Dębowa', 'Promienna', 'Spacerowa', 'Poziomkowa', 'Jagodowa', 'Malinowa', 'Jeżynowa',
-       'Kwiatowa', 'Diamentowa', 'Jabłoniowa', 'Tęczowa', 'Słoneczna', 'Radosna', 'Pogodna', None}
+       'Kwiatowa', 'Diamentowa', 'Jabłoniowa', 'Tęczowa', 'Słoneczna', 'Radosna', 'Pogodna', 'Wspólna', 'Sezamkowa', 'Cukierkowa',
+       'Orzechowa', None}
 PLATES = {'Plac Jana Pawła II': 'pl. Jana Pawła II', 'Jana Kochanowskiego': 'ul. Kochanowskiego', 'Mikołaja Reja': 'ul. Reja',
           'Świętego Brata Alberta Adama Chmielowskiego': 'ul. św. Brata Alberta',
           **{name[4:]: name for name in STREET_NAMES if name.startswith('ul. ')}}
@@ -255,7 +263,7 @@ class Plots:
             if a['shape'] != 'line' or a['cls'] not in ('fence', 'hedge', 'wall'):
                 continue
             x, z = a['pts'][0]
-            if max(abs(x), abs(z)) > 1100 or (a['cls'] == 'fence' and x < -560 and z > -260 and z < -80):
+            if not VILLAGE.contains(Point(x, z).buffer(36)) or (a['cls'] == 'fence' and x < -560 and z > -260 and z < -80):
                 continue
             if a['cls'] == 'hedge':
                 add('hedge', '', a['pts'], 2.0)
@@ -282,6 +290,10 @@ class Plots:
             self.fence('rail_white', 'f2f2ee', LineString(frame.offset(np.linspace(a, b, 14), -12.6)), 1.05)
         for a, b in ((545, 592), (848, 885)):
             add('rail_white', 'f2f2ee', frame.offset(np.linspace(a, b, 12), 5.8 if a > 800 else -5.0), 1.05)
+        # White and red railings between the sidewalk and the ditch of Główna, and at its corner with Jelczańska.
+        street = RoadFrame(self.streets.line_of('Główna'))
+        for d, a, b in ((5.3, 84, 108), (5.3, 121, 152), (5.3, 180, 206), (5.3, 243, 263), (5.3, 305, 333), (-3.7, 16, 43)):
+            add('rail_safety', '', street.offset(np.linspace(a, b, 8), d))
         # Light blue railings on the culverts of Spokojna.
         for z in (60, 120, 180):
             for w, line, *_ in self.streets.pieces:
@@ -301,7 +313,7 @@ class Greenery:
     def __init__(self, data, survey, streets, plots, buildings, ground, keep_clear):
         rng = random.Random(55010)
         blocked = unary_union([streets.driven.buffer(0.7), streets.walk.buffer(0.35), streets.built.buffer(0.9),
-                               ground.water.buffer(1), ground.cut.buffer(0.5), *[d.buffer(0.4) for d, *_ in plots.drives],
+                               ground.water.buffer(SHORE), ground.cut.buffer(0.5), *[d.buffer(0.4) for d, *_ in plots.drives],
                                *keep_clear])
         shapely.prepare(blocked)
         self.trees = []       # (kind, x, z, scale, yaw)
@@ -313,7 +325,7 @@ class Greenery:
                        for a, b in taken.get((cx + i, cz + j), ()))
 
         def plant(kind, x, z, scale, gap=1.4):
-            if max(abs(x), abs(z)) > 1175 or not free(x, z, gap):
+            if not (X0 + 25 < x < X1 - 25 and Z0 + 25 < z < Z1 - 25) or not free(x, z, gap):
                 return
             taken.setdefault((int(x // 4), int(z // 4)), []).append((x, z))
             self.trees.append((kind, round(x, 2), round(z, 2), round(scale, 2), round(rng.random() * 6.283, 2)))
@@ -330,14 +342,14 @@ class Greenery:
             else:
                 kind = rng.choices(['maple', 'oak', 'birch', 'fruit', 'willow'], [5, 3, 3, 4 if r < 2.6 else 0, 1])[0]
                 plant(kind, x, z, 0.5 + r * 0.19)
-        seen = box(-1200, -640, 1200, 420)
+        seen = box(-1200, -640, 1200, 420).union(box(X0, Z0, -1100, -215))
         roads = unary_union([line for w, line, *_ in streets.pieces if w['cls'] in DRIVABLE])
         shapely.prepare(roads)
         surveyed = shapely.STRtree([Point(t[0], t[1]) for t in spots])
         for a in data['areas']:
             if a['layer'] != 'land' or a['shape'] != 'poly' or a['cls'] not in ('forest', 'wood', 'scrub'):
                 continue
-            area = Polygon(a['pts'], a.get('holes')).buffer(0).intersection(box(-1170, -1170, 1170, 1170)).difference(blocked)
+            area = Polygon(a['pts'], a.get('holes')).buffer(0).intersection(box(X0 + 30, Z0 + 30, X1 - 30, Z1 - 30)).difference(blocked)
             if area.is_empty:
                 continue
             step = 8.0 if a['cls'] != 'scrub' else 6.5
@@ -384,8 +396,12 @@ class Furniture:
         'Miła': (-1, 40, 'lamp_modern'), 'Radosna': (1, 40, 'lamp_modern'), 'Słoneczna': (1, 40, 'lamp_modern'),
         'Polna': (1, 44, 'lamp_street'), 'Poprzeczna': (1, 44, 'lamp_street'), 'Wiosenna': (1, 40, 'lamp_modern'),
         'Mikołaja Reja': (1, 42, 'lamp_street'), 'Ogrodowa': (1, 42, 'lamp_modern'), 'Jabłoniowa': (1, 40, 'lamp_modern'),
-        'Szkolna': (1, 36, 'lamp_modern'),
+        'Wspólna': (1, 40, 'lamp_modern'),
     }
+    OVERHEAD = [  # street, metres to the right of its centre line, first and last pole along it, model
+        ('Wrocławska', 6.6, 150, 1640, 'pole_low'), ('Jelczańska', 6.6, 172, 670, 'pole_lamp'), ('Główna', -4.4, 48, 780, 'pole_lamp'),
+        ('Szkolna', 3.3, 14, 340, 'pole_lamp'),
+    ]
 
     def __init__(self, data, streets, plots, ground):
         self.items = []       # (asset, x, y, z, yaw, scale, tint)
@@ -409,6 +425,12 @@ class Furniture:
 
     def put(self, asset, x, z, yaw, scale=1.0, tint='ffffff', lift=0.0):
         self.items.append((asset, round(x, 2), round(self.top(x, z) + lift, 2), round(z, 2), round(yaw, 3), scale, tint))
+
+    def leave(self, area):
+        """Takes away what stands or parks inside `area`."""
+        shapely.prepare(area)
+        self.items = [i for i in self.items if not shapely.contains_xy(area, i[1], i[3])]
+        self.parked = [p for p in self.parked if not shapely.contains_xy(area, p[0], p[2])]
 
     def _lamps(self):
         self.lamps = []
@@ -435,7 +457,7 @@ class Furniture:
         for a in data['infra']:
             if a['cls'] != 'minor_line' or a['shape'] != 'line':
                 continue
-            pts = [p for p in a['pts'] if max(abs(p[0]), abs(p[1])) < 1195]
+            pts = [p for p in a['pts'] if X0 + 5 < p[0] < X1 - 5 and Z0 + 5 < p[1] < Z1 - 5]
             for i, (x, z) in enumerate(pts):
                 if min((math.dist((x, z), p) for p in poles), default=9) > 1:
                     continue
@@ -451,26 +473,53 @@ class Furniture:
                     sag = 0.35 + n * 0.012
                     self.wires.append([(round(x0 + (x1 - x0) * t + nx * off, 2), round(y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), 2),
                                         round(z0 + (z1 - z0) * t + nz * off, 2)) for t in np.linspace(0, 1, 7)])
-        # Low-voltage line along the main road: concrete poles with four wires on the south side.
-        frame = self.ground.frame
+        self._pylons(towers)
+        for street, off, start, stop, pole in self.OVERHEAD:
+            self._overhead(street, off, start, stop, pole)
+
+    def _overhead(self, street, off, start, stop, pole):
+        """Low-voltage line along a street: concrete poles with four wires."""
+        frame = self.ground.frame if street == 'Wrocławska' else RoadFrame(self.streets.line_of(street))
+        side = math.copysign(1, off)
         last = None
-        for s in np.arange(150, 1640, 41.0):
-            if 600 < s < 850:
+        for s in np.arange(start, min(stop, frame.line.length - 1), 41.0):
+            if street == 'Wrocławska' and 600 < s < 850:
                 last = None
                 continue
-            for d in (6.6, 7.4, 8.2, -6.4):
+            for d in (off, off + side * 0.8, off + side * 1.6, side * 0.2 - off):
                 x, z = frame.offset(s, d)[0]
                 if not shapely.contains_xy(self.road, x, z) and Point(x, z).distance(self.streets.built) > 0.8:
                     break
+            if not VILLAGE.buffer(-4).contains(Point(x, z)):
+                last = None
+                continue
             x2, z2 = frame.offset(s + 1, d)[0]
-            self.put('pole_low', x, z, math.atan2(x2 - x, z2 - z))
+            # The lamp reaches out over the street.
+            self.put(pole, x, z, math.atan2(x2 - x, z2 - z) + (math.pi if d < 0 else 0))
             here = (x, self.top(x, z), z)
             if last:
-                for k, h in enumerate((8.1, 7.8, 7.5, 7.2)):
+                for h in (8.1, 7.8, 7.5, 7.2):
                     self.wires.append([(round(last[0] + (here[0] - last[0]) * t, 2),
                                         round(last[1] + (here[1] - last[1]) * t + h - 2.4 * t * (1 - t), 2),
                                         round(last[2] + (here[2] - last[2]) * t + 0.12, 2)) for t in np.linspace(0, 1, 6)])
             last = here
+
+    def _pylons(self, towers):
+        """The 110 kV line that crosses Jeszkowice from north to south."""
+        towers = sorted(towers, key=lambda p: p[1])
+        for i, (x, z) in enumerate(towers):
+            (ax, az), (bx, bz) = towers[max(0, i - 1)], towers[min(len(towers) - 1, i + 1)]
+            if X0 + 5 < x < X1 - 5 and Z0 + 5 < z < Z1 - 5:
+                self.put('pylon', x, z, math.atan2(bx - ax, bz - az))
+        for (x0, z0), (x1, z1) in zip(towers, towers[1:]):
+            n = math.dist((x0, z0), (x1, z1))
+            y0, y1 = self.top(x0, z0), self.top(x1, z1)
+            nx, nz = -(z1 - z0) / n, (x1 - x0) / n
+            for off, h in ((-3.1, 17.2), (3.1, 17.2), (-4.1, 20.6), (4.1, 20.6), (-2.7, 24.0), (2.7, 24.0), (0, 27.6)):
+                sag = 5.2 if off else 3.6
+                points = [(x0 + (x1 - x0) * t + nx * off, y0 + (y1 - y0) * t + h - sag * 4 * t * (1 - t), z0 + (z1 - z0) * t + nz * off)
+                          for t in np.linspace(0, 1, 11)]
+                self.wires.append([tuple(round(v, 2) for v in p) for p in points if X0 < p[0] < X1 and Z0 < p[2] < Z1])
 
     def _signs(self, data, rng):
         street_lines = [(w, LineString(w['pts'])) for w in self.streets.ways if w['cls'] in DRIVABLE]
@@ -479,9 +528,9 @@ class Furniture:
             for way in (1, -1):
                 sx, sz = x - uz * way * (width / 2 + 0.9) - ux * way * 2.6, z + ux * way * (width / 2 + 0.9) - uz * way * 2.6
                 self.put('sign_crossing', sx, sz, math.atan2(-ux * way, -uz * way))
-        main = self.ground.frame.line
+        main = self.streets.priority
         for w, line in street_lines:
-            if w['name'] == 'Wrocławska' or line.length < 15:
+            if w['name'] in MAIN_ROAD or line.length < 15:
                 continue
             for end in (0, 1):
                 tip = Point(line.coords[-end])
@@ -503,7 +552,7 @@ class Furniture:
             turn = math.pi if d > 0 else 0
             self.put(asset, x, z, math.atan2(x2 - x, z2 - z) + turn)
         for a in data['infra']:
-            if a['shape'] != 'at' or max(abs(v) for v in a['pts'][0]) > 1130:
+            if a['shape'] != 'at' or not VILLAGE.contains(Point(a['pts'][0]).buffer(6)):
                 continue
             x, z = a['pts'][0]
             if a['cls'] == 'fire_hydrant' and not shapely.contains_xy(self.road, x, z):
@@ -523,7 +572,7 @@ class Furniture:
                 half = 5.0 if n < 5 else n
                 self.put('sign_bus', p.x + ux * half + uz * 3.4, p.y + uz * half - ux * 3.4, yaw)
                 if math.hypot(x - 122, z - 171) > 12:
-                    model = 'shelter_glass' if x > 350 or z < -100 else 'shelter_stone'
+                    model = 'shelter_stone' if x < -1300 or (x <= 350 and z >= -100) else 'shelter_glass'
                     self.put(model, p.x + ux * (half + 1.6), p.y + uz * (half + 1.6), yaw)
                 self.put('bin_street', p.x + ux * (half + 0.6) - uz * 3.0, p.y + uz * (half + 0.6) + ux * 3.0, yaw)
 
@@ -609,17 +658,17 @@ class Furniture:
     def _railway(self, data):
         self.tracks = []
         for w in data['ways']:
-            if w['kind'] == 'road' or not LineString(w['pts']).intersects(box(-1190, -1190, 1190, 1190)):
+            if w['kind'] == 'road' or not LineString(w['pts']).intersects(box(X0 + 10, Z0 + 10, X1 - 10, Z1 - 10)):
                 continue
             dead = any(f[0][0] in ('is_abandoned', 'is_disused') for f in w['flags'])
-            line = LineString(w['pts']).intersection(box(-1195, -1195, 1195, 1195))
+            line = LineString(w['pts']).intersection(box(X0 + 5, Z0 + 5, X1 - 5, Z1 - 5))
             for g in lines_in(line):
                 if g.length > 8:
                     self.tracks.append((g.simplify(0.08), dead))
         live = [t for t, dead in self.tracks if not dead]
         rails = unary_union(live)
         main = max(live, key=lambda g: g.length)
-        for x in np.arange(-1150, 1151, 58.0):
+        for x in np.arange(X0 + 50, X1 - 49, 58.0):
             cut = LineString([(x, -700), (x + 0.01, 1190)]).intersection(rails)
             zs = sorted(p.y for p in shapely.get_parts(cut) if p.geom_type == 'Point')
             groups = []

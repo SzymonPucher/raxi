@@ -43,6 +43,12 @@ def minus(a, b):
     return a[0] - b[0], a[1] - b[1], a[2] - b[2]
 
 
+def towards(m, points, direction):
+    """Adds a face, turned so that it looks in `direction`."""
+    n = cross(minus(points[1], points[0]), minus(points[2], points[0]))
+    m.face(points if sum(a * b for a, b in zip(n, direction)) > 0 else points[::-1])
+
+
 class Model:
     def __init__(self, name=''):
         self.name = name
@@ -124,11 +130,14 @@ class Model:
         """A quad that shows the whole texture once; a is bottom left, then anticlockwise."""
         self.face([a, b, c, d], [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)])
 
-    def sign(self, name, a, b, c, d):
-        """A picture from the sign sheet; a is its bottom left corner, then anticlockwise."""
+    def sign(self, name, a, b, c, d, part=(0.0, 1.0)):
+        """A picture from the sign sheet; a is its bottom left corner, then anticlockwise.
+
+        `part` takes an upright slice of it, from left to right."""
         keep = self.surface, self.tile, self.colour, self.tinted
         self.paint('Signs')
         u0, v0, u1, v1 = SIGN_RECTS[name]
+        u0, u1 = u0 + (u1 - u0) * part[0], u0 + (u1 - u0) * part[1]
         self.face([a, b, c, d], [(u0, v1), (u1, v1), (u1, v0), (u0, v0)])
         self.surface, self.tile, self.colour, self.tinted = keep
 

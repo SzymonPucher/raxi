@@ -13,6 +13,8 @@ from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
+from streets import VILLAGE
+
 STOREY = 2.8
 
 # Built from their own models in landmarks.py; id prefix -> model.
@@ -57,6 +59,46 @@ OBSERVED = [
     ((138, -18), dict(wall='d8d9d4', type='F', floors=2, trim='74797c', wide=True)),
     ((-1014, -100), dict(wall='f2f1ed', roof='anthracite', floors=2)),
     ((-1032, -125), dict(wall='f2f1ed', roof='anthracite', floors=2)),
+    # Jeszkowice: Jelczańska
+    ((-1710, -572), dict(wall='e0cfa6', roof='brown', floors=1)),
+    ((-1684, -578), dict(wall='b4bac0', roof='brown', floors=2)),
+    ((-1630, -616), dict(wall='efeee9', roof='redbrown', type='H', floors=1)),
+    ((-1622, -554), dict(wall='e6d79c', type='F', floors=2)),
+    ((-1572, -598), dict(wall='f0eee8', roof='red', floors=1)),
+    ((-1548, -541), dict(wall='f0eee8', roof='brown', floors=2)),
+    ((-1520, -527), dict(wall='f0eee8', type='F', floors=2)),
+    ((-1513, -574), dict(wall='f0eee8', roof='orange', type='G', floors=1, solar=True)),
+    ((-1433, -571), dict(wall='e4e4e0', roof='grey', type='G', floors=1, garages=True, metal=True)),
+    ((-1411, -557), dict(wall='f0f0ee', roof='light', floors=2, metal=True)),
+    ((-1408, -567), dict(wall='f0f0ee', roof='light', floors=2, metal=True)),
+    # Truskawkowa
+    ((-1620, -641), dict(wall='b9b9b8', roof='brown', type='H', floors=1)),
+    ((-1599, -726), dict(wall='ece2ca', roof='red', floors=1)),
+    *[((x, z), dict(wall='f2f2f0', roof='anthracite', floors=2, band='54575b')) for x, z in ((-1566, -720), (-1570, -701), (-1574, -683), (-1579, -665))],
+    # Główna
+    ((-1398, -603), dict(wall='f2f1ed', roof='orange', type='G', floors=2, dormers=3)),
+    ((-1390, -633), dict(wall='f2f1ed', roof='orange', type='G', floors=2, dormers=3)),
+    ((-1357, -595), dict(wall='d98d80', roof='anthracite', type='G', floors=2)),
+    ((-1342, -583), dict(wall='5b6068', type='F', floors=1, trim='4a4e54', wide=True)),
+    ((-1336, -593), dict(wall='dfa99b', type='F', floors=1, trim='4a4e54', wide=True)),
+    ((-1340, -602), dict(wall='dfa99b', type='F', floors=1)),
+    ((-1335, -606), dict(wall='dfa99b', type='F', floors=1)),
+    ((-1369, -449), dict(wall='f0f0ee', roof='anthracite', type='H', floors=2)),
+    ((-1317, -492), dict(wall='b9705a', roof='red', type='G', floors=1)),
+    ((-1332, -670), dict(wall='cfcdc6', roof='maroon', type='G', floors=1, old=True)),
+    ((-1355, -743), dict(wall='f0eee8', roof='red', type='G', floors=1)),
+    ((-1341, -761), dict(wall='f0eee8', roof='red', type='G', floors=1)),
+    ((-1335, -802), dict(wall='f0eee8', roof='redbrown', type='G', floors=1)),
+    ((-1262, -860), dict(wall='f0eee8', roof='brown', type='G', floors=1, frame='6b4a36')),
+    ((-1266, -937), dict(wall='f3f3f1', roof='anthracite', type='G', floors=1, frame='3b3d42')),
+    ((-1333, -946), dict(wall='b0694c', material='Brick', roof='orange', type='G', floors=1)),      # community centre
+    ((-1314, -1042), dict(wall='f0eee8', roof='brown', type='G', floors=1)),
+    ((-1313, -1051), dict(wall='f0eee8', roof='brown', type='G', floors=1)),
+    ((-1412, -1064), dict(wall='f0eee8', roof='brown', type='G', floors=1, frame='6b4a36')),
+    ((-1433, -1062), dict(wall='ece8dd', roof='red', type='G', floors=1)),
+    ((-1439, -1031), dict(wall='c3c1bb', type='F', floors=1)),
+    ((-1567, -1041), dict(wall='e5d5aa', roof='brown', type='G', floors=1, frame='6b4a36')),
+    ((-1574, -1073), dict(wall='f0f0ee', roof='anthracite', type='G', floors=1)),
 ]
 
 WHITE, CREAM, BEIGE, YELLOW, GREY = 'f1efe9', 'ece2ca', 'dccaa8', 'e8d089', 'd3d3cf'
@@ -68,7 +110,7 @@ WALLS = {
 ROOF_WALLS = {'maroon': [(YELLOW, 25), (CREAM, 35), (WHITE, 40)]}
 NEW_STREETS = {'Gajowa', 'Klonowa', 'Dębowa', 'Promienna', 'Spacerowa', 'Poziomkowa', 'Jagodowa', 'Malinowa',
                'Jeżynowa', 'Kwiatowa', 'Diamentowa', 'Wiśniowa', 'Jabłoniowa', 'Tęczowa', 'Słoneczna', 'Radosna',
-               'Pogodna', 'Morelowa', None}
+               'Pogodna', 'Morelowa', 'Truskawkowa', 'Wspólna', 'Sezamkowa', 'Cukierkowa', 'Orzechowa', None}
 TILED = {'orange', 'red', 'redbrown', 'maroon', 'brown'}
 
 
@@ -172,7 +214,7 @@ def plan_buildings(data, survey, streets, ground):
     polys, sources = [], []
     for b in data['buildings']:
         p = Polygon(b['poly']).buffer(0)
-        if p.geom_type != 'Polygon' or p.area < 8 or max(abs(p.centroid.x), abs(p.centroid.y)) > 1125:
+        if p.geom_type != 'Polygon' or p.area < 8 or not VILLAGE.buffer(-11).contains(p.centroid):
             continue
         polys.append(p)
         sources.append(b)
@@ -239,7 +281,8 @@ def _style(b, source, code, facts, rng):
     walls = ROOF_WALLS.get(b.roof_colour) if rng.random() < 0.5 else None
     b.wall = facts.get('wall') or pick(rng, walls or WALLS['new' if new else 'old'])
     b.metal = facts.get('metal', b.roof_colour in ('grey', 'light', 'white', 'teal', 'green'))
-    b.wall_material = 'Plaster'
+    b.wall_material = facts.get('material', 'Plaster')
+    b.band = facts.get('band')
     if b.kind == 'house' and not new and not facts and rng.random() < 0.05:
         b.wall_material, b.wall = 'Brick', 'a8654c'
     if b.kind in ('garage', 'shed') and not facts:
@@ -401,7 +444,7 @@ def _openings(b, facts, rng):
 
     dark = b.new and rng.random() < 0.7
     frame = rng.choice(['50535a', '3b3d42', '6b4f3c']) if dark else rng.choice(['ffffff', 'ffffff', 'ffffff', 'f3efe6', '7b563c'])
-    b.frame_tint = frame
+    frame = b.frame_tint = facts.get('frame', frame)
     storey = 2.95 if b.kind == 'new_flats' else 3.6 if b.kind == 'hall' else STOREY
     door_at = None
     for wall in walls:
@@ -592,7 +635,7 @@ def _roof_details(b, facts, rng, frame_tint):
         x, y, z = spot(s, side * half * 0.62)
         b.put('dormer', x, y - 0.25, z, slopes[side], tint=b.wall)
     # Solar panels face the sun: use the slope that looks most to the south.
-    if rng.random() < 0.17 and half > 2.6 and run > 2.4 and not dormers:
+    if (rng.random() < 0.17 or facts.get('solar')) and half > 2.6 and run > 2.4 and not dormers:
         sgn = min((1, -1), key=lambda k: _angle_between(slopes[k], 0.0))
         if _angle_between(slopes[sgn], 0.0) < 1.3:
             n = max(1, int(run * 1.5 // 3.15))

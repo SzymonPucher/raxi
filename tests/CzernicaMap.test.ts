@@ -87,6 +87,24 @@ describe('Czernica map', () => {
     expect(cutOff.map((edge) => edge.name)).toEqual([]);
   });
 
+  it('reaches Jeszkowice as far as Truskawkowa', () => {
+    const streets = new Set(graph.edges.map((edge) => edge.name));
+    for (const name of ['ul. Jelczańska', 'ul. Główna', 'ul. Truskawkowa']) expect(streets).toContain(name);
+    expect(map.sidewalkSpots.some((spot) => spot.address.startsWith('ul. Truskawkowa'))).toBe(true);
+  });
+
+  it('takes passengers to both addresses that are modelled whole', () => {
+    const garden = map.landmarks.find((l) => l.id === 'centrum_ogrodnicze')!;
+    for (const [model, place, address] of [
+      ['centrum_ogrodnicze', { x: garden.x, z: garden.z }, garden.name],
+      ['plac_jana_pawla_3', { x: 131, z: 96 }, 'ul. Jana Pawła II 3'],
+    ] as const) {
+      expect(CZERNICA_SCENERY.placements.assets).toHaveProperty(`lm_${model}`);
+      const spot = map.sidewalkSpots.find((s) => s.address === address)!;
+      expect(Math.hypot(spot.x - place.x, spot.z - place.z), address).toBeLessThan(25);
+    }
+  });
+
   it('starts the taxi on the road, facing along it', () => {
     const { x, z, yaw } = spawn;
     const at = graph.projectPoint(x, z, -Math.sin(yaw), -Math.cos(yaw), 20)!;

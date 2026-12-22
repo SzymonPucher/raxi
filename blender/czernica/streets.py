@@ -6,12 +6,14 @@ footpaths come from OpenStreetMap (map_data.json).
 import math
 from collections import defaultdict
 
-import numpy as np
 import shapely
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import linemerge, substring, unary_union
 
-EDGE_LIMIT = 1136
+from ground import X0, X1, Z0, Z1, RoadFrame
+
+# Streets end this far from the edge of the map.
+MARGIN = 64
 
 # street: (carriageway width in metres, surface)
 STREETS = {
@@ -22,10 +24,14 @@ STREETS = {
     'Polna': (4.6, 'asphalt'), 'Poprzeczna': (4.8, 'asphalt'), 'Wiosenna': (4.8, 'asphalt'),
     'Wesoła': (5.0, 'asphalt'), 'Miła': (5.0, 'asphalt'), 'Radosna': (4.8, 'pavers'),
     'Słoneczna': (5.0, 'pavers'), 'Wiśniowa': (5.4, 'asphalt'), 'Morelowa': (5.6, 'pavers'),
-    'Jabłoniowa': (4.8, 'asphalt'), 'Szkolna': (5.2, 'asphalt'), 'Mikołaja Reja': (4.8, 'asphalt'),
+    'Jabłoniowa': (4.8, 'asphalt'), 'Mikołaja Reja': (4.8, 'asphalt'),
     'Ogrodowa': (4.6, 'pavers'), 'Świętego Ojca Pio': (5.0, 'asphalt'),
+    # Jeszkowice
+    'Jelczańska': (7.0, 'asphalt'), 'Główna': (5.8, 'asphalt'), 'Wspólna': (4.4, 'pavers'),
+    'Szkolna': (4.4, 'asphalt'), 'Truskawkowa': (5.0, 'gravel'), 'Wiejska': (3.6, 'gravel'), 'Ciepła': (3.4, 'gravel'),
 }
 GRAVEL_WIDTH = 4.8
+MAIN_ROAD = ('Wrocławska', 'Jelczańska')
 # street: sidewalks missing from OpenStreetMap as (side, gap from the carriageway, width, from, to);
 # side is -1 left / +1 right of the way's direction, from/to are fractions of its length.
 EXTRA_SIDEWALKS = {
@@ -39,13 +45,13 @@ EXTRA_SIDEWALKS = {
 SPEEDS = {'secondary': 13.9, 'tertiary': 12.5, 'unclassified': 11.1, 'residential': 9.7, 'service': 7.0}
 DRIVABLE = ('secondary', 'tertiary', 'unclassified', 'residential')
 # Private yards and works roads that stay visible but are not part of the driving graph.
-VILLAGE = box(-EDGE_LIMIT, -EDGE_LIMIT, EDGE_LIMIT, EDGE_LIMIT)
+VILLAGE = box(X0 + MARGIN, Z0 + MARGIN, X1 - MARGIN, Z1 - MARGIN)
 
 
 def spec(way):
+    if way['name'] in STREETS:
+        return STREETS[way['name']]
     if way['cls'] in DRIVABLE:
-        if way['name'] in STREETS:
-            return STREETS[way['name']]
         return GRAVEL_WIDTH, 'gravel'
     if way['cls'] == 'service':
         if way['sub'] == 'parking_aisle':
@@ -76,6 +82,10 @@ class Streets:
         self._sidewalks()
         self._markings()
         self._graph()
+
+    def line_of(self, name):
+        """The centre line of a street in one piece."""
+        return linemerge([LineString(w['pts']) for w in self.ways if w['name'] == name])
 
     # -- topology ---------------------------------------------------------------------------------
 
@@ -188,6 +198,9 @@ class Streets:
         white, red = [], []
         frame = self.ground.frame
         main = frame.line
+        # The same road goes by another name in Jeszkowice.
+        west = RoadFrame(self.line_of('Jelczańska'))
+        self.priority = unary_union([main, west.line])
         named = [(w, line) for w, line, *_ in self.pieces if w['cls'] in DRIVABLE]
         lines = [line for _, line in named]
         tree = shapely.STRtree(lines)
@@ -214,27 +227,30 @@ class Streets:
         # Junction mouths and crossings interrupt the centre line.
         gaps = [Point(x, z).buffer(5.0) for _, x, z, *_ in zebra_at]
         for joint, at in self.joint_at.items():
-            if main.distance(Point(at)) < 1 and any(
-                    w['cls'] in DRIVABLE and w['name'] != 'Wrocławska' and at in (line.coords[0], line.coords[-1])
+            if self.priority.distance(Point(at)) < 1 and any(
+                    w['cls'] in DRIVABLE and w['name'] not in MAIN_ROAD and at in (line.coords[0], line.coords[-1])
                     for w, line, *_ in self.pieces):
                 gaps.append(Point(at).buffer(6.5))
         gaps = unary_union(gaps)
-        solid = [(500, 900)] + [(main.project(Point(x, z)) - 22, main.project(Point(x, z)) + 22)
-                                for name, x, z, *_ in zebra_at if name == 'Wrocławska']
 
-        def along(start, stop, offset, width):
-            band = frame.band(start, stop, offset - width / 2, offset + width / 2, step=3.0)
+        def along(start, stop, offset, width, road=frame):
+            band = road.band(start, stop, offset - width / 2, offset + width / 2, step=3.0)
             white.append(band.difference(gaps))
 
-        s, stop = 40.0, main.project(Point(EDGE_LIMIT, main.interpolate(2600).y)) + 40
-        while s < stop:
-            if not any(a < s + 1.5 < b for a, b in solid):
-                along(s, s + 3.0, 0, 0.13)
-            s += 7.5
-        for a, b in solid:
-            double = b - a > 100
-            for off in ((-0.14, 0.14) if double else (0,)):
-                along(a, b, off, 0.13)
+        stop = main.project(Point(X1 - MARGIN, main.interpolate(2600).y)) + 40
+        for road, name, start, end, solid in ((frame, 'Wrocławska', 1.0, stop, [(500, 900)]),
+                                              (west, 'Jelczańska', west.line.project(Point(X0 + MARGIN, -612)), west.line.length - 1, [])):
+            at = [road.line.project(Point(x, z)) for street, x, z, *_ in zebra_at if street == name]
+            solid = solid + [(s - 22, s + 22) for s in at]
+            s = start
+            while s < end:
+                if not any(a < s + 1.5 < b for a, b in solid):
+                    along(s, s + 3.0, 0, 0.13, road)
+                s += 7.5
+            for a, b in solid:
+                double = b - a > 100
+                for off in ((-0.14, 0.14) if double else (0,)):
+                    along(a, min(b, end), off, 0.13, road)
         east = main.project(Point(330, 262))
         for off in (-3.3, 3.3):
             along(east, stop, off, 0.13)
@@ -248,12 +264,12 @@ class Streets:
                     s += 7.2
         # Give-way teeth where side streets meet the main road.
         for w in self.ways:
-            if w['cls'] not in DRIVABLE or w['name'] == 'Wrocławska' or spec(w)[1] != 'asphalt':
+            if w['cls'] not in DRIVABLE or w['name'] in MAIN_ROAD or spec(w)[1] != 'asphalt':
                 continue
             line = LineString(w['pts'])
             for end in (0, 1):
                 tip = Point(line.coords[-end])
-                if main.distance(tip) > 0.5 or line.length < 12:
+                if self.priority.distance(tip) > 0.5 or line.length < 12:
                     continue
                 p = line.interpolate(4.3 if end == 0 else line.length - 4.3)
                 q = line.interpolate(5.3 if end == 0 else line.length - 5.3)
@@ -342,6 +358,7 @@ PLAZAS = [
     ('station forecourt', [(-345, -186), (-150, -190), (-150, -180), (-300, -172), (-345, -160)], 'pavers'),
     ('church square', [(338, 172), (352, 128), (392, 128), (398, 166), (372, 176)], 'pavers'),
     ('traffic triangle', [(98, 189), (117, 187), (106, 214)], 'pavers'),
+    ('mouth of Główna', [(-1391.9, -533.0), (-1391.3, -531.2), (-1390.3, -529.0), (-1389.0, -526.8), (-1387.5, -525.1), (-1385.6, -523.8), (-1382.6, -522.6), (-1380, -519), (-1394, -519), (-1396, -530)], 'asphalt'),
     ('kindergarten car park', [(-552, -62), (-512, -47), (-500, 4), (-520, 10), (-528, -28), (-556, -40)], 'pavers'),
 ]
 
@@ -356,4 +373,4 @@ def _tooth(x, z, ux, uz):
     return Polygon([(x - uz * 0.25, z + ux * 0.25), (x + uz * 0.25, z - ux * 0.25), (x + ux * 0.6, z + uz * 0.6)])
 
 
-__all__ = ['Streets', 'STREETS', 'spec', 'hash_unit', 'VILLAGE', 'EDGE_LIMIT', 'DRIVABLE', 'MultiLineString']
+__all__ = ['Streets', 'STREETS', 'spec', 'hash_unit', 'VILLAGE', 'DRIVABLE', 'MultiLineString']

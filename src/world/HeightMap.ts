@@ -1,30 +1,42 @@
+/** A rectangle of the world, in metres. */
+export interface WorldArea {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 /**
- * Single authoritative heightmap for the entire 2.4 x 2.4 km world.
+ * Single authoritative heightmap for the entire world.
  * Guarantees there is strictly ONE ground height at any (x, z) coordinate,
  * matching Three.js PlaneGeometry triangulation (rotated -PI/2 around X) identically.
  */
 export class HeightMap {
-  public readonly segments: number;
-  public readonly worldHalfSize: number;
+  public readonly area: WorldArea;
+  /** Square grid cells along x and along z. */
+  public readonly columns: number;
+  public readonly rows: number;
   public readonly cellSize: number;
   public readonly gridWidth: number;
   public readonly heights: Float32Array;
 
-  constructor(
-    worldHalfSize: number,
-    segments: number,
-    heightFn: (x: number, z: number) => number
-  ) {
-    this.worldHalfSize = worldHalfSize;
-    this.segments = segments;
-    this.gridWidth = segments + 1;
-    this.cellSize = (worldHalfSize * 2) / segments;
-    this.heights = new Float32Array(this.gridWidth * this.gridWidth);
+  /**
+   * @param area a rectangle, or half the side of a square around the origin
+   * @param columns number of grid cells along x
+   */
+  constructor(area: WorldArea | number, columns: number, heightFn: (x: number, z: number) => number) {
+    this.area = typeof area === 'number' ? { minX: -area, maxX: area, minZ: -area, maxZ: area } : area;
+    const { minX, maxX, minZ, maxZ } = this.area;
+    this.columns = columns;
+    this.cellSize = (maxX - minX) / columns;
+    this.rows = Math.round((maxZ - minZ) / this.cellSize);
+    this.gridWidth = columns + 1;
+    this.heights = new Float32Array(this.gridWidth * (this.rows + 1));
 
-    for (let iz = 0; iz <= segments; iz++) {
-      const z = -worldHalfSize + iz * this.cellSize;
-      for (let ix = 0; ix <= segments; ix++) {
-        const x = -worldHalfSize + ix * this.cellSize;
+    for (let iz = 0; iz <= this.rows; iz++) {
+      const z = minZ + iz * this.cellSize;
+      for (let ix = 0; ix <= columns; ix++) {
+        const x = minX + ix * this.cellSize;
         this.heights[iz * this.gridWidth + ix] = heightFn(x, z);
       }
     }
@@ -33,11 +45,11 @@ export class HeightMap {
   /** Levels the grid points inside a rectangle to their mean height, for things that must not tilt. */
   levelArea(minX: number, minZ: number, maxX: number, maxZ: number): void {
     const inside: number[] = [];
-    for (let iz = 0; iz <= this.segments; iz++) {
-      const z = -this.worldHalfSize + iz * this.cellSize;
+    for (let iz = 0; iz <= this.rows; iz++) {
+      const z = this.area.minZ + iz * this.cellSize;
       if (z < minZ || z > maxZ) continue;
-      for (let ix = 0; ix <= this.segments; ix++) {
-        const x = -this.worldHalfSize + ix * this.cellSize;
+      for (let ix = 0; ix <= this.columns; ix++) {
+        const x = this.area.minX + ix * this.cellSize;
         if (x >= minX && x <= maxX) inside.push(iz * this.gridWidth + ix);
       }
     }
@@ -49,11 +61,11 @@ export class HeightMap {
    * Exact barycentric height sample matching Three.js PlaneGeometry triangles (a,b,d) and (b,c,d).
    */
   sample(x: number, z: number): number {
-    const gx = (x + this.worldHalfSize) / this.cellSize;
-    const gz = (z + this.worldHalfSize) / this.cellSize;
+    const gx = (x - this.area.minX) / this.cellSize;
+    const gz = (z - this.area.minZ) / this.cellSize;
 
-    const ix = Math.max(0, Math.min(this.segments - 1, Math.floor(gx)));
-    const iz = Math.max(0, Math.min(this.segments - 1, Math.floor(gz)));
+    const ix = Math.max(0, Math.min(this.columns - 1, Math.floor(gx)));
+    const iz = Math.max(0, Math.min(this.rows - 1, Math.floor(gz)));
     const fx = Math.max(0, Math.min(1, gx - ix));
     const fz = Math.max(0, Math.min(1, gz - iz));
 

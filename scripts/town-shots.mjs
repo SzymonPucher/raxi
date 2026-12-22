@@ -37,8 +37,17 @@ const VIEWS = {
   side_street: street(-560, 80, 180),
   fabryczna: street(150, 60, 0),
   odrzanska: street(60, 300, 200),
+  jana_pawla_3: free(149, 107, 293, 2.4, 6),
+  jana_pawla_3_lane: free(144.9, 120.8, 322, 2.1, 0),
+  centrum_ogrodnicze_gate: free(-1389.5, -572.5, 118, 2.4, 2),
+  centrum_ogrodnicze_corner: free(-1397, -521, 60, 2.6, 2),
+  glowna: street(-1330, -780, 190),
+  jelczanska: street(-1200, -480, 285),
+  jelczanska_west: street(-1470, -545, 285, -40),
+  truskawkowa: street(-1590, -660, 0),
   overview: free(150, 420, 340, 90, -24),
   overview_west: free(-700, 250, 40, 110, -24),
+  overview_jeszkowice: free(-1450, -350, 330, 110, -24),
 };
 const spots = only.startsWith('at:')
   ? only.slice(3).split(';').map((spot, i) => {

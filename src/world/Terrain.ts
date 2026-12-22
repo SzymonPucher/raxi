@@ -417,8 +417,8 @@ export function buildTerrain(
 ): { group: THREE.Group; groundColliderHandle: number } {
   const group = new THREE.Group();
   const hm = map.heightMap;
-  const size = hm.worldHalfSize * 2;
-  const seg = hm.segments;
+  const size = hm.area.maxX - hm.area.minX;
+  const seg = hm.columns;
 
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI * 0.5);

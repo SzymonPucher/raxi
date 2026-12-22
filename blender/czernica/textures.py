@@ -24,12 +24,12 @@ SURFACES = {
     'Plain': 1.0, 'Plaster': 3.0, 'RoofTile': 1.8, 'RoofSheet': 2.1, 'Seam': 2.0, 'Felt': 4.0, 'Brick': 1.5,
     'WhiteStone': 2.4, 'Concrete': 3.0, 'Boards': 1.4, 'Asphalt': 6.0, 'Pavers': 1.6, 'Gravel': 3.0, 'Setts': 1.6,
     'Grass': 5.0, 'Soil': 5.0, 'Bark': 1.2, 'Corrugated': 1.2, 'Ballast': 2.5, 'SplitStone': 2.0, 'Gabion': 1.4,
-    'Foliage': 1.8, 'FencePanel': 2.0, 'Slabs': 2.0, 'Glass': 1.0, 'Sleepers': 2.4,
+    'Foliage': 1.8, 'FencePanel': 2.0, 'Slabs': 2.0, 'Glass': 1.0, 'Sleepers': 2.4, 'GridPavers': 1.6,
 }
 CUTOUTS = {      # the two kinds of wire come first: the game draws them differently far away
     'ChainLink': 0.5, 'WeldedMesh': 1.0, 'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0,
     'GrassTuft': 1.0, 'Thuja': 1.0, 'FruitLeaves': 1.0, 'Corn': 1.0, 'Skirt': 1.0, 'PineTuft': 1.0, 'Thicket': 1.0,
-    'Litter': 1.0,
+    'Litter': 1.0, 'Blossoms': 1.0, 'Plumes': 1.0, 'Panicle': 1.0,
 }
 LAYER = {name: i for i, name in enumerate(SURFACES)}
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
@@ -113,9 +113,11 @@ def surfaces():
     wave = 0.80 + 0.30 * np.sin(np.pi * fx) ** 0.8
     lip = np.where(fy > 0.86, 0.58, 1.0) * (0.92 + 0.12 * fy)
     s['RoofTile'] = tint(wave * lip * tone + noise(0.2) * 0.07 + grain(0.02), noise(0.12) * 0.1)
-    tone, _, fx, fy = cells(10, 6, 0, 0.02, 0.0)
-    wave = 0.86 + 0.24 * np.sin(np.pi * fx) ** 1.2
-    s['RoofSheet'] = wave * np.where(fy > 0.9, 0.68, 1.0) * (0.95 + 0.08 * fy) + noise(0.3) * 0.04
+    # Pressed metal tiles: waves lit from one side, and the lip of every course follows them.
+    fx, fy = (xx * 10) % 1, (yy * 6) % 1
+    wave = 1 + 0.15 * np.sin(2 * np.pi * fx) + 0.12 * np.exp(-((fx - 0.27) / 0.1) ** 2)
+    lip = 0.915 - 0.05 * np.cos(2 * np.pi * (fx - 0.27))
+    s['RoofSheet'] = wave * np.where(fy > lip, 0.55, np.where(fy > lip - 0.06, 1.1, 1.0)) * (0.94 + 0.09 * fy) + noise(0.3) * 0.04
     fx = (xx * 4) % 1
     s['Seam'] = 1 + noise(0.3) * 0.05 + np.where(fx < 0.035, 0.32, 0) - np.where((fx > 0.035) & (fx < 0.085), 0.35, 0)
     s['Felt'] = 1 + noise(0.12) * 0.09 + grain(0.05) - np.where((yy * 4) % 1 < 0.02, 0.18, 0)
@@ -158,6 +160,11 @@ def surfaces():
     fy = (yy * 4) % 1
     bed = stones(900, 23, 0.24, 0.7)[..., 0] * 0.82
     s['Sleepers'] = tint(np.where((fy < 0.42) & (np.abs(xx - 0.5) < 0.5), 1.35 + noise(0.05, (0.2, 1)) * 0.2, bed), noise(0.1) * 0.1)
+    # Openwork slabs of parking bays: a lattice of concrete ribs, the openings filled with dirt and moss.
+    fx, fy = np.abs(((xx + yy) * 8) % 1 - 0.5), np.abs(((xx - yy) * 8) % 1 - 0.5)
+    rib = np.clip((np.maximum(fx, fy) - 0.3) / 0.06, 0, 1)[..., None]
+    soil = np.stack([0.72 + noise(0.02) * 0.16, 0.68 + noise(0.02) * 0.18, 0.56 + noise(0.03) * 0.12], 2) * (0.92 + grain(0.12))[..., None]
+    s['GridPavers'] = soil * (1 - rib) + tint(1.05 + grain(0.05) + noise(0.12) * 0.09, noise(0.1) * 0.05) * rib
     return s
 
 
@@ -258,6 +265,65 @@ def pine_tuft(seed):
     return img
 
 
+def blossoms(seed):
+    """Loose heads of small five-petalled flowers, dense in the middle; painted in the colour of the plant."""
+    r = np.random.default_rng(seed)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    petal = oval(0.0135, 0.8)
+    for i in range(330):
+        a, rad = i * 2.39996 + r.uniform(-0.2, 0.2), math.sqrt((i + 0.5) / 330) * 0.45 * r.uniform(0.8, 1.04)
+        x, y = 0.5 + math.cos(a) * rad, 0.5 + math.sin(a) * rad
+        light, turn = r.uniform(0.78, 1.2), r.uniform(0, 1.26)
+        for k in range(5):
+            b = turn + k * 1.2566
+            petal(d, (x + math.cos(b) * 0.0125) * BIG, (y + math.sin(b) * 0.0125) * BIG, b, light * (0.94 + 0.03 * k), r, 0.0, 1.0)
+        d.ellipse([(x - 0.004) * BIG, (y - 0.004) * BIG, (x + 0.004) * BIG, (y + 0.004) * BIG], fill=(150, 140, 96, 255))
+    return img
+
+
+def panicle(seed):
+    """One upright head of small four-petalled flowers, as panicle hydrangeas carry them."""
+    r = np.random.default_rng(seed)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    petal = oval(0.036, 0.85)
+    for i in range(460):
+        t, side = r.random(), r.uniform(-1, 1)      # t is 0 at the foot of the head, 1 at its tip
+        half = 0.45 * math.sin(math.pi * (0.24 + 0.76 * t)) ** 0.75
+        x, y = 0.5 + side * half, 0.94 - 0.88 * t + r.normal(0, 0.012)
+        light, turn = 0.86 + 0.32 * i / 460 + 0.12 * (0.5 - abs(side)) + r.uniform(-0.07, 0.07), r.uniform(0, 1.57)
+        for k in range(4):
+            b = turn + k * 1.5708
+            petal(d, (x + math.cos(b) * 0.027) * BIG, (y + math.sin(b) * 0.027) * BIG, b, light * (0.93 + 0.035 * k), r, 0.0, 1.0)
+        d.ellipse([(x - 0.006) * BIG, (y - 0.006) * BIG, (x + 0.006) * BIG, (y + 0.006) * BIG], fill=(190, 182, 140, 255))
+    return img
+
+
+def plumes(seed):
+    """Arching blades with fluffy ears, as fountain grass has them."""
+    r = np.random.default_rng(seed)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    for i in range(150):
+        ear = i > 118
+        lean, h = r.uniform(-1, 1), r.uniform(0.62, 0.95) if ear else r.uniform(0.45, 0.85)
+        x0 = 0.5 + lean * 0.09 + r.normal(0, 0.02)
+        t = np.linspace(0, 1, 9)
+        xs = (x0 + lean * 0.36 * t ** 1.7) * BIG
+        ys = (1 - h * (t - 0.32 * abs(lean) * t ** 2.4)) * BIG
+        light = r.uniform(0.55, 1.05)
+        d.line(list(zip(xs, ys)), fill=shade(light, r, 0.04), width=max(4, BIG // (260 if ear else 190)))
+        if ear:
+            for k in range(70):
+                s = r.uniform(0.72, 1.0)
+                x, y = np.interp(s, t, xs), np.interp(s, t, ys)
+                b = math.atan2(ys[-1] - ys[-2], xs[-1] - xs[-2]) + r.choice([-0.55, 0.55])
+                ln = BIG * 0.026 * math.sin(math.pi * min(0.98, (s - 0.66) / 0.38))
+                d.line([(x, y), (x + math.cos(b) * ln, y + math.sin(b) * ln)], fill=shade(r.uniform(0.95, 1.3), r, 0.05), width=max(3, BIG // 300))
+    return img
+
+
 def shade(light, r, warm=0.0):
     v = min(255, max(0, int(188 * light)))
     w = r.uniform(-0.06, 0.10) + warm
@@ -331,6 +397,9 @@ def cutouts():
         if rad < 0.47:
             fallen(d, (0.5 + math.cos(a) * rad) * BIG, (0.5 + math.sin(a) * rad) * BIG, r.uniform(0, 6.28), r.uniform(0.6, 1.15), r, r.uniform(0, 0.5))
     c['Litter'] = img
+    c['Blossoms'] = blossoms(23)
+    c['Plumes'] = plumes(24)
+    c['Panicle'] = panicle(23)
     return c
 
 
@@ -354,7 +423,7 @@ def settle(img):
 
 # -- signs -----------------------------------------------------------------------------------------
 
-SIGN_SIZE = (1024, 1024)
+SIGN_SIZE = (1024, 1536)
 SIGN_RECTS = {}
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 FONT_NARROW = '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf'
@@ -384,7 +453,9 @@ STREET_NAMES = ['ul. Wrocławska', 'ul. Wojska Polskiego', 'ul. Kolejowa', 'ul. 
                 'ul. św. Brata Alberta', 'pl. Jana Pawła II', 'ul. Morelowa', 'ul. Wiśniowa', 'ul. Gajowa', 'ul. Cicha',
                 'ul. Spokojna', 'ul. Polna', 'ul. Wesoła', 'ul. Miła', 'ul. Radosna', 'ul. Słoneczna', 'ul. Reja', 'ul. Ogrodowa',
                 'ul. Jabłoniowa', 'ul. Szkolna', 'ul. Poprzeczna', 'ul. Wiosenna', 'ul. Klonowa', 'ul. Dębowa', 'ul. Promienna',
-                'ul. Poziomkowa', 'ul. Tęczowa', 'ul. Kwiatowa']
+                'ul. Poziomkowa', 'ul. Tęczowa', 'ul. Kwiatowa',
+                'ul. Jelczańska', 'ul. Główna', 'ul. Truskawkowa', 'ul. Wspólna', 'ul. Wiejska', 'ul. Ciepła', 'ul. Sezamkowa',
+                'ul. Orzechowa', 'ul. Cukierkowa', 'ul. Azaliowa']
 
 
 def signs():
@@ -401,7 +472,7 @@ def signs():
         d.rectangle(b, fill=(24, 62, 132))
         d.rectangle((b[0] + 3, b[1] + 3, b[2] - 4, b[3] - 4), outline=(245, 245, 245), width=2)
         write(d, (b[0] + 8, b[1] + 5, b[2] - 8, b[3] - 5), name, (250, 250, 250), True)
-    y = 392
+    y = 488
 
     def wide(name, x, w, h, back, text, colour, narrow=False, margin=0.15):
         b = area(name, x, y, w, h)
@@ -413,13 +484,13 @@ def signs():
     wide('station', 384, 256, 64, (24, 62, 132), 'Czernica Wrocławska', (250, 250, 250), True)
     wide('dino', 640, 192, 64, (176, 26, 32), 'MARKET', (255, 255, 255))
     wide('shop', 832, 192, 64, (32, 110, 60), 'SKLEP', (255, 255, 255))
-    y = 460
+    y += 68
     wide('town_name', 0, 256, 72, (240, 240, 238), 'CZERNICA', (20, 20, 20))
     wide('pharmacy', 256, 160, 72, (235, 245, 238), 'APTEKA', (20, 130, 60))
     wide('florist', 416, 160, 72, (120, 40, 90), 'KWIATY', (255, 240, 250))
     wide('workshop', 576, 224, 72, (208, 104, 24), 'NAPRAWA OPON', (255, 255, 255), True)
     wide('fire_station', 800, 224, 72, (170, 24, 24), 'OSP CZERNICA', (255, 255, 255), True)
-    y = 536
+    y += 76
     # Crossing (white person on blue square), drawn as simple shapes.
     b = area('crossing', 0, y, 128, 128)
     d.rectangle(b, fill=(18, 78, 160))
@@ -473,7 +544,7 @@ def signs():
     d.rectangle(b, fill=(250, 250, 250))
     for k in range(6):
         d.polygon([(880 + k * 48 - 40, y + 128), (880 + k * 48 - 16, y + 128), (880 + k * 48 + 24, y), (880 + k * 48, y)], fill=(200, 16, 26))
-    y = 668
+    y += 132
     # Shop windows, seen from the street: shelves and posters behind glass.
     b = area('shop_window', 0, y, 256, 160)
     d.rectangle(b, fill=(58, 66, 72))
@@ -496,7 +567,123 @@ def signs():
     d.rectangle(b, fill=(176, 173, 166))
     for k, c in enumerate([(60, 110, 170), (200, 80, 60), (70, 140, 90)]):
         write(d, (456 + k * 80, y + 16, 532 + k * 80, y + 84), 'WKS'[k], c)
+    b = area('town_jeszkowice', 704, y, 256, 72)
+    d.rectangle(b, fill=(240, 240, 238))
+    write(d, b, 'JESZKOWICE', (20, 20, 20), margin=0.15)
+    garden_centre_signs(img, d, area, y + 168)
     return img
+
+
+def outlined(img, box, text, fill, edge):
+    """Bold lettering with a light rim, stretched to fill the box as on a printed banner."""
+    f, rim = font(160, True), 13
+    probe = ImageDraw.Draw(Image.new('L', (1, 1)))
+    x0, y0, x1, y1 = probe.textbbox((0, 0), text, font=f, stroke_width=rim)
+    word = Image.new('RGBA', (round(x1 - x0), round(y1 - y0)), (*edge, 0))
+    ImageDraw.Draw(word).text((-x0, -y0), text, font=f, fill=(*fill, 255), stroke_width=rim, stroke_fill=(*edge, 255))
+    word = word.resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS)
+    img.paste(word, box[:2], word)
+
+
+def blossom(d, x, y, r, petals, colour, heart, turn=0.0):
+    for k in range(petals):
+        a = turn + k / petals * 2 * math.pi
+        cx, cy = x + math.cos(a) * r * 0.6, y + math.sin(a) * r * 0.6
+        d.ellipse((cx - r * 0.42, cy - r * 0.42, cx + r * 0.42, cy + r * 0.42), fill=colour)
+    d.ellipse((x - r * 0.26, y - r * 0.26, x + r * 0.26, y + r * 0.26), fill=heart)
+
+
+def gnome(d, x, y, h):
+    """The garden gnome among vegetables that decorates the banners; (x, y) is its foot."""
+    r = np.random.default_rng(6)
+    for _ in range(26):
+        px, py, s = x + r.uniform(-0.75, 0.95) * h, y - r.uniform(0.0, 0.42) * h, h * r.uniform(0.06, 0.13)
+        d.ellipse((px - s, py - s * 0.6, px + s, py + s * 0.6), fill=[(74, 128, 52), (104, 152, 62), (52, 98, 44)][int(r.integers(3))])
+    for px, s, c in ((-0.55, 0.13, (222, 96, 38)), (-0.34, 0.11, (206, 44, 40)), (0.36, 0.14, (226, 128, 42)), (0.6, 0.12, (196, 40, 44)), (0.8, 0.1, (232, 190, 62))):
+        d.ellipse((x + (px - s) * h, y - 2 * s * h, x + (px + s) * h, y), fill=c)
+    d.polygon([(x - 0.2 * h, y), (x + 0.2 * h, y), (x + 0.15 * h, y - 0.42 * h), (x - 0.15 * h, y - 0.42 * h)], fill=(58, 104, 160))
+    d.ellipse((x - 0.13 * h, y - 0.66 * h, x + 0.13 * h, y - 0.4 * h), fill=(232, 188, 156))
+    d.polygon([(x - 0.15 * h, y - 0.5 * h), (x + 0.15 * h, y - 0.5 * h), (x, y - 0.2 * h)], fill=(246, 246, 242))
+    d.polygon([(x - 0.17 * h, y - 0.58 * h), (x + 0.17 * h, y - 0.58 * h), (x + 0.05 * h, y - 1.0 * h)], fill=(204, 38, 34))
+
+
+def garden_centre_signs(img, d, area, y):
+    """The banners and plates on the fence of the garden centre at Główna 2, sun-bleached as they are."""
+    r = np.random.default_rng(22)
+    green, white = (62, 152, 92), (250, 250, 244)
+
+    def cloth(b, left, right):
+        x0, y0, x1, y1 = b
+        for x in range(x0, x1):
+            t = (x - x0) / (x1 - x0)
+            w = 0.5 + 0.5 * math.sin(t * 23) * math.sin(t * 7)
+            d.line([(x, y0), (x, y1 - 1)], fill=tuple(int((left[k] * (1 - t) + right[k] * t) * (0.965 + 0.05 * w)) for k in range(3)))
+        for x in range(x0 + 6, x1, 40):         # eyelets
+            for ey in (y0 + 5, y1 - 6):
+                d.ellipse((x - 2, ey - 2, x + 2, ey + 2), fill=(120, 120, 112))
+    # West side, along Główna: the yellow one. South side, along Jelczańska: bleached to cream.
+    for name, left, right, ink in (('banner_west', (250, 220, 128), (252, 230, 150), green), ('banner_south', (244, 238, 206), (238, 230, 190), (78, 166, 112))):
+        b = area(name, 0, y, 1024, 108)
+        cloth(b, left, right)
+        gnome(d, 62, y + 98, 78)
+        outlined(img, (140, y + 26, 1012, y + 98), 'CENTRUM OGRODNICZE  PAN KWIATEK', ink, white)
+        blossom(d, 700, y + 17, 15, 6, (150, 186, 220), (242, 214, 96))
+        y += 112
+    b = area('banner_corner', 0, y, 480, 240)
+    cloth(b, (246, 240, 200), (226, 236, 206))
+    d.rectangle((0, y + 204, 479, y + 239), fill=(70, 160, 104))
+    for k in range(60):
+        px, py, s = r.uniform(4, 190), y + r.uniform(110, 204), r.uniform(5, 15)
+        d.ellipse((px - s, py - s * 0.6, px + s, py + s * 0.6), fill=[(74, 132, 58), (110, 158, 72), (176, 60, 52), (226, 170, 66)][int(r.integers(4)) if k > 30 else int(r.integers(2))])
+    for bx in (34, 92):         # a pair of rubber boots
+        d.rounded_rectangle((bx, y + 86, bx + 38, y + 176), 8, fill=(66, 140, 92))
+        d.rounded_rectangle((bx, y + 156, bx + 62, y + 190), 14, fill=(58, 126, 82))
+        d.rectangle((bx - 2, y + 82, bx + 40, y + 94), fill=(214, 226, 206))
+    outlined(img, (20, y + 14, 468, y + 80), 'CENTRUM OGRODNICZE', green, white)
+    outlined(img, (206, y + 112, 468, y + 188), 'PAN KWIATEK', green, white)
+    blossom(d, 330, y + 98, 14, 6, (150, 186, 220), (242, 214, 96))
+    b = area('banner_flowers', 484, y, 384, 240)
+    d.rectangle(b, fill=(244, 243, 238))
+    for k in range(170):
+        a, q = r.uniform(0, 6.283), math.sqrt(r.random())
+        px, py, s = 676 + math.cos(a) * q * 158, y + 112 + math.sin(a) * q * 88, r.uniform(9, 16)
+        if k < 60:
+            d.ellipse((px - s, py - s * 0.6, px + s, py + s * 0.6), fill=(94, 136, 70))
+        else:
+            blossom(d, px, py, s, 5, [(232, 128, 158), (240, 176, 190), (214, 84, 124), (248, 222, 226)][int(r.integers(4))], (250, 236, 200), r.uniform(0, 1))
+    write(d, (500, y + 206, 640, y + 234), 'VISTA', (120, 96, 110), True)
+    b = area('no_parking', 872, y, 72, 72)
+    d.rectangle(b, fill=(244, 244, 242))
+    d.ellipse((882, y + 6, 918, y + 42), fill=(196, 28, 36))
+    d.ellipse((887, y + 11, 913, y + 37), fill=(36, 84, 160))
+    d.line([(888, y + 12), (912, y + 36)], fill=(196, 28, 36), width=5)
+    write(d, (876, y + 46, 940, y + 58), 'ZAKAZ', (30, 30, 30), True)
+    write(d, (876, y + 58, 940, y + 70), 'PARKOWANIA', (30, 30, 30), True)
+    b = area('welcome', 948, y, 72, 72)
+    d.rectangle(b, fill=(246, 244, 226))
+    write(d, (951, y + 6, 1017, y + 26), 'ZAPRASZAMY', (40, 110, 60), True)
+    blossom(d, 984, y + 48, 17, 6, (226, 120, 150), (242, 214, 96))
+    b = area('red_notice', 872, y + 76, 72, 48)          # too small to read from the street
+    d.rectangle(b, fill=(208, 48, 44))
+    for k, w in enumerate((44, 56, 50, 36)):
+        d.line([(908 - w / 2, y + 84 + k * 10), (908 + w / 2, y + 84 + k * 10)], fill=(250, 244, 240), width=4)
+    # Pedestrian crossing: white triangle with a walking figure on a blue plate.
+    b = area('crossing_plain', 880, y + 178, 120, 150)
+    d.rounded_rectangle(b, 8, fill=(236, 240, 242))
+    d.rounded_rectangle((b[0] + 5, b[1] + 5, b[2] - 6, b[3] - 6), 6, fill=(40, 122, 196))
+    d.polygon([(940, y + 192), (992, y + 304), (888, y + 304)], fill=(250, 250, 250))
+    for shape in ([(938, y + 226), (950, y + 228), (952, y + 264), (934, y + 264)], [(936, y + 262), (944, y + 262), (928, y + 298), (918, y + 298)],
+                  [(942, y + 262), (951, y + 262), (960, y + 296), (950, y + 298)], [(950, y + 232), (964, y + 256), (960, y + 259), (947, y + 240)],
+                  [(938, y + 232), (924, y + 254), (928, y + 257), (942, y + 238)]):
+        d.polygon(shape, fill=(14, 14, 16))
+    d.ellipse((938, y + 212, 951, y + 225), fill=(14, 14, 16))
+    b = area('heather_offer', 948, y + 76, 72, 96)
+    d.rectangle(b, fill=(250, 250, 246))
+    d.rectangle((948, y + 76, 1019, y + 94), fill=(70, 150, 84))
+    write(d, (950, y + 78, 1018, y + 92), 'WRZOSY', (255, 255, 255), True)
+    for k in range(60):
+        px, py = 952 + r.uniform(0, 60), y + 100 + r.uniform(0, 62)
+        d.ellipse((px, py, px + 5, py + 8), fill=[(170, 70, 130), (214, 130, 176), (96, 138, 76)][int(r.integers(3))])
 
 
 def sky(width=2048, height=512, haze=(0xBC, 0xD9, 0xEA)):

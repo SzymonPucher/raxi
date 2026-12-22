@@ -9,7 +9,6 @@ The game finds a part by its object name and its surfaces by material name. A ma
 `.tint` takes the colour of each placed copy, so one window or fence serves every house. Where the
 copies stand comes from build_town.py.
 """
-import json
 import os
 import sys
 
@@ -21,17 +20,18 @@ from shapely.geometry import Polygon
 
 from kit import ASSETS, build
 from landmarks import MODELS, Landmark, bell_tower
+from places import PLACES, all_places
 from textures import OUT
 
 BLEND = os.path.join(HERE, 'kit.blend')
 
 
 def landmark_models():
+    from corrections import load
     from ground import Ground
     from houses import plan_buildings
     from streets import Streets
-    data = json.load(open(os.path.join(HERE, 'map_data.json')))
-    survey = json.load(open(os.path.join(HERE, 'survey.json')))
+    data, survey = load()
     ground = Ground(data)
     for b in plan_buildings(data, survey, Streets(data, ground), ground):
         if b.landmark:
@@ -41,6 +41,8 @@ def landmark_models():
     tower = bell_tower()
     tower.name = 'lm_bell_tower'
     yield tower
+    for place in all_places(ground):
+        yield place.m
 
 
 def lay_out(objects, gap, width):
@@ -76,7 +78,7 @@ def main():
         collection = bpy.data.collections.new(title)
         scene.collection.children.link(collection)
         lay_out([m.to_blender(collection) for m in models], gap, width)
-    missing = set(MODELS) - {o.name[3:] for o in scene.objects}
+    missing = {*MODELS, *PLACES} - {o.name[3:] for o in scene.objects}
     if missing:
         raise SystemExit(f'no building on the map for {sorted(missing)}')
     bpy.ops.wm.save_as_mainfile(filepath=BLEND, compress=True)

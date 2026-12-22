@@ -4,16 +4,16 @@ import random
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, MultiPoint, Point, Polygon, box
+from shapely.geometry import MultiPoint, Point, Polygon, box
 from shapely.ops import substring, unary_union
 
-from ground import WATER_LEVEL
+from ground import SHORE, WATER_LEVEL, X0, X1, Z0, Z1
 from meshkit import mix
 from shells import towards
-from streets import DRIVABLE, spec
+from streets import DRIVABLE, MAIN_ROAD, spec
 
 LOOK = {'asphalt': ('Asphalt', '84817b'), 'pavers': ('Pavers', 'a39a94'), 'gravel': ('Gravel', 'aaa190'), 'dirt': ('Soil', '94805a')}
-MAIN_ASPHALT = '6f6e6c'       # Wrocławska: younger, darker tarmac than the side streets
+MAIN_ASPHALT = '6f6e6c'       # the main road: younger, darker tarmac than the side streets
 LIFT = {'shoulder': 0.018, 'dirt': 0.022, 'gravel': 0.032, 'asphalt': 0.04, 'pavers': 0.045, 'drive': 0.052, 'walk': 0.085, 'mark': 0.05}
 DRIVES = ['a39a94', '9b8f86', 'b0a79c', '8f8681', 'a88f80']
 
@@ -26,7 +26,7 @@ class Groundworks:
         self.plots, self.furniture = plots, furniture
         self.live = [t for t, dead in furniture.tracks if not dead]
         self.rail_area = unary_union([t.buffer(2.6) for t in self.live])
-        roads = [line.buffer(spec(w)[0] / 2 + 1.0) for w, line, *_ in streets.pieces if w['cls'] in DRIVABLE and w['name'] != 'Wrocławska']
+        roads = [line.buffer(spec(w)[0] / 2 + 1.0) for w, line, *_ in streets.pieces if w['cls'] in DRIVABLE and w['name'] not in MAIN_ROAD]
         self.level_roads = shapely.STRtree(roads)
         self.level_road_parts = roads
         self.surfaces()
@@ -92,7 +92,7 @@ class Groundworks:
         paved = unary_union([hard, s.walk])
         shoulder = self.worn_edges(rng).difference(unary_union([paved, s.built.buffer(0.02), self.ground.cut.buffer(0.7)]))
         self.lay(shoulder, ('Soil', '8f8670'), LIFT['shoulder'])
-        main = unary_union([line.buffer(spec(w)[0] / 2 + 0.05, cap_style='flat') for w, line, *_ in s.pieces if w['name'] == 'Wrocławska'])
+        main = unary_union([line.buffer(spec(w)[0] / 2 + 0.05, cap_style='flat') for w, line, *_ in s.pieces if w['name'] in MAIN_ROAD])
         for name in ('dirt', 'gravel', 'asphalt', 'pavers'):
             area = s.areas[name].difference(self.rail_area) if name == 'dirt' else s.areas[name]
             if name == 'asphalt':
@@ -104,7 +104,7 @@ class Groundworks:
         for w, line, *_ in s.pieces:
             if w['cls'] in DRIVABLE and spec(w)[1] == 'asphalt' and line.length > 14:
                 half = spec(w)[0] / 2
-                for _ in range(int(line.length / (16 if w['name'] == 'Wrocławska' else 30))):
+                for _ in range(int(line.length / (16 if w['name'] in MAIN_ROAD else 30))):
                     a, n = rng.uniform(2, line.length - 8), rng.uniform(1.2, 12)
                     off, width = rng.uniform(-half + 0.8, half - 0.8), rng.uniform(0.5, 2.2)
                     seg = substring(line, a, min(line.length - 1, a + n))
@@ -131,7 +131,8 @@ class Groundworks:
         for walk, along in self.plots.walks:
             self.lay(walk.difference(taken), ('Slabs', 'b1aca3'), LIFT['drive'] - 0.004, angle=along)
         for piece, angle in s.walk_pieces:
-            self.lay(piece, ('Pavers', 'aaa6a1'), LIFT['walk'], angle=angle, height=self.ground.surface)
+            jeszkowice = piece.centroid.x < -1200          # its sidewalks are laid with sand-coloured pavers
+            self.lay(piece, ('Pavers', 'b9ac9b' if jeszkowice else 'aaa6a1'), LIFT['walk'], angle=angle, height=self.ground.surface)
         # The outer rim of the sidewalks, so that they do not float.
         for part in shapely.get_parts(s.walk):
             for ring in [part.exterior, *part.interiors]:
@@ -307,7 +308,7 @@ class Groundworks:
         from meshkit import Model
         m = Model('water')
         m.paint('Plain', '4b5f55')
-        area = self.ground.water.intersection(box(-1230, -1230, 1230, 1230)).buffer(1.6)
+        area = self.ground.water.intersection(box(X0 - 30, Z0 - 30, X1 + 30, Z1 + 30)).buffer(SHORE)
         for part in shapely.get_parts(area):
             m.flat(part.simplify(0.4), lambda x, z: (x, WATER_LEVEL, z), -1)
         return m

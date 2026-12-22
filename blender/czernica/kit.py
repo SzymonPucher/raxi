@@ -26,6 +26,7 @@ PANELS = {
     'picket_metal': (2.5, 1.35), 'picket_wood': (2.4, 1.4), 'mesh': (2.5, 1.5), 'hedge': (2.0, 1.8), 'concrete': (2.1, 1.75),
     'slats': (2.2, 1.45), 'gabion': (2.0, 1.4), 'slab_wall': (2.0, 1.5), 'sheet': (2.2, 1.8), 'security': (2.5, 2.4),
     'bars': (2.4, 1.6), 'stone_wall': (2.0, 0.9), 'rail_white': (2.0, 1.05), 'rail_blue': (2.0, 1.0), 'guardrail': (4.0, 0.75),
+    'rail_safety': (2.0, 1.1),
 }
 STEEL, DARK, CONCRETE, WHITE = 'a7adb1', '3a3d41', 'b7b4ac', 'f2f1ed'
 
@@ -613,6 +614,20 @@ def railing(m, name):
 
 
 @asset()
+def rail_safety(m):
+    """White and red tube frame that keeps people on the sidewalk off the road or out of a ditch."""
+    x, h = panel('rail_safety')
+    for y in (0.6, h):
+        for k in range(4):
+            m.paint('Plain', 'c4202a' if k % 2 else 'f1f1ee')
+            m.tube((-x + k * x / 2, y, 0), (-x + (k + 1) * x / 2, y, 0), 0.03, 6)
+    for c in (-x, x):
+        for y0, y1, colour in ((-0.2, 0.35, 'f1f1ee'), (0.35, 0.75, 'c4202a'), (0.75, h, 'f1f1ee')):
+            m.paint('Plain', colour)
+            m.tube((c * 0.97, y0, 0), (c * 0.97, y1, 0), 0.03, 6)
+
+
+@asset()
 def guardrail(m):
     x, h = panel('guardrail')
     m.paint('Plain', STEEL)
@@ -728,6 +743,44 @@ def pole_low(m):
         m.tube((0, y - 0.06, 0.14), (0, y + 0.03, 0.14), 0.04, 6, cap=True)
 
 
+@asset()
+def pole_lamp(m):
+    """The same pole with a street lamp on an arm towards +x."""
+    pole_low(m)
+    m.paint('Plain', '8e9497')
+    m.tube((0.0, 7.55, 0), (0.95, 7.9, 0), 0.03, 6)
+    m.paint('Plain', 'c3c7c6')
+    m.beam((0.85, 7.9, 0), (1.6, 8.12, 0), 0.24, 0.12)
+    m.paint('Plain', 'f4e9c4')
+    m.beam((0.95, 7.86, 0), (1.5, 8.02, 0), 0.18, 0.03)
+
+
+@asset()
+def pylon(m):
+    """Lattice tower of the 110 kV line; its arms reach out along x."""
+    m.paint('Plain', '8f979a')
+    levels = [(0.0, 2.1), (4.2, 1.72), (8.0, 1.38), (11.4, 1.08), (14.4, 0.82), (17.0, 0.62), (19.0, 0.58), (20.9, 0.52), (22.7, 0.46), (24.4, 0.4), (27.6, 0.06)]
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for i, ((y0, r0), (y1, r1)) in enumerate(zip(levels, levels[1:])):
+        for k, (a, b) in enumerate(corners):
+            c, d = corners[(k + 1) % 4]
+            m.beam((a * r0, y0 - (0.4 if i == 0 else 0), b * r0), (a * r1, y1, b * r1), 0.13, 0.13)
+            if i < len(levels) - 2:
+                m.beam((a * r0, y0, b * r0), (c * r1, y1, d * r1), 0.06, 0.06)
+                m.beam((c * r0, y0, d * r0), (a * r1, y1, b * r1), 0.06, 0.06)
+                m.beam((a * r1, y1, b * r1), (c * r1, y1, d * r1), 0.06, 0.06)
+    for y, reach, r in ((18.4, 3.1, 0.6), (21.8, 4.1, 0.49), (25.2, 2.7, 0.33)):
+        for s in (-1, 1):
+            tip = (s * reach, y, 0)
+            for z in (-r, r):
+                m.beam((s * r, y, z), tip, 0.08, 0.08)
+                m.beam((s * r, y + 1.1, z * 0.8), tip, 0.07, 0.07)
+            m.beam((s * (reach + r) / 2, y, -r / 2), (s * (reach + r) / 2, y, r / 2), 0.06, 0.06)
+            m.paint('Plain', '6b4a3c')
+            m.tube(tip, (s * reach, y - 1.2, 0), 0.07, 6)
+            m.paint('Plain', '8f979a')
+
+
 def post(m, h=2.9):
     m.paint('Plain', STEEL)
     m.tube((0, -0.3, 0), (0, h, 0), 0.03, 6, cap=True)
@@ -759,6 +812,13 @@ def sign_crossing(m):
     m.paint('Plain', 'd6e62c')
     m.quad((-0.42, 2.02, 0.04), (0.42, 2.02, 0.04), (0.42, 2.98, 0.04), (-0.42, 2.98, 0.04))
     plate(m, 'crossing', 2.12, 0.76, 0.76)
+
+
+@asset()
+def sign_crossing_plain(m):
+    """The usual blue plate, without the bright board behind it."""
+    post(m, 3.1)
+    plate(m, 'crossing_plain', 2.32, 0.6, 0.75)
 
 
 @asset()
@@ -814,13 +874,13 @@ def street_plate(m, name):
     m.sign(sign, (0.99, 2.45, -0.012), (0.04, 2.45, -0.012), (0.04, 2.65, -0.012), (0.99, 2.65, -0.012))
 
 
-@asset()
-def sign_town(m):
-    """The village sign at the ends of Czernica."""
+@asset('sign_town', 'sign_town_jeszkowice')
+def sign_town(m, name):
+    """The sign where a village begins."""
     m.paint('Plain', STEEL)
     for x in (-0.7, 0.7):
         m.tube((x, -0.3, 0), (x, 2.3, 0), 0.03, 6)
-    m.sign('town_name', (-0.95, 1.65, 0.04), (0.95, 1.65, 0.04), (0.95, 2.2, 0.04), (-0.95, 2.2, 0.04))
+    m.sign('town_name' if name == 'sign_town' else 'town_jeszkowice', (-0.95, 1.65, 0.04), (0.95, 1.65, 0.04), (0.95, 2.2, 0.04), (-0.95, 2.2, 0.04))
     m.paint('Plain', '9aa0a3')
     m.quad((0.95, 1.65, 0.03), (-0.95, 1.65, 0.03), (-0.95, 2.2, 0.03), (0.95, 2.2, 0.03))
 
@@ -1423,7 +1483,6 @@ def thuja(m, name):
     from meshkit import linear
     far = name.endswith('_far')
     h, radius = THUJA[name[:-4] if far else name]
-    r = random.Random(name)
     shape = [(0.66, 0.0), (0.98, 0.16), (1.0, 0.38), (0.78, 0.66), (0.42, 0.87), (0.03, 1.0)]
     body = ['26391b', '35502a', '415f31', '4a6b36', '54783d']
     for (r0, y0), (r1, y1), c in zip(shape, shape[1:], body):

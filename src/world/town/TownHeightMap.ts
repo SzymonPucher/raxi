@@ -1,4 +1,4 @@
-import { HeightMap } from '../HeightMap';
+import { HeightMap, WorldArea } from '../HeightMap';
 
 type Point = [number, number];
 
@@ -30,30 +30,31 @@ function contains(ring: Point[], x: number, z: number): boolean {
 export class TownHeightMap extends HeightMap {
   /** The same terrain without the cut. */
   public readonly natural: HeightMap;
-  private readonly minX: number;
-  private readonly maxX: number;
-  private readonly minZ: number;
-  private readonly maxZ: number;
+  /** The surroundings of the cut. */
+  private readonly near: WorldArea;
 
-  constructor(natural: HeightMap, segments: number, private readonly cut: RoadCut, heights: ArrayLike<number>) {
-    const grid = segments + 1;
-    const cell = (natural.worldHalfSize * 2) / segments;
-    super(natural.worldHalfSize, segments, (x, z) => {
-      const ix = Math.round((x + natural.worldHalfSize) / cell);
-      const iz = Math.round((z + natural.worldHalfSize) / cell);
-      return heights[iz * grid + ix];
+  constructor(natural: HeightMap, columns: number, private readonly cut: RoadCut, heights: ArrayLike<number>) {
+    const { minX, maxX, minZ } = natural.area;
+    const cell = (maxX - minX) / columns;
+    super(natural.area, columns, (x, z) => {
+      const ix = Math.round((x - minX) / cell);
+      const iz = Math.round((z - minZ) / cell);
+      return heights[iz * (columns + 1) + ix];
     });
     this.natural = natural;
     const all = [...cut.road, ...cut.path];
     // One grid cell further, because cells that straddle a wall are lowered as well.
-    this.minX = Math.min(...all.map((p) => p[0])) - cell * 2;
-    this.maxX = Math.max(...all.map((p) => p[0])) + cell * 2;
-    this.minZ = Math.min(...all.map((p) => p[1])) - cell * 2;
-    this.maxZ = Math.max(...all.map((p) => p[1])) + cell * 2;
+    this.near = {
+      minX: Math.min(...all.map((p) => p[0])) - cell * 2,
+      maxX: Math.max(...all.map((p) => p[0])) + cell * 2,
+      minZ: Math.min(...all.map((p) => p[1])) - cell * 2,
+      maxZ: Math.max(...all.map((p) => p[1])) + cell * 2,
+    };
   }
 
   override sample(x: number, z: number): number {
-    if (x < this.minX || x > this.maxX || z < this.minZ || z > this.maxZ || contains(this.cut.road, x, z)) {
+    const { minX, maxX, minZ, maxZ } = this.near;
+    if (x < minX || x > maxX || z < minZ || z > maxZ || contains(this.cut.road, x, z)) {
       return super.sample(x, z);
     }
     const ground = this.natural.sample(x, z);

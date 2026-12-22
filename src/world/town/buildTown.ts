@@ -3,6 +3,7 @@ import { CG } from '../../physics/collisionGroups';
 import { PhysicsWorld } from '../../physics/PhysicsWorld';
 import { ROAD_SURFACE_LIFT, VehicleModelName, getVehicleModel } from '../../vehicle/VehicleModels';
 import { CityBuildResult, buildGarages, buildRamps, createRoadWorks } from '../CityBuilder';
+import { WorldArea } from '../HeightMap';
 import { MapDefinition } from '../mapData';
 import { BREAKABLE_CENTRE, OwnProps, PropsManager } from '../Props';
 import { DistanceCulledObject, makeDistanceCulled, updateDistanceCulling } from '../StaticBatching';
@@ -39,6 +40,8 @@ export interface TownScenery {
 const LOOSE_PART = 'bin_wheelie';
 /** Small things on the ground disappear at this distance. */
 const LOOSE_RANGE = 170;
+/** Invisible walls stop the taxi this far from the edge of the ground. */
+const EDGE = 60;
 
 export function buildTown(map: MapDefinition, scenery: TownScenery, assets: TownAssets, physics: PhysicsWorld): CityBuildResult {
   const heightMap = map.heightMap as TownHeightMap;
@@ -138,23 +141,22 @@ interface TerrainSurface {
  * there; tiles with a river bank or the road cut keep the fine grid.
  */
 export function terrainTriangles(heightMap: TownHeightMap, tile: number, bed: number): Array<{ positions: number[]; indices: number[] }> {
-  const { worldHalfSize: half, cellSize: cell, gridWidth: grid, heights } = heightMap;
+  const { area, cellSize: cell, gridWidth: grid, heights } = heightMap;
   const steps = Math.round(tile / cell);
-  const tiles = Math.round((half * 2) / tile);
   const block = 10;
   const blocks = new Map<string, { positions: number[]; indices: number[] }>();
   const at = (ix: number, iz: number) => heights[iz * grid + ix];
 
-  for (let tz = 0; tz < tiles; tz++) {
-    for (let tx = 0; tx < tiles; tx++) {
+  for (let tz = 0; tz < heightMap.rows / steps; tz++) {
+    for (let tx = 0; tx < heightMap.columns / steps; tx++) {
       const ix = tx * steps;
       const iz = tz * steps;
       let coarse = true;
       let drowned = true;
       for (let j = 0; j <= steps; j++) {
         for (let i = 0; i <= steps; i++) {
-          const x = -half + (ix + i) * cell;
-          const z = -half + (iz + j) * cell;
+          const x = area.minX + (ix + i) * cell;
+          const z = area.minZ + (iz + j) * cell;
           const y = at(ix + i, iz + j);
           if (Math.abs(y - heightMap.natural.sample(x, z)) > 0.02) coarse = false;
           if (y > bed) drowned = false;
@@ -169,7 +171,7 @@ export function terrainTriangles(heightMap: TownHeightMap, tile: number, bed: nu
       const base = out.positions.length / 3;
       for (let j = 0; j <= steps; j += stride) {
         for (let i = 0; i <= steps; i += stride) {
-          out.positions.push(-half + (ix + i) * cell, at(ix + i, iz + j), -half + (iz + j) * cell);
+          out.positions.push(area.minX + (ix + i) * cell, at(ix + i, iz + j), area.minZ + (iz + j) * cell);
         }
       }
       for (let j = 0; j < row - 1; j++) {
@@ -184,12 +186,12 @@ export function terrainTriangles(heightMap: TownHeightMap, tile: number, bed: nu
 }
 
 /** A piece of open ground; its texture coordinates spread the ground picture over the whole map. */
-function groundMesh(positions: ArrayLike<number>, indices: number[], half: number, material: THREE.Material): THREE.Mesh {
+function groundMesh(positions: ArrayLike<number>, indices: number[], area: WorldArea, material: THREE.Material): THREE.Mesh {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   const uv: number[] = [];
   for (let i = 0; i < positions.length; i += 3) {
-    uv.push((positions[i] + half) / (half * 2), (positions[i + 2] + half) / (half * 2));
+    uv.push((positions[i] - area.minX) / (area.maxX - area.minX), (positions[i + 2] - area.minZ) / (area.maxZ - area.minZ));
   }
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
@@ -204,7 +206,7 @@ function groundMesh(positions: ArrayLike<number>, indices: number[], half: numbe
 /** The ground right beside the walls of the road cut, where the terrain grid had to be lowered. */
 function buildCaps(heightMap: TownHeightMap, assets: TownAssets, material: THREE.Material): THREE.Mesh {
   const { vertices, indices } = worldGeometry(assets, 'caps');
-  return groundMesh(vertices, Array.from(indices), heightMap.worldHalfSize, material);
+  return groundMesh(vertices, Array.from(indices), heightMap.area, material);
 }
 
 function worldGeometry(assets: TownAssets, name: string): { vertices: Float32Array; indices: Uint32Array } {
@@ -222,11 +224,10 @@ function worldGeometry(assets: TownAssets, name: string): { vertices: Float32Arr
 function buildTownTerrain(heightMap: TownHeightMap, scenery: TownScenery, material: THREE.Material): TerrainSurface {
   const group = new THREE.Group();
   group.name = 'terrain';
-  const half = heightMap.worldHalfSize;
   const vertices: number[] = [];
   const indices: number[] = [];
   for (const block of terrainTriangles(heightMap, scenery.terrainTile, scenery.waterLevel - 0.5)) {
-    group.add(groundMesh(block.positions, block.indices, half, material));
+    group.add(groundMesh(block.positions, block.indices, heightMap.area, material));
     const base = vertices.length / 3;
     for (const v of block.positions) vertices.push(v);
     for (const i of block.indices) indices.push(base + i);
@@ -241,11 +242,13 @@ function addGroundColliders(map: MapDefinition, terrain: TerrainSurface['physics
     const { vertices, indices } = worldGeometry(assets, name);
     physics.createStaticTrimesh(vertices, indices, { kind: 'ground' }, CG.GROUND);
   }
-  const bound = map.worldHalfSize - 60;
+  const { minX, maxX, minZ, maxZ } = map.heightMap.area;
+  const [x, z] = [(minX + maxX) / 2, (minZ + maxZ) / 2];
+  const [reachX, reachZ] = [(maxX - minX) / 2 - EDGE, (maxZ - minZ) / 2 - EDGE];
   const wall = { kind: 'building' } as const;
   for (const side of [-1, 1]) {
-    physics.createStaticBox(0, 20, side * bound, bound, 40, 10, wall, CG.STATIC_WORLD);
-    physics.createStaticBox(side * bound, 20, 0, 10, 40, bound, wall, CG.STATIC_WORLD);
+    physics.createStaticBox(x, 20, z + side * reachZ, reachX, 40, 10, wall, CG.STATIC_WORLD);
+    physics.createStaticBox(x + side * reachX, 20, z, 10, 40, reachZ, wall, CG.STATIC_WORLD);
   }
 }
 

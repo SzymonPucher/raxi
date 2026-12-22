@@ -8,8 +8,9 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import linemerge, unary_union
 
+from ground import SHORE, X0, X1, Z0, Z1
 from plots import lines_in
-from streets import DRIVABLE, spec
+from streets import DRIVABLE, MAIN_ROAD, spec
 
 
 class Details:
@@ -21,7 +22,7 @@ class Details:
         self.lines = []
         self.trees = shapely.STRtree([Point(t[1], t[2]) for t in greenery.trees])
         self.paved = unary_union([streets.driven, streets.walk, *[d for d, *_ in plots.drives], *[w for w, _ in plots.walks]])
-        self.blocked = unary_union([self.paved.buffer(0.2), streets.built.buffer(0.3), ground.water.buffer(1), ground.cut.buffer(1), *keep_clear])
+        self.blocked = unary_union([self.paved.buffer(0.2), streets.built.buffer(0.3), ground.water.buffer(SHORE), ground.cut.buffer(1), *keep_clear])
         shapely.prepare(self.paved)
         shapely.prepare(self.blocked)
         self.level_crossing()
@@ -42,7 +43,7 @@ class Details:
         return not self.blocked.intersects(spot) and len(self.trees.query(spot, 'intersects')) == 0
 
     def areas(self, data, cls):
-        seen = box(-1180, -1180, 1180, 1180)
+        seen = box(X0 + 20, Z0 + 20, X1 - 20, Z1 - 20)
         for a in data['areas']:
             if a['cls'] == cls and a['shape'] == 'poly':
                 p = Polygon(a['pts']).buffer(0)
@@ -71,18 +72,20 @@ class Details:
                 self.put('crossing_signal', p.x + uz * (off + 0.6) - ux * 0.6, p.y - ux * (off + 0.6) - uz * 0.6, yaw)
 
     def village_signs(self):
-        for name, end in (('Wrocławska', (-1095, -440)), ('Wrocławska', (1035, -52)), ('Wojska Polskiego', (585, -430))):
+        """Name boards on the right of whoever drives in; the last pair is the direction into the village."""
+        czernica, jeszkowice = 'sign_town', 'sign_town_jeszkowice'
+        for asset, name, end, into in ((czernica, 'Wrocławska', (-1262, -502), (1, 0)), (czernica, 'Wrocławska', (1035, -52), (-1, 0)),
+                                       (czernica, 'Wojska Polskiego', (585, -430), (0, 1)), (jeszkowice, 'Wrocławska', (-1279, -507), (-1, 0)),
+                                       (jeszkowice, 'Jelczańska', (-1752, -620), (1, 0)), (jeszkowice, 'Główna', (-1290, -1165), (0, 1))):
             lines = [(w, l) for w, l, *_ in self.streets.pieces if w['name'] == name]
             w, line = min(lines, key=lambda wl: wl[1].distance(Point(end)))
             s = line.project(Point(end))
             p, q = line.interpolate(max(0.1, s) - 0.1), line.interpolate(s + 0.4)
             ux, uz = q.x - p.x, q.y - p.y
-            n = math.hypot(ux, uz)
+            n = math.copysign(math.hypot(ux, uz), ux * into[0] + uz * into[1])
             ux, uz = ux / n, uz / n
-            if ux * -p.x + uz * (180 - p.y) < 0:
-                ux, uz = -ux, -uz            # into the village
             off = spec(w)[0] / 2 + 2.2
-            self.put('sign_town', p.x - uz * off, p.y + ux * off, math.atan2(-ux, -uz))
+            self.put(asset, p.x - uz * off, p.y + ux * off, math.atan2(-ux, -uz))
 
     def square(self, bell):
         x, z = bell
@@ -226,7 +229,7 @@ class Details:
 
         def tuft(x, z, scale):
             key = (round(x / 0.8), round(z / 0.8))
-            if key in last or not self.clear(x, z) or abs(x) > 1180 or abs(z) > 1180:
+            if key in last or not self.clear(x, z) or not (X0 + 20 < x < X1 - 20 and Z0 + 20 < z < Z1 - 20):
                 return
             last[key] = True
             spots.append((x, z, scale))
@@ -235,7 +238,7 @@ class Details:
             size = spec(w)
             if w['cls'] not in DRIVABLE and w['cls'] not in ('service', 'track'):
                 continue
-            step = 1.5 if w['name'] == 'Wrocławska' else 2.4 if w['cls'] in DRIVABLE else 3.2
+            step = 1.5 if w['name'] in MAIN_ROAD else 2.4 if w['cls'] in DRIVABLE else 3.2
             for side in (-1, 1):
                 for s in np.arange(1, line.length, step):
                     p, q = line.interpolate(s), line.interpolate(min(line.length, s + 0.3))
@@ -259,12 +262,14 @@ class Details:
     def fallen_leaves(self, greenery):
         """It is early October in most of the street pictures: maples have begun to drop leaves."""
         rng = random.Random(31)
+        by_walls = self.streets.built.buffer(1.8)
+        shapely.prepare(by_walls)
         for kind, x, z, scale, _ in greenery.trees:
             if kind not in ('maple', 'oak') or self.streets.driven.distance(Point(x, z)) > 7 or rng.random() < 0.35:
                 continue
             for _ in range(3):
                 a, d = rng.uniform(0, 6.28), rng.uniform(0.5, 4.2) * scale
                 px, pz = x + math.cos(a) * d, z + math.sin(a) * d
-                if self.ground.cut.distance(Point(px, pz)) > 3 and not self.streets.built.buffer(1.8).contains(Point(px, pz)):
+                if self.ground.cut.distance(Point(px, pz)) > 3 and not shapely.contains_xy(by_walls, px, pz):
                     self.put('litter', px, pz, rng.uniform(0, 6.28), scale=round(rng.uniform(0.8, 1.3), 2), lift=0.02,
                              tint=rng.choice(['ffffff', 'ffe9b8', 'e9c9a0']))

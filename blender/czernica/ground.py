@@ -9,12 +9,14 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import linemerge, unary_union
 
-HALF, COARSE, FINE = 1200, 48, 4
-COARSE_N, FINE_N = 2 * HALF // COARSE, 2 * HALF // FINE
+# The map in game metres: Czernica itself and, west of it, Jeszkowice up to Truskawkowa.
+X0, X1, Z0, Z1 = -1776, 1200, -1200, 1200
+COARSE, FINE = 48, 4
 DATUM = 126.0
 WATER_LEVEL = -6.6
 BANK = -5.5
 RIVER_BED = -7.4
+SHORE = 3.0         # width of the slope between the waterline and the meadow
 
 # Wrocławska dips under the railway. Distances run along the road from its western end; offsets are
 # metres to the right (south) of the centre line, read from the retaining walls in OpenStreetMap.
@@ -66,11 +68,16 @@ class RoadFrame:
         return list(zip(shapely.get_x(mid) - dz / n * d, shapely.get_y(mid) + dx / n * d))
 
 
+def grid_points(step):
+    """Coordinates of a square grid over the whole map, as two arrays indexed [row, column]."""
+    return np.meshgrid(np.arange(X0, X1 + 1, step), np.arange(Z0, Z1 + 1, step))
+
+
 def _triangle_sample(grid, step, x, z):
     """Height on the grid's triangles, split along the same diagonal as THREE.PlaneGeometry."""
     x, z = np.asarray(x, float), np.asarray(z, float)
-    n = grid.shape[0] - 1
-    fx, fz = np.clip((x + HALF) / step, 0, n - 1e-9), np.clip((z + HALF) / step, 0, n - 1e-9)
+    rows, columns = grid.shape
+    fx, fz = np.clip((x - X0) / step, 0, columns - 1 - 1e-9), np.clip((z - Z0) / step, 0, rows - 1 - 1e-9)
     ix, iz = fx.astype(int), fz.astype(int)
     fx, fz = fx - ix, fz - iz
     a, b, c, d = grid[iz, ix], grid[iz + 1, ix], grid[iz + 1, ix + 1], grid[iz, ix + 1]
@@ -86,19 +93,21 @@ class Ground:
                                   if a['layer'] == 'water' and a['shape'] == 'poly']).buffer(0)
         self.water = unary_union([g for g in shapely.get_parts(self.water) if g.area > 700])
 
-        ticks = np.arange(-HALF, HALF + 1, COARSE)
-        cx, cz = np.meshgrid(ticks, ticks)
+        cx, cz = grid_points(COARSE)
         base = np.array(data['heights']['rows']) - DATUM
         shapely.prepare(self.water)
         to_water = shapely.distance(self.water, shapely.points(cx, cz))
         self.coarse = np.round(BANK + (base - BANK) * smoothstep((to_water - 40) / 120), 2)
 
-        ticks = np.arange(-HALF, HALF + 1, FINE)
-        fx, fz = np.meshgrid(ticks, ticks)
+        fx, fz = grid_points(FINE)
         self.fine = self.natural(fx, fz)
-        inner = self.water.buffer(-1.5)
-        shapely.prepare(inner)
-        self.fine[shapely.contains_xy(inner, fx, fz)] = RIVER_BED
+        # The banks slope through the waterline, so that it runs as on the map and not in steps of the grid.
+        beach = self.water.buffer(SHORE)
+        shapely.prepare(beach)
+        near = shapely.contains_xy(beach, fx, fz)
+        shore = shapely.distance(self.water.boundary, shapely.points(fx[near], fz[near]))
+        shore = np.where(shapely.contains_xy(self.water, fx[near], fz[near]), -shore, shore)
+        self.fine[near] = np.minimum(self.fine[near], np.maximum(WATER_LEVEL + shore * (BANK - WATER_LEVEL) / SHORE, RIVER_BED))
 
         around = shapely.contains_xy(self.frame.band(CUT_FROM, CUT_TO, -40, 40), fx, fz)
         s, d = self.frame.locate(fx[around], fz[around])
@@ -119,9 +128,9 @@ class Ground:
         touched[around] = drop > 0.02
         cells = touched[:-1, :-1] | touched[1:, :-1] | touched[:-1, 1:] | touched[1:, 1:]
         iz, ix = np.nonzero(cells)
-        self.deck = unary_union(shapely.box(ix * FINE - HALF, iz * FINE - HALF, (ix + 1) * FINE - HALF,
-                                            (iz + 1) * FINE - HALF)).difference(self.cut)
-        self.fine_tiles = np.zeros((COARSE_N, COARSE_N), bool)
+        x, z = ix * FINE + X0, iz * FINE + Z0
+        self.deck = unary_union(shapely.box(x, z, x + FINE, z + FINE)).difference(self.cut)
+        self.fine_tiles = np.zeros((self.coarse.shape[0] - 1, self.coarse.shape[1] - 1), bool)
         k = COARSE // FINE
         self.fine_tiles[iz // k, ix // k] = True
 
@@ -155,12 +164,12 @@ class Ground:
         """Grid triangles touching `area`, as an array of polygons."""
         step = FINE if fine else COARSE
         x0, z0, x1, z1 = area.bounds
-        ix = np.arange(max(0, int((x0 + HALF) // step)), min(2 * HALF // step, int((x1 + HALF) // step) + 1))
-        iz = np.arange(max(0, int((z0 + HALF) // step)), min(2 * HALF // step, int((z1 + HALF) // step) + 1))
+        ix = np.arange(max(0, int((x0 - X0) // step)), min((X1 - X0) // step, int((x1 - X0) // step) + 1))
+        iz = np.arange(max(0, int((z0 - Z0) // step)), min((Z1 - Z0) // step, int((z1 - Z0) // step) + 1))
         ix, iz = (g.ravel() for g in np.meshgrid(ix, iz))
         k = COARSE // step
         keep = self.fine_tiles[iz // k, ix // k] == fine
-        x, z = ix[keep] * step - HALF, iz[keep] * step - HALF
+        x, z = ix[keep] * step + X0, iz[keep] * step + Z0
         if len(x) == 0:
             return np.array([], object)
         a, b, c, d = (np.stack(p, -1).astype(float) for p in
@@ -211,4 +220,4 @@ def point_height(ground, x, z):
     return float(ground.top(np.array([x]), np.array([z]))[0])
 
 
-__all__ = ['Ground', 'RoadFrame', 'Point', 'point_height', 'smoothstep']
+__all__ = ['Ground', 'RoadFrame', 'Point', 'SHORE', 'point_height', 'smoothstep']

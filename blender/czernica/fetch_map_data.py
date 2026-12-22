@@ -23,12 +23,14 @@ from shapely import wkb
 from shapely.geometry import box
 from shapely.ops import transform
 
+from ground import COARSE, X0, X1, Z0, Z1
+
 RELEASE = sys.argv[1] if len(sys.argv) > 1 else '2026-12-16.0'
 BUCKET = 'https://overturemaps-us-west-2.s3.amazonaws.com/'
-WEST, SOUTH, EAST, NORTH = 17.215, 51.030, 17.285, 51.066
+WEST, SOUTH, EAST, NORTH = 17.214, 51.030, 17.285, 51.066
 ORIGIN = (51.0478, 17.2415)
 KX, KZ = 111320 * math.cos(math.radians(ORIGIN[0])), 111320
-EXTENT = box(-1260, -1260, 1260, 1260)
+EXTENT = box(X0 - 60, Z0 - 60, X1 + 60, Z1 + 60)
 OUT = Path(__file__).with_name('map_data.json')
 FOOTER = 600_000
 
@@ -190,7 +192,7 @@ def convert(rows_of):
     return data
 
 
-def fetch_heights(half=1200, step=48, zoom=14, blur=95.0):
+def fetch_heights(zoom=14, blur=95.0):
     """Ground heights in metres on a coarse grid, smoothed because the source includes tree crowns."""
     n = 2 ** zoom
     metres = 40075016.7 * math.cos(math.radians(ORIGIN[0])) / n / 256
@@ -200,8 +202,8 @@ def fetch_heights(half=1200, step=48, zoom=14, blur=95.0):
         row = (1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2
         return (lon + 180) / 360 * n * 256, row * n * 256
 
-    reach = half + 3 * blur
-    (left, top), (right, bottom) = pixel(-reach, -reach), pixel(reach, reach)
+    reach = 3 * blur
+    (left, top), (right, bottom) = pixel(X0 - reach, Z0 - reach), pixel(X1 + reach, Z1 + reach)
     tx, ty = int(left // 256), int(top // 256)
     rows = []
     for row in range(ty, int(bottom // 256) + 1):
@@ -216,15 +218,15 @@ def fetch_heights(half=1200, step=48, zoom=14, blur=95.0):
     kernel = np.exp(-0.5 * (np.arange(-reach_px, reach_px + 1) * metres / blur) ** 2)
     kernel /= kernel.sum()
     grid = []
-    for z in np.arange(-half, half + 1, step):
+    for z in np.arange(Z0, Z1 + 1, COARSE):
         line = []
-        for x in np.arange(-half, half + 1, step):
+        for x in np.arange(X0, X1 + 1, COARSE):
             u, v = pixel(x, z)
             u, v = int(u - tx * 256), int(v - ty * 256)
             patch = heights[v - reach_px:v + reach_px + 1, u - reach_px:u + reach_px + 1]
             line.append(round(float(kernel @ patch @ kernel), 2))
         grid.append(line)
-    return {'half': half, 'step': step, 'rows': grid}
+    return {'step': COARSE, 'rows': grid}
 
 
 if __name__ == '__main__':

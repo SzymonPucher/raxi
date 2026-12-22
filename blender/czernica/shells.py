@@ -12,16 +12,10 @@ from shapely.ops import unary_union
 
 from houses import walls_of
 from kit import OPENINGS, REVEAL
-from meshkit import cross, minus, mix, unit
+from meshkit import cross, minus, mix, towards, unit
 
 GLASS = ['3b4852', '44525d', '33404a', '4e5b64', '5b6870', '3f4a50']
 WALL_SURFACE = {'Plaster': 'Plaster', 'Brick': 'Brick', 'Wood': 'Boards', 'Sheet': 'Corrugated'}
-
-
-def towards(m, points, direction):
-    """Adds a face, turned so that it looks in `direction`."""
-    n = cross(minus(points[1], points[0]), minus(points[2], points[0]))
-    m.face(points if sum(a * b for a, b in zip(n, direction)) > 0 else points[::-1])
 
 
 class Wall:
@@ -126,6 +120,8 @@ def draw_building(m, b, palette):
     bands = [(b.floor - 0.04, 'Concrete', b.plinth), (1e3, surface, b.wall)]
     if b.kind == 'flats':
         bands = [(b.floor - 0.04, 'Concrete', b.plinth), (b.floor + 2.62, surface, mix(b.wall, '8d8577', 0.35)), (top - 0.75, surface, b.wall), (1e3, surface, b.trim or b.wall)]
+    elif b.band:          # a dark strip between the storeys
+        bands = [bands[0], (b.floor + 2.5, surface, b.wall), (b.floor + 3.5, surface, b.band), bands[1]]
     for wall in walls:
         wall.draw(m, [(0, b.base), (wall.length, b.base), (wall.length, top), (0, top)], bands)
     if flat:
