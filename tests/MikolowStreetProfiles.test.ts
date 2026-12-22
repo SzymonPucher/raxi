@@ -5,7 +5,22 @@ import { applyStreetProfiles, NearestStreetIndex } from '../src/world/maps/mikol
 
 describe('Mikołów per-street building profiles', () => {
   const map = createMapById('mikolow');
-  const streetNames = new Set(map.graph.edges.map((e) => e.name));
+  // Pedestrian streets are not in the road graph; the lines people walk along stand in for them
+  const streets = [
+    ...map.graph.edges.map((e) => {
+      const a = map.graph.getNode(e.from)!;
+      const b = map.graph.getNode(e.to)!;
+      return { ax: a.x, az: a.z, bx: b.x, bz: b.z, name: e.name ?? '' };
+    }),
+    ...map.pedestrianZone!.walks.map(({ street, from, to }) => ({
+      ax: from[0],
+      az: from[1],
+      bx: to[0],
+      bz: to[1],
+      name: street,
+    })),
+  ];
+  const streetNames = new Set(streets.map((s) => s.name));
 
   it('every profile names a real street and has unique entries', () => {
     const seen = new Set<string>();
@@ -64,13 +79,7 @@ describe('Mikołów per-street building profiles', () => {
   it('applies profiles to buildings along every profiled street in the real map', () => {
     const restyled = new Set<string>();
     const palettes = new Map(MIKOLOW_STREET_PROFILES.map((p) => [p.street, p]));
-    const idx = new NearestStreetIndex(
-      map.graph.edges.map((e) => {
-        const a = map.graph.getNode(e.from)!;
-        const b = map.graph.getNode(e.to)!;
-        return { ax: a.x, az: a.z, bx: b.x, bz: b.z, name: e.name ?? '' };
-      })
-    );
+    const idx = new NearestStreetIndex(streets);
     for (const b of map.customBuildings ?? []) {
       if (b.polygon || b.style !== 'domek') continue;
       const near = idx.nearest(b.x, b.z);

@@ -40,12 +40,26 @@ interface Pedestrian {
   walkPhase: number;
 }
 
+/** A line people walk up and down, on a sidewalk or across a pedestrian square */
+interface PedWalk {
+  /** Middle of the line */
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  /** People appear at most this far along the line from its middle, and this far beside it */
+  spread: number;
+  lateral: number;
+  /** They turn round this far from the middle */
+  patrolRadius: number;
+}
+
 interface PedHotspot {
   x: number;
   z: number;
   radius: number;
   densityWeight: number;
-  spots: SidewalkSpot[];
+  walks: PedWalk[];
 }
 
 export interface PedExplosionEvent {
@@ -213,7 +227,6 @@ export class PedestriansManager {
   public readonly group = new THREE.Group();
   private readonly peds: Pedestrian[] = [];
   private readonly hotspots: PedHotspot[] = [];
-  private readonly hotspotSpots: SidewalkSpot[] = [];
 
   private readonly torsoInst: THREE.InstancedMesh;
   private readonly hipsInst: THREE.InstancedMesh;
@@ -421,20 +434,62 @@ export class PedestriansManager {
           z: lm.curbZ,
           radius,
           densityWeight,
-          spots: nearSpots,
+          // Cluster people tightly along the sidewalk
+          walks: nearSpots.map((s) => this.walkAlongSidewalk(s, 7.5, 0.85, 16)),
         });
       }
     }
 
-    const seen = new Set<SidewalkSpot>();
-    for (const hs of this.hotspots) {
-      for (const s of hs.spots) {
-        if (!seen.has(s)) {
-          seen.add(s);
-          this.hotspotSpots.push(s);
-        }
-      }
+    this.buildPedestrianZoneHotspots();
+  }
+
+  /** One crowd per car-free square or street, spread over the lines people stroll along there. */
+  private buildPedestrianZoneHotspots(): void {
+    const walksByStreet = new Map<string, PedWalk[]>();
+    for (const { street, from, to } of this.map.pedestrianZone?.walks ?? []) {
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const walk: PedWalk = {
+        x: (from[0] + to[0]) / 2,
+        z: (from[1] + to[1]) / 2,
+        dirX: (to[0] - from[0]) / length,
+        dirZ: (to[1] - from[1]) / length,
+        spread: length / 2,
+        lateral: 0.6,
+        patrolRadius: length / 2,
+      };
+      const walks = walksByStreet.get(street) ?? [];
+      // Listed once per 20 m, so longer walks get more people
+      for (let i = 0; i < Math.ceil(length / 20); i++) walks.push(walk);
+      walksByStreet.set(street, walks);
     }
+    for (const walks of walksByStreet.values()) {
+      this.hotspots.push({
+        x: walks.reduce((sum, w) => sum + w.x, 0) / walks.length,
+        z: walks.reduce((sum, w) => sum + w.z, 0) / walks.length,
+        radius: BALANCE.pedHotspotRadius,
+        densityWeight: 1.0,
+        walks,
+      });
+    }
+  }
+
+  private walkAlongSidewalk(
+    spot: SidewalkSpot,
+    spread: number,
+    lateral: number,
+    patrolRadius: number
+  ): PedWalk {
+    let dirX = 1;
+    let dirZ = 0;
+    const edge = this.map.graph.edgeMap.get(spot.edgeId);
+    if (edge) {
+      const a = this.map.graph.getNode(edge.from)!;
+      const b = this.map.graph.getNode(edge.to)!;
+      const len = Math.max(1, Math.hypot(b.x - a.x, b.z - a.z));
+      dirX = (b.x - a.x) / len;
+      dirZ = (b.z - a.z) / len;
+    }
+    return { x: spot.x, z: spot.z, dirX, dirZ, spread, lateral, patrolRadius };
   }
 
   /**
@@ -820,51 +875,31 @@ export class PedestriansManager {
     nearbyHotspots: PedHotspot[],
     rng: Rng
   ): boolean {
-    const allSpots: SidewalkSpot[] = this.map.sidewalkSpots;
     const useHotspot = nearbyHotspots.length > 0 && rng.chance(0.88);
 
     for (let attempt = 0; attempt < 10; attempt++) {
-      let s: SidewalkSpot;
-      let isHotspotSpawn = false;
-      if (useHotspot) {
-        const hs = rng.pick(nearbyHotspots);
-        s = rng.pick(hs.spots);
-        isHotspotSpawn = true;
-      } else {
-        s = rng.pick(allSpots);
-      }
+      const walk = useHotspot
+        ? rng.pick(rng.pick(nearbyHotspots).walks)
+        : this.walkAlongSidewalk(rng.pick(this.map.sidewalkSpots), 2.5, 0.6, 24);
+      const along = rng.range(-walk.spread, walk.spread);
+      const beside = rng.range(-walk.lateral, walk.lateral);
+      const x = walk.x + walk.dirX * along - walk.dirZ * beside;
+      const z = walk.z + walk.dirZ * along + walk.dirX * beside;
 
-      const d = Math.hypot(s.x - px, s.z - pz);
+      const d = Math.hypot(x - px, z - pz);
       if (d < 22 || d > BALANCE.pedSpawnRadius) continue;
-
-      const edge = this.map.graph.edgeMap.get(s.edgeId);
-      let dirX = 1;
-      let dirZ = 0;
-      if (edge) {
-        const a = this.map.graph.getNode(edge.from)!;
-        const b = this.map.graph.getNode(edge.to)!;
-        const len = Math.max(1, Math.hypot(b.x - a.x, b.z - a.z));
-        const sign = rng.chance(0.5) ? 1 : -1;
-        dirX = ((b.x - a.x) / len) * sign;
-        dirZ = ((b.z - a.z) / len) * sign;
-      }
-
-      // In hotspots, cluster people tightly along the sidewalk promenade (±6m along sidewalk, ±0.8m lateral)
-      const alongOffset = isHotspotSpawn ? rng.range(-7.5, 7.5) : rng.range(-2.5, 2.5);
-      const latOffset = isHotspotSpawn ? rng.range(-0.85, 0.85) : rng.range(-0.6, 0.6);
-      const rightX = -dirZ;
-      const rightZ = dirX;
+      const sign = rng.chance(0.5) ? 1 : -1;
 
       p.active = true;
-      p.inHotspot = isHotspotSpawn;
-      p.anchorX = s.x;
-      p.anchorZ = s.z;
-      p.patrolRadius = isHotspotSpawn ? 16 : 24;
-      p.x = s.x + dirX * alongOffset + rightX * latOffset;
-      p.z = s.z + dirZ * alongOffset + rightZ * latOffset;
-      p.y = this.map.heightMap.sample(p.x, p.z);
-      p.walkDirX = dirX;
-      p.walkDirZ = dirZ;
+      p.inHotspot = useHotspot;
+      p.anchorX = walk.x;
+      p.anchorZ = walk.z;
+      p.patrolRadius = walk.patrolRadius;
+      p.x = x;
+      p.z = z;
+      p.y = this.map.heightMap.sample(x, z);
+      p.walkDirX = walk.dirX * sign;
+      p.walkDirZ = walk.dirZ * sign;
       p.walkSpeed = rng.range(1.2, 2.0);
       p.stopped = false;
       p.diving = false;

@@ -3,7 +3,7 @@ import { bayRowOutline } from './StreetParking';
 import { Rng } from '../core/Rng';
 import { CG, makeCollisionGroups } from '../physics/collisionGroups';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
-import { MapDefinition, getDistrictAt } from './mapData';
+import { MapDefinition, findPedestrianArea, getDistrictAt } from './mapData';
 
 interface BreakableProp {
   id: number;
@@ -283,6 +283,9 @@ export class PropsManager {
         if (pointInPolygon(x, z, lpoly.poly)) return false;
       }
 
+      // Paved squares and pedestrian streets have their own trees (see MainSquare.ts)
+      if (findPedestrianArea(map, x, z)) return false;
+
       // Avoid all roads + sidewalks
       const proj = map.graph.projectPoint(x, z, 0, -1, 18);
       if (proj) {
@@ -522,9 +525,11 @@ export class PropsManager {
       const latOffset = e.width * 0.5 + Math.max(0.55, Math.min(curbW, 2.5) * 0.65);
 
       const count = Math.min(4, Math.max(1, Math.floor((len - 18) / 44)));
+      // Edge ids end in the way's own number, so a street closed to cars moves no other lamps
+      const wayNumber = Number(e.id.slice(e.id.lastIndexOf('_') + 1));
       for (let k = 0; k < count; k++) {
         const t = (k + 1) / (count + 1);
-        const side = (i + k) % 2 === 0 ? 1 : -1;
+        const side = (wayNumber + k) % 2 === 0 ? 1 : -1;
         const lx = a.x + dx * t + rx * latOffset * side;
         const lz = a.z + dz * t + rz * latOffset * side;
         if (map.garages.some((g) => (g.x - lx) ** 2 + (g.z - lz) ** 2 < 16 * 16)) continue;

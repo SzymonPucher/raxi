@@ -12,6 +12,8 @@ const MINIMAP_GREEN_FILL: Record<GreenZoneKind, string> = {
   lawn: 'rgba(68, 134, 70, 0.36)',
 };
 
+const MINIMAP_PEDESTRIAN_FILL = '#8d8577';
+
 interface BoundedPolyItem {
   poly: Array<[number, number]>;
   minX: number;
@@ -42,7 +44,8 @@ interface CachedRoadBatch {
 }
 
 interface CachedMinimapData {
-  greenZones: BoundedPolyItem[];
+  /** Green zones, then pedestrian squares and streets: soft fills under the road network */
+  groundZones: BoundedPolyItem[];
   railLines: BoundedPolyItem[];
   parkingLots: BoundedPolyItem[];
   footprintParts: BoundedPolyItem[];
@@ -77,14 +80,21 @@ function getCachedMinimapData(map: MapDefinition, scale: number): CachedMinimapD
   let cached = minimapCache.get(map);
   if (cached) return cached;
 
-  const greenZones: BoundedPolyItem[] = [];
+  const groundZones: BoundedPolyItem[] = [];
   for (const gz of map.greenZones ?? []) {
     if (gz.polygon.length < 3) continue;
-    greenZones.push({
+    groundZones.push({
       poly: gz.polygon,
       ...computeBounds(gz.polygon),
       fillStyle: MINIMAP_GREEN_FILL[gz.kind] ?? 'rgba(54, 142, 70, 0.48)',
       isSports: gz.kind === 'sports',
+    });
+  }
+  for (const area of map.pedestrianZone?.areas ?? []) {
+    groundZones.push({
+      poly: area.polygon,
+      ...computeBounds(area.polygon),
+      fillStyle: MINIMAP_PEDESTRIAN_FILL,
     });
   }
 
@@ -149,7 +159,7 @@ function getCachedMinimapData(map: MapDefinition, scale: number): CachedMinimapD
   }
 
   cached = {
-    greenZones,
+    groundZones,
     railLines,
     parkingLots,
     footprintParts,
@@ -234,9 +244,10 @@ export class Minimap {
     // Rotate map so player's forward direction always points UP
     ctx.rotate(params.playerYaw);
 
-    // Optional Green Zones (parks, forests, meadows, sports fields) softly under the road network
-    for (let g = 0; g < cached.greenZones.length; g++) {
-      const gz = cached.greenZones[g];
+    // Optional Green Zones (parks, forests, meadows, sports fields) and pedestrian squares
+    // softly under the road network
+    for (let g = 0; g < cached.groundZones.length; g++) {
+      const gz = cached.groundZones[g];
       if (gz.maxX < cullMinX || gz.minX > cullMaxX || gz.maxZ < cullMinZ || gz.minZ > cullMaxZ) {
         continue;
       }

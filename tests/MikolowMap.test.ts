@@ -171,7 +171,8 @@ describe('Mikołów, Poland MapDefinition', () => {
       maxDirectM: number;
       maxRoadM: number;
     }> = [
-      { id: 'bazylika_wojciecha', minDirectM: 280, maxDirectM: 450, maxRoadM: 700 },
+      // Cars have to go round the pedestrian zone between the town hall and the basilica
+      { id: 'bazylika_wojciecha', minDirectM: 280, maxDirectM: 450, maxRoadM: 1050 },
       { id: 'dworzec_pkp', minDirectM: 350, maxDirectM: 600, maxRoadM: 900 },
       { id: 'mosir_hala', minDirectM: 300, maxDirectM: 580, maxRoadM: 1100 },
       { id: 'kosciol_ewangelicki', minDirectM: 300, maxDirectM: 520, maxRoadM: 950 },

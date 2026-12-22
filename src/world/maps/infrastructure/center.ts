@@ -4,11 +4,12 @@ import { SectorInfrastructureDef } from './types';
  * Center Sector sidewalks & roadside barriers for Mikołów, Poland.
  *
  * Partition: !(mx < -450 && mz < -150) && Math.abs(mx) <= 350 && Math.abs(mz) <= 300
- * Coverage: 239 / 239 edges (100%) across 29 streets & roundabouts.
+ * Coverage: 218 / 218 edges (100%) across 27 streets & roundabouts.
+ * The pedestrian streets around Rynek are not roads: see mikolowPedestrianZone.ts.
  *
  * Real-world data sources:
  * - Existing Mikołów street-level building/corridor survey in src/world/maps/streets/
- *   (Rynek, ul. Jana Pawła II, ul. Karola Miarki, ul. Szafranka, ul. Konstantego Prusa,
+ *   (Rynek, ul. Karola Miarki, ul. Szafranka, ul. Konstantego Prusa,
  *    ul. Świętego Wojciecha, ul. Stefana Okrzei, ul. Pszczyńska).
  * - Municipal infrastructure & 2022 PKP/Centrum Przesiadkowe reconstruction notes
  *   (double-sided sidewalks on ul. Konstantego Prusa, boarding islands at Plac 800 lecia,
@@ -19,13 +20,13 @@ import { SectorInfrastructureDef } from './types';
  * Left/right convention (looking from `from -> to`):
  *   right = (-dz/len, dx/len), left = (dz/len, -dx/len).
  *
- * Barriers (129 total): mathematically verified >= road.width * 0.5 + 0.35m
- * from every non-shortcut road centerline across all 1585 edges in Mikołów.
+ * Barriers (111 total): mathematically verified >= road.width * 0.5 + 0.35m
+ * from every non-shortcut road centerline across all edges in Mikołów.
  */
 export const MIKOLOW_CENTER_INFRASTRUCTURE: SectorInfrastructureDef = {
   sectorId: 'center',
   sidewalkOverrides: {
-    // ul. Mikołowska (40 edges)
+    // ul. Mikołowska (27 edges)
     'm_138->m_619': { left: 2, right: 2 },
     'm_619->m_620': { left: 2, right: 2 },
     'm_671->m_672': { left: 1.8, right: 1.8 },
@@ -40,23 +41,10 @@ export const MIKOLOW_CENTER_INFRASTRUCTURE: SectorInfrastructureDef = {
     'm_726->m_727': { left: 1.4, right: 1.4 },
     'm_727->m_728': { left: 1.4, right: 1.4 },
     'm_682->m_726': { left: 1.4, right: 1.4 },
-    'm_739->m_721': { left: 3.2, right: 3.2 },
     'm_675->m_743': { left: 0, right: 2.2 },
     'm_743->m_744': { left: 0, right: 2.2 },
     'm_744->m_745': { left: 0, right: 2.2 },
     'm_745->m_708': { left: 0, right: 2.2 },
-    'm_755->m_756': { left: 3.2, right: 3.2 },
-    'm_775->m_776': { left: 3.2, right: 3.2 },
-    'm_777->m_778': { left: 2.8, right: 2.8 },
-    'm_778->m_776': { left: 3.2, right: 3.2 },
-    'm_721->m_756': { left: 3.2, right: 3.2 },
-    'm_756->m_776': { left: 3.2, right: 3.2 },
-    'm_756->m_775': { left: 3.2, right: 3.2 },
-    'm_775->m_784': { left: 3.2, right: 3.2 },
-    'm_784->m_670': { left: 2.8, right: 2.8 },
-    'm_778->m_784': { left: 3.2, right: 3.2 },
-    'm_776->m_847': { left: 3.2, right: 3.2 },
-    'm_847->m_739': { left: 3.2, right: 3.2 },
     'm_719->m_675': { left: 0, right: 2.2 },
     'm_735->m_851': { left: 0, right: 2.2 },
     'm_851->m_852': { left: 0, right: 2.2 },
@@ -234,12 +222,10 @@ export const MIKOLOW_CENTER_INFRASTRUCTURE: SectorInfrastructureDef = {
     'm_636->m_839': { left: 2, right: 2 },
     'm_839->m_732': { left: 2, right: 2 },
     'm_732->m_253': { left: 2, right: 2 },
-    // ul. Krakowska (5 edges)
+    // ul. Krakowska (3 edges)
     'm_254->m_621': { left: 2, right: 2.2 },
     'm_621->m_620': { left: 2, right: 2.2 },
-    'm_631->m_632': { left: 2.8, right: 2.8 },
     'm_620->m_623': { left: 2, right: 2.2 },
-    'm_639->m_631': { left: 2.8, right: 2.8 },
     // ul. Księdza Józefa Szafranka (5 edges)
     'm_646->m_647': { left: 1.5, right: 1.5 },
     'm_781->m_782': { left: 1.5, right: 1.5 },
@@ -257,14 +243,8 @@ export const MIKOLOW_CENTER_INFRASTRUCTURE: SectorInfrastructureDef = {
     'm_679->m_680': { left: 1.4, right: 1.4 },
     'm_680->m_681': { left: 1.4, right: 1.4 },
     'm_681->m_682': { left: 1.4, right: 1.4 },
-    // ul. Jana Pawła II (4 edges)
-    'm_721->m_722': { left: 2.8, right: 2.8 },
-    'm_722->m_723': { left: 2.8, right: 2.8 },
-    'm_723->m_724': { left: 2.8, right: 2.8 },
-    'm_724->m_725': { left: 2.8, right: 2.8 },
-    // Rynek (3 edges)
+    // Rynek (2 edges)
     'm_668->m_669': { left: 3.2, right: 3.2 },
-    'm_670->m_631': { left: 3, right: 3 },
     'm_801->m_668': { left: 3.2, right: 3.2 },
     // ul. Stefana Okrzei (2 edges)
     'm_612->m_613': { left: 2.2, right: 2.2 },
@@ -291,52 +271,14 @@ export const MIKOLOW_CENTER_INFRASTRUCTURE: SectorInfrastructureDef = {
     'm_751->m_752': { left: 1.6, right: 1.6 },
     // Aleja Małe Planty (1 edges)
     'm_801->m_844': { left: 2.2, right: 2.2 },
-    // ul. Rynek (1 edges)
-    'm_755->m_637': { left: 3, right: 3 },
   },
   barriers: [
     // Rynek historic cast-iron bollards (m_668->m_669)
     { style: 'bollard', points: [[-37.3, 108.2], [-17.8, 114.5], [1.7, 120.8]], height: 0.85, color: 0x2c3238 },
     // Rynek historic cast-iron bollards (m_801->m_668)
     { style: 'bollard', points: [[-65.7, 112.4], [-49.3, 107.9]], height: 0.85, color: 0x2c3238 },
-    // Rynek historic cast-iron bollards (m_670->m_631)
-    { style: 'bollard', points: [[47.4, 200.6], [44.2, 219.4]], height: 0.85, color: 0x2c3238 },
-    // Rynek historic cast-iron bollards (m_775->m_776)
-    { style: 'bollard', points: [[57.5, 140.1], [47.6, 130.2], [37.7, 120.3]], height: 0.85, color: 0x2c3238 },
-    // Rynek historic cast-iron bollards (m_778->m_776)
-    { style: 'bollard', points: [[21.2, 176.3], [26.3, 151.4], [31.4, 126.4]], height: 0.85, color: 0x2c3238 },
-    // Rynek historic cast-iron bollards (m_756->m_776)
-    { style: 'bollard', points: [[61.5, 100.9], [37.2, 110.1]], height: 0.85, color: 0x2c3238 },
-    // Rynek historic cast-iron bollards (m_756->m_775)
-    { style: 'bollard', points: [[64.5, 108.4], [61.1, 124], [57.8, 139.7]], height: 0.85, color: 0x2c3238 },
-    // Rynek historic cast-iron bollards (m_775->m_784)
-    { style: 'bollard', points: [[54.9, 155], [50.4, 182.6]], height: 0.85, color: 0x2c3238 },
-    // Rynek historic cast-iron bollards (m_778->m_784)
-    { style: 'bollard', points: [[22.3, 188.4], [44.8, 193.2]], height: 0.85, color: 0x2c3238 },
-    // Rynek historic cast-iron bollards (m_847->m_739)
-    { style: 'bollard', points: [[43.3, 96.9], [53.7, 75.3]], height: 0.85, color: 0x2c3238 },
     // Rynek inner-square bollards (m_668->m_669)
     { style: 'bollard', points: [[-35.2, 101.6], [-15.7, 107.8], [3.8, 114.1]], height: 0.85, color: 0x2c3238 },
-    // Rynek inner-square bollards (m_756->m_776)
-    { style: 'bollard', points: [[64.3, 108.3], [51.2, 113.3], [38.1, 118.2]], height: 0.85, color: 0x2c3238 },
-    // Rynek inner-square bollards (m_775->m_784)
-    { style: 'bollard', points: [[62.7, 156.2], [60.5, 170.1], [58.2, 183.9]], height: 0.85, color: 0x2c3238 },
-    // ul. Jana Pawła II east bollards (m_721->m_722)
-    { style: 'bollard', points: [[87.1, 74], [96.2, 54.5], [105.3, 35.1]], height: 0.85, color: 0xd93829, postColor: 0xf2f4f7 },
-    // ul. Jana Pawła II west bollards (m_721->m_722)
-    { style: 'bollard', points: [[79.9, 70.6], [89.1, 51.1], [98.2, 31.7]], height: 0.85, color: 0x2c3238 },
-    // ul. Jana Pawła II east bollards (m_722->m_723)
-    { style: 'bollard', points: [[111, 19.9], [116, 1], [121, -17.8]], height: 0.85, color: 0xd93829, postColor: 0xf2f4f7 },
-    // ul. Jana Pawła II west bollards (m_722->m_723)
-    { style: 'bollard', points: [[103.3, 17.8], [108.3, -1], [113.4, -19.8]], height: 0.85, color: 0x2c3238 },
-    // ul. Jana Pawła II east bollards (m_723->m_724)
-    { style: 'bollard', points: [[124.6, -32.3], [128.6, -49.8]], height: 0.85, color: 0xd93829, postColor: 0xf2f4f7 },
-    // ul. Jana Pawła II west bollards (m_723->m_724)
-    { style: 'bollard', points: [[116.9, -34], [120.9, -51.6]], height: 0.85, color: 0x2c3238 },
-    // ul. Jana Pawła II east bollards (m_724->m_725)
-    { style: 'bollard', points: [[130.5, -65.2], [130.9, -88.2], [131.4, -111.2]], height: 0.85, color: 0xd93829, postColor: 0xf2f4f7 },
-    // ul. Jana Pawła II west bollards (m_724->m_725)
-    { style: 'bollard', points: [[122.6, -65.4], [123, -88.4], [123.5, -111.4]], height: 0.85, color: 0x2c3238 },
     // ul. Karola Miarki (m_505->m_616)
     { style: 'bollard', points: [[-210.4, 1.7], [-201.9, 11.6]], height: 0.85, color: 0x2c3238 },
     // ul. Karola Miarki (m_617->m_618)
@@ -535,18 +477,14 @@ export const MIKOLOW_CENTER_INFRASTRUCTURE: SectorInfrastructureDef = {
     { style: 'bollard', points: [[189.4, 294.8], [181.9, 288.2]], height: 0.85, color: 0x2c3238 },
     // ul. Krakowska bollards (m_621->m_620)
     { style: 'bollard', points: [[172.4, 282.6], [161.2, 278.4]], height: 0.85, color: 0x2c3238 },
-    // ul. Krakowska bollards (m_631->m_632)
-    { style: 'bollard', points: [[52, 234.8], [78.7, 246.3], [105.3, 257.7]], height: 0.85, color: 0x2c3238 },
     // ul. Krakowska bollards (m_620->m_623)
     { style: 'bollard', points: [[150.3, 272.6], [132.8, 260.9]], height: 0.85, color: 0x2c3238 },
-    // ul. Krakowska bollards (m_639->m_631)
-    { style: 'bollard', points: [[8.1, 234.8], [23.6, 233.8], [39, 232.7]], height: 0.85, color: 0x2c3238 },
     // ul. Powstańców Śląskich railing (m_636->m_637)
     { style: 'pedestrian_railing', points: [[273.6, 209.9], [210.2, 167.2], [146.8, 124.4]], height: 1.08, color: 0xd93829, postColor: 0xf2f4f7 },
     // ul. Powstańców Śląskich bollards (m_636->m_637)
     { style: 'bollard', points: [[268.9, 216.9], [205.5, 174.1], [142.1, 131.3]], height: 0.85, color: 0x2c3238 },
     // ul. Pszczyńska bollards (m_623->m_624)
-    { style: 'bollard', points: [[117.5, 261.5], [112.2, 270]], height: 0.85, color: 0xd93829, postColor: 0xf2f4f7 },
+    { style: 'bollard', points: [[114.9, 265.7], [112.2, 270]], height: 0.85, color: 0xd93829, postColor: 0xf2f4f7 },
     // ul. Pszczyńska bollards (m_624->m_625)
     { style: 'bollard', points: [[108.7, 283.1], [107, 305]], height: 0.85, color: 0xd93829, postColor: 0xf2f4f7 },
     // ul. Żwirki i Wigury park-side guardrail (m_504->m_505)

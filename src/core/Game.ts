@@ -1990,6 +1990,7 @@ export class Game {
       this.city.props.update(realDt, vp.x, vp.z);
       this.fx.update(realDt, this.vehicle, this.shift.condition.condition);
     }
+    this.city.update?.(this.timeSec);
     for (const beam of this.city.garageBeams) {
       beam.visible = this.state === 'Break' || this.state === 'Driving' || this.state === 'MainMenu';
       beam.rotation.y = this.timeSec * 0.8;

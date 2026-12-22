@@ -145,5 +145,8 @@ export function getMikolowTerrainHeight(x: number, z: number): number {
 }
 
 export function createMikolowHeightMap(): HeightMap {
-  return new HeightMap(MIKOLOW_WORLD_HALF_SIZE, 280, getMikolowTerrainHeight);
+  const heightMap = new HeightMap(MIKOLOW_WORLD_HALF_SIZE, 280, getMikolowTerrainHeight);
+  // The grid cell under the Rynek fountain: its water has to lie level
+  heightMap.levelArea(42, 114, 58, 129);
+  return heightMap;
 }
