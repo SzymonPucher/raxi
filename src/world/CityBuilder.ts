@@ -10,6 +10,7 @@ import {
 } from './StaticBatching';
 import { ChunkBuilder, SpatialChunk, updateChunkVisibility } from './Chunks';
 import { getLandmarkModels } from './landmarkModels';
+import { MainSquare, buildMainSquare } from './MainSquare';
 import {
   CustomBuildingDef,
   GarageDef,
@@ -30,6 +31,7 @@ export interface CityBuildResult {
   textures: CityTextures;
   garageBeams: THREE.Mesh[];
   roadWorksBarricades: THREE.Group;
+  mainSquare: MainSquare | null;
   updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange?: number): void;
   setRoadWorksVisible(edgeIds: string[]): void;
 }
@@ -560,6 +562,10 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   const props = new PropsManager(map, physics);
   root.add(props.group);
 
+  // Pedestrian square and streets with their fountain, benches and trees (Mikołów only)
+  const mainSquare = buildMainSquare(map, physics);
+  if (mainSquare) root.add(mainSquare.group);
+
   // 10. Road Works barricades container (populated during Road Works difficulty event)
   const roadWorksBarricades = new THREE.Group();
   root.add(roadWorksBarricades);
@@ -599,10 +605,12 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     textures,
     garageBeams,
     roadWorksBarricades,
+    mainSquare,
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
       // Same reach as a building chunk (centre within drawDistance + 180 m).
       updateDistanceCulling(culled, playerX, playerZ, drawDistance + 180);
+      mainSquare?.updateVisibility(playerX, playerZ, drawDistance);
     },
     setRoadWorksVisible,
   };

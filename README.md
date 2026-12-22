@@ -43,6 +43,14 @@ blender -b blender/vehicles.blend -P blender/export_vehicles.py    # export afte
 ```
 Without a Blender install, `pip install bpy` and run the same scripts with `python`. Keep the object and material names, because the game uses them to find the lamps, paint and wheels.
 
+### Main square (Mikołów)
+Rynek, ul. Jana Pawła II and ul. Krakowska are car-free, as in the real town. `blender/build_main_square.py` builds their paving, fountain, lamps, benches, trees, cafés and shopfronts. It writes `blender/main_square.blend`, `src/assets/models/main_square.glb` and the pictures in `src/assets/textures`:
+```bash
+python blender/build_main_square.py                                    # rebuild from the script (pip install bpy pillow; overwrites main_square.blend)
+blender -b blender/main_square.blend -P blender/export_main_square.py  # export after editing main_square.blend by hand
+```
+The outline of the car-free zone and the lines people walk along are in `src/world/maps/mikolowPedestrianZone.json`; the streets left out of the road network are listed in `mikolowPedestrianZone.ts`. Rebuild the model after changing the outline.
+
 ### Performance benchmarks
 Both scripts drive a seeded shift with scripted input in headless Chromium (Playwright) against a running `npm run preview` (default `http://localhost:4173/`):
 ```bash

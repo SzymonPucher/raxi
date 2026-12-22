@@ -30,6 +30,21 @@ export class HeightMap {
     }
   }
 
+  /** Levels the grid points inside a rectangle to their mean height, for things that must not tilt. */
+  levelArea(minX: number, minZ: number, maxX: number, maxZ: number): void {
+    const inside: number[] = [];
+    for (let iz = 0; iz <= this.segments; iz++) {
+      const z = -this.worldHalfSize + iz * this.cellSize;
+      if (z < minZ || z > maxZ) continue;
+      for (let ix = 0; ix <= this.segments; ix++) {
+        const x = -this.worldHalfSize + ix * this.cellSize;
+        if (x >= minX && x <= maxX) inside.push(iz * this.gridWidth + ix);
+      }
+    }
+    const mean = inside.reduce((sum, i) => sum + this.heights[i], 0) / inside.length;
+    for (const i of inside) this.heights[i] = mean;
+  }
+
   /**
    * Exact barycentric height sample matching Three.js PlaneGeometry triangles (a,b,d) and (b,c,d).
    */

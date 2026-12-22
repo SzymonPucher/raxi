@@ -172,6 +172,26 @@ export interface SidewalkSpot {
   landmarkId?: string;
 }
 
+export interface PedestrianAreaDef {
+  /** Street or square name shown while the player is on it */
+  name: string;
+  /** 2D polygon vertices in world (x, z) coordinates */
+  polygon: Array<[number, number]>;
+}
+
+/** A straight line people stroll up and down, clear of benches, lamps and trees */
+export interface PedestrianWalkDef {
+  street: string;
+  from: [number, number];
+  to: [number, number];
+}
+
+/** Paved ground for people: no carriageway, traffic, routes or pickups */
+export interface PedestrianZoneDef {
+  areas: PedestrianAreaDef[];
+  walks: PedestrianWalkDef[];
+}
+
 export interface MapDefinition {
   id?: MapId;
   displayName?: string;
@@ -187,10 +207,30 @@ export interface MapDefinition {
   railwayBridges?: RailwayBridgeDef[];
   customBuildings?: CustomBuildingDef[];
   fences?: FenceDef[];
+  pedestrianZone?: PedestrianZoneDef;
   disableDefaultGridBuildings?: boolean;
   parkBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   worldHalfSize: number;
   cityCoreHalfSize: number;
+}
+
+/** The pedestrian square or street at a world position, or null on ordinary ground. */
+export function findPedestrianArea(
+  map: Pick<MapDefinition, 'pedestrianZone'>,
+  x: number,
+  z: number
+): PedestrianAreaDef | null {
+  return map.pedestrianZone?.areas.find((a) => isInsidePolygon(x, z, a.polygon)) ?? null;
+}
+
+export function isInsidePolygon(x: number, z: number, polygon: Array<[number, number]>): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, zi] = polygon[i];
+    const [xj, zj] = polygon[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 /**

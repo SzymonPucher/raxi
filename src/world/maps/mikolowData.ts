@@ -10,6 +10,7 @@ import {
   RailwayBridgeDef,
   RampDef,
   SidewalkSpot,
+  findPedestrianArea,
 } from '../mapData';
 import { DistrictId, RoadEdge, RoadGraph, RoadNode, RoadType } from '../RoadGraph';
 import { createMikolowHeightMap, MIKOLOW_WORLD_HALF_SIZE } from './mikolowHeight';
@@ -27,6 +28,7 @@ import {
   overlapsStreetViewBuilding,
 } from './streets';
 import { MIKOLOW_ROAD_BARRIERS, MIKOLOW_SIDEWALK_OVERRIDES } from './infrastructure';
+import { MIKOLOW_PEDESTRIAN_WAYS, MIKOLOW_PEDESTRIAN_ZONE } from './mikolowPedestrianZone';
 
 type RawNodeTuple = readonly [
   id: string,
@@ -2862,10 +2864,10 @@ const MIKOLOW_RAIL_LINES: readonly RailLineDef[] = [
 ];
 
 const MIKOLOW_LANDMARKS: readonly LandmarkDef[] = [
-  { id: "ratusz_rynek", name: "Ratusz na Rynku", district: "downtown", x: -6.4, z: 145.6, footprintW: 34, footprintD: 28, height: 22, color: 0xe6cda6, accentColor: 0x9c422c, style: "townhall", curbX: 16, curbZ: 183 },
+  { id: "ratusz_rynek", name: "Ratusz na Rynku", district: "downtown", x: -6.4, z: 145.6, footprintW: 34, footprintD: 28, height: 22, color: 0xe6cda6, accentColor: 0x9c422c, style: "townhall", curbX: 6, curbZ: 122.3 },
   { id: "bazylika_wojciecha", name: "Bazylika św. Wojciecha", district: "downtown", x: 358, z: 152, footprintW: 48, footprintD: 32, height: 46, color: 0xa44532, accentColor: 0x3b444b, style: "basilica", curbX: 331.4, curbZ: 136.3 },
   { id: "kosciol_ewangelicki", name: "Kościół Ewangelicki św. Jana", district: "downtown", x: -37, z: -250, footprintW: 24, footprintD: 36, height: 40, color: 0x9e3f2e, accentColor: 0x2d383c, style: "church", curbX: -48.5, curbZ: -171 },
-  { id: "mdk_mikolow", name: "Miejski Dom Kultury (MDK)", district: "downtown", x: 6, z: 74, footprintW: 38, footprintD: 28, height: 16, color: 0xd9c7ad, accentColor: 0x8b3a2b, style: "hall", curbX: -5.6, curbZ: 110.4 },
+  { id: "mdk_mikolow", name: "Miejski Dom Kultury (MDK)", district: "downtown", x: 6, z: 74, footprintW: 38, footprintD: 28, height: 16, color: 0xd9c7ad, accentColor: 0x8b3a2b, style: "hall", curbX: -11.5, curbZ: 108 },
   { id: "dworzec_pkp", name: "Dworzec PKP Mikołów", district: "downtown", x: -322, z: -215, footprintW: 32, footprintD: 20, height: 13, color: 0xa84b36, accentColor: 0x3a434a, style: "train_station", curbX: -343.6, curbZ: -178.9 },
   { id: "szpital_sw_jozefa", name: "Szpital św. Józefa", district: "downtown", x: 333, z: 20, footprintW: 30, footprintD: 46, height: 20, color: 0xeae5dc, accentColor: 0xc93838, style: "hospital", curbX: 321.6, curbZ: 49.8 },
   { id: "mosir_hala", name: "Hala Sportowa MOSiR", district: "park", x: -232, z: 512, footprintW: 48, footprintD: 42, height: 14, color: 0xd2d7dd, accentColor: 0x2867a8, style: "stadium", curbX: -265.2, curbZ: 566.7 },
@@ -6450,7 +6452,7 @@ const MAX_LANDMARK_COVER = 0.25;
 export function createMikolowMapDefinition(): MapDefinition {
   const heightMap = createMikolowHeightMap();
 
-  const nodes: RoadNode[] = [...RAW_NODES, ...MIKOLOW_AUCHAN_NW_NODES].map(([id, x, z, district, tl]) => ({
+  const osmNodes: RoadNode[] = [...RAW_NODES, ...MIKOLOW_AUCHAN_NW_NODES].map(([id, x, z, district, tl]) => ({
     id,
     x,
     y: heightMap.sample(x, z),
@@ -6459,7 +6461,7 @@ export function createMikolowMapDefinition(): MapDefinition {
     hasTrafficLight: tl === 1,
   }));
 
-  const edges: Omit<RoadEdge, 'length'>[] = [...RAW_EDGES, ...MIKOLOW_AUCHAN_NW_EDGES].map((raw, idx) => {
+  const osmEdges: Omit<RoadEdge, 'length'>[] = [...RAW_EDGES, ...MIKOLOW_AUCHAN_NW_EDGES].map((raw, idx) => {
     const swOverride = MIKOLOW_SIDEWALK_OVERRIDES[`${raw[0]}->${raw[1]}`];
     return {
       id: `mk_e_${idx}`,
@@ -6483,7 +6485,18 @@ export function createMikolowMapDefinition(): MapDefinition {
     };
   });
 
-  const graph = new RoadGraph(nodes, edges);
+  const osmNodeById = new Map(osmNodes.map((n) => [n.id, n]));
+
+  // Cars keep off the pedestrian streets, so those ways and their loose ends are not roads. House
+  // styles, fences and addresses below still count every way, which keeps the rest of the map as it was.
+  const isPedestrianWay = (e: Omit<RoadEdge, 'length'>): boolean =>
+    MIKOLOW_PEDESTRIAN_WAYS.has(`${e.from}->${e.to}`);
+  const roadEdges = osmEdges.filter((e) => !isPedestrianWay(e));
+  const roadNodeIds = new Set(roadEdges.flatMap((e) => [e.from, e.to]));
+  const graph = new RoadGraph(
+    osmNodes.filter((n) => roadNodeIds.has(n.id)),
+    roadEdges
+  );
 
   const greenZones: GreenZoneDef[] = MIKOLOW_GREEN_ZONES.map((gz) => ({
     ...gz,
@@ -6557,9 +6570,9 @@ export function createMikolowMapDefinition(): MapDefinition {
 
   // Street centrelines used to give filler buildings their street's observed look
   const namedSegments: NamedSegment[] = [];
-  for (const e of edges) {
-    const a = graph.getNode(e.from);
-    const b = graph.getNode(e.to);
+  for (const e of osmEdges) {
+    const a = osmNodeById.get(e.from);
+    const b = osmNodeById.get(e.to);
     if (a && b && e.name) namedSegments.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, name: e.name });
   }
 
@@ -6603,10 +6616,10 @@ export function createMikolowMapDefinition(): MapDefinition {
 
   // Precompute non-shortcut road segments and existing fence segments for barrier filtering
   const roadCenterSegs: Array<readonly [number, number, number, number, number, number, number, number]> = [];
-  for (const e of graph.edges) {
+  for (const e of osmEdges) {
     if (e.isShortcut) continue;
-    const a = graph.getNode(e.from);
-    const b = graph.getNode(e.to);
+    const a = osmNodeById.get(e.from);
+    const b = osmNodeById.get(e.to);
     if (!a || !b) continue;
     roadCenterSegs.push([
       a.x,
@@ -6727,7 +6740,21 @@ export function createMikolowMapDefinition(): MapDefinition {
     return runs;
   };
 
-  const fences: FenceDef[] = [...baseFences, ...filteredBarriers].flatMap(filterFenceAroundGarages);
+  // The fences that lined the carriageways of the pedestrian streets would stand in people's way
+  const isInPedestrianZone = (f: FenceDef): boolean =>
+    f.points.some(([bx, bz], i) => {
+      const [ax, az] = f.points[Math.max(0, i - 1)];
+      const steps = Math.ceil(Math.hypot(bx - ax, bz - az));
+      for (let s = 0; s <= steps; s++) {
+        const t = steps === 0 ? 0 : s / steps;
+        if (findPedestrianArea({ pedestrianZone: MIKOLOW_PEDESTRIAN_ZONE }, ax + (bx - ax) * t, az + (bz - az) * t)) return true;
+      }
+      return false;
+    });
+
+  const fences: FenceDef[] = [...baseFences, ...filteredBarriers]
+    .flatMap(filterFenceAroundGarages)
+    .filter((f) => !isInPedestrianZone(f));
 
   // Sidewalk pickup/dropoff spots: all 16 landmarks + real Polish street addresses
   const sidewalkSpots: SidewalkSpot[] = [];
@@ -6747,8 +6774,10 @@ export function createMikolowMapDefinition(): MapDefinition {
 
   const streetCounters = new Map<string, number>();
 
-  for (let i = 0; i < graph.edges.length; i++) {
-    const e = graph.edges[i];
+  // Counted over all ways: the side of the street and house numbers depend on the index
+  for (let i = 0; i < osmEdges.length; i++) {
+    const e = osmEdges[i];
+    if (isPedestrianWay(e)) continue;
     if (e.roadType === 'highway' || e.roadType === 'bridge' || e.isShortcut) continue;
     const leftW = e.sidewalkLeftWidth ?? e.sidewalkWidth ?? 2.2;
     const rightW = e.sidewalkRightWidth ?? e.sidewalkWidth ?? 2.2;
@@ -6815,8 +6844,8 @@ export function createMikolowMapDefinition(): MapDefinition {
   return {
     id: 'mikolow',
     displayName: 'Mikołów, Poland',
-    // Spawn on Rynek / ul. św. Wojciecha in the right-hand lane facing East toward Bazylika św. Wojciecha
-    spawn: { x: 63.4, z: 124.7, yaw: 2.9309 },
+    // Spawn on ul. św. Wojciecha just east of Rynek, in the right-hand lane heading north
+    spawn: { x: 133.65, z: 169.9, yaw: -0.0366 },
     graph,
     heightMap,
     landmarks,
@@ -6828,6 +6857,7 @@ export function createMikolowMapDefinition(): MapDefinition {
     railwayBridges: MIKOLOW_RAILWAY_BRIDGES.map((b) => ({ ...b })),
     customBuildings,
     fences,
+    pedestrianZone: MIKOLOW_PEDESTRIAN_ZONE,
     disableDefaultGridBuildings: true,
     parkBounds: { minX: -964, maxX: -190, minZ: 210, maxZ: 680 },
     worldHalfSize: MIKOLOW_WORLD_HALF_SIZE,

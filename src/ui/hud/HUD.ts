@@ -8,7 +8,7 @@ import { WaitingPassenger } from '../../gameplay/PassengerSpawner';
 import { PowerManager } from '../../powers/PowerManager';
 import { GameSettings } from '../../save/Storage';
 import { BlinkerSide } from '../../vehicle/ArcadeVehicle';
-import { MapDefinition } from '../../world/mapData';
+import { findPedestrianArea, MapDefinition } from '../../world/mapData';
 import { Minimap } from './Minimap';
 
 export interface HUDUpdateData {
@@ -60,9 +60,10 @@ export function getLocationLabel(
 ): LocationLabel {
   const fwdX = -Math.sin(yaw);
   const fwdZ = -Math.cos(yaw);
-  const proj = map.graph.projectPoint(x, z, fwdX, fwdZ, 26);
+  const pedestrianArea = findPedestrianArea(map, x, z);
+  const proj = pedestrianArea ? null : map.graph.projectPoint(x, z, fwdX, fwdZ, 26);
 
-  let street: string | null = null;
+  let street: string | null = pedestrianArea?.name ?? null;
   if (proj) {
     street = proj.edge.name?.trim() || DISTRICT_LABELS[proj.fromNode.district] || null;
   }
