@@ -24,6 +24,11 @@ GLB = os.path.join(HERE, '..', 'src', 'assets', 'models', 'landmarks.glb')
 FOUNDATION = -4.0  # walls sink this far below the ground so slopes never show a gap
 ROOF_DARK = 0x565e66
 PLINTH = 0x5c5750
+GLASS = 0x34485a
+WINDOW_SPACING = 3.2
+FLOOR_HEIGHT = 3.3
+# Styles whose recorded height is the top of a tower, not the height of the main block.
+BODY_SHARE = {'basilica': 0.5, 'church': 0.45}
 
 
 def srgb_to_linear(c):
@@ -85,6 +90,32 @@ class Parts:
         verts = [(x, cy, z) for x, z in base] + [(cx, cy + h, cz)]
         self.add(key, verts, [[0, 3, 2, 1], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
 
+    def windows(self, poly, y0, y1):
+        """Recessed glazing on each facade wall: bays along every edge, one row per floor."""
+        n = len(poly)
+        area = sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n))
+        sign = 1.0 if area > 0 else -1.0
+        for i in range(n):
+            (x0, z0), (x1, z1) = poly[i], poly[(i + 1) % n]
+            dx, dz = x1 - x0, z1 - z0
+            length = math.hypot(dx, dz)
+            if length < 4:
+                continue
+            nx, nz = sign * dz / length, -sign * dx / length  # outward normal
+            yaw = math.atan2(-nx, nz)
+            count = int((length - 3) // WINDOW_SPACING)
+            if count < 1:
+                continue
+            step = (length - 3) / count
+            y = y0 + 2.0
+            while y + 1.2 < y1 - 1.0:
+                for k in range(count + 1):
+                    t = 1.5 + k * step
+                    px = x0 + dx / length * t + nx * 0.06
+                    pz = z0 + dz / length * t + nz * 0.06
+                    self.box(f'glass{GLASS:06x}', px, y + 0.9, pz, 1.5, 1.8, 0.14, yaw)
+                y += FLOOR_HEIGHT
+
     def write(self, root_name, origin_parent):
         objects = []
         for key, (vs, fs) in self.groups.items():
@@ -139,13 +170,15 @@ def add_landmark(spec):
         material_for(accent_key, part['accentColor'])
         material_for('plinth', PLINTH)
         material_for('roof', ROOF_DARK)
-        top = part['height']
+        material_for(f'glass{GLASS:06x}', GLASS)
+        top = part['height'] * BODY_SHARE.get(style, 1.0)
 
         # Sunk plinth and facade walls, then roof treatment per roofStyle.
         parts.prism_walls('plinth', poly, FOUNDATION, 0.4)
         parts.cap('plinth', poly, 0.4)
         wall_top = top - 1.4 if part['roofStyle'] == 'flat_fascia' else top
         parts.prism_walls(wall_key, poly, 0.4, wall_top)
+        parts.windows(poly, 0.4, wall_top)
         if part['roofStyle'] == 'flat_fascia':
             parts.prism_walls(accent_key, poly, wall_top, top + 0.5)
             parts.cap('roof', poly, top + 0.5)
@@ -162,7 +195,7 @@ def add_landmark(spec):
     if all_x:
         min_x, max_x, min_z, max_z = min(all_x), max(all_x), min(all_z), max(all_z)
         span_x, span_z = max_x - min_x, max_z - min_z
-        top = max(p['height'] for p in spec['parts'])
+        top = max(p['height'] for p in spec['parts']) * BODY_SHARE.get(style, 1.0)
         mid_x, mid_z = (min_x + max_x) / 2, (min_z + max_z) / 2
         accent = spec['parts'][0]['accentColor']
         material_for(f'accent{accent:06x}', accent)
@@ -176,15 +209,15 @@ def add_landmark(spec):
             for sign in (-1, 1):
                 tx = mid_x + sign * (span_x * 0.38 if along_x else 0)
                 tz = mid_z + sign * (0 if along_x else span_z * 0.38)
-                parts.box(f'wall{spec["parts"][0]["color"]:06x}', tx, top + 11, tz, 8, 22, 8)
-                parts.pyramid('roof', tx, top + 22, tz, 8.6, 8.6, 12)
+                parts.box(f'wall{spec["parts"][0]["color"]:06x}', tx, top + 7, tz, 8, 14, 8)
+                parts.pyramid('roof', tx, top + 14, tz, 8.6, 8.6, 12)
             parts.box(f'accent{accent:06x}', mid_x, top + 2.5, mid_z, 10, 5, 10)
             parts.pyramid('roof', mid_x, top + 5, mid_z, 11, 11, 7)
         elif style == 'church':
             tx = mid_x
             tz = min_z + 6 if span_z > span_x else mid_z
-            parts.box(f'accent{accent:06x}', tx, top + 9, tz, 7, 18, 7)
-            parts.pyramid('roof', tx, top + 18, tz, 7.6, 7.6, 14)
+            parts.box(f'accent{accent:06x}', tx, top + 6, tz, 7, 12, 7)
+            parts.pyramid('roof', tx, top + 12, tz, 7.6, 7.6, 14)
         elif style == 'hospital':
             parts.box(f'accent{accent:06x}', mid_x, top + 1.4, mid_z, 12, 2.2, 3.4)
             parts.box(f'accent{accent:06x}', mid_x, top + 1.4, mid_z, 3.4, 2.2, 12)
