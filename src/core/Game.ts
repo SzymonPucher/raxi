@@ -605,6 +605,7 @@ export class Game {
     // Spawn taxi at active map's starting road position
     const spawn = this.getMapSpawn();
     this.vehicle.setPositionAndYaw(spawn.x, spawn.y, spawn.z, spawn.yaw);
+    this.vehicle.park();
     this.chaseCam.snapToVehicle(this.vehicle);
 
     // Spawn initial batch of waiting passengers around downtown
@@ -619,6 +620,9 @@ export class Game {
       allowShortcuts: false,
       paused: false,
     });
+
+    // The shift clock waits for the first passenger pickup.
+    this.shift.timer.setFrozen(true);
 
     this.stateTimer = BALANCE.shiftIntroSeconds;
     this.events.emit('shift:start', { seed });
@@ -747,6 +751,9 @@ export class Game {
         this.vehicle.drift.reset();
         this.audio.playPickupChime();
         this.ui.hud.showPopup('GO!!', '#00e676', true);
+        if (!this.shift.firstPickupMade) {
+          this.ui.hud.showPopup('Pick up a passenger to start the clock', '#00e5ff');
+        }
         this.setState('Driving');
       }
       return;
@@ -758,7 +765,7 @@ export class Game {
       this.physics.step(dt);
       this.vehicle.syncFromBody();
       if (this.shift.breakMode.tickExit(realDt)) {
-        this.shift.timer.setFrozen(false);
+        this.shift.timer.setFrozen(!this.shift.firstPickupMade);
         this.audio.playPickupChime();
         this.ui.hud.showPopup('BACK TO WORK!', '#00e676', true);
         this.events.emit('break:end', {});
@@ -1421,6 +1428,10 @@ export class Game {
     }
     this.shift.activeFares.push(fare);
     this.shift.onPickupStarted(this.powerManager.has('chain_reaction'));
+    if (!this.shift.firstPickupMade) {
+      this.shift.firstPickupMade = true;
+      this.shift.timer.setFrozen(false);
+    }
 
     const pickupBonus = computePickupBonus(
       fare.routeLength,

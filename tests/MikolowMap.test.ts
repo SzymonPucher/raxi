@@ -69,6 +69,30 @@ describe('Mikołów, Poland MapDefinition', () => {
     expect(proj).not.toBeNull();
     expect(proj!.isOncoming).toBe(false);
 
+    // ...parked in the middle of a bay of the Kolejowa 2 car park, nose to the street, nothing in front
+    const row = map.landmarks.find((l) => l.id === 'dworzec_pkp')!.bayRows![0];
+    const du = (spawn.x - row.origin[0]) * row.along[0] + (spawn.z - row.origin[1]) * row.along[1];
+    const dv = (spawn.x - row.origin[0]) * row.inward[0] + (spawn.z - row.origin[1]) * row.inward[1];
+    let bayStart = 0;
+    const bay = row.bayWidths.find((w) => du < bayStart + w || ((bayStart += w), false))!;
+    expect(Math.abs(du - (bayStart + bay / 2))).toBeLessThan(0.1);
+    expect(Math.abs(dv - row.depth / 2)).toBeLessThan(0.2);
+    expect(fwdX * row.inward[0] + fwdZ * row.inward[1]).toBeLessThan(-0.999);
+    expect(proj!.edge.name).toBe('ul. Kolejowa');
+    expect(Math.abs(proj!.dirX * row.along[0] + proj!.dirZ * row.along[1])).toBeGreaterThan(0.999);
+    const rowLength = row.bayWidths.reduce((a, b) => a + b, 0);
+    for (const f of map.fences ?? []) {
+      for (let i = 1; i < f.points.length; i++) {
+        for (let t = 0; t <= 1; t += 0.02) {
+          const x = f.points[i - 1][0] + (f.points[i][0] - f.points[i - 1][0]) * t - row.origin[0];
+          const z = f.points[i - 1][1] + (f.points[i][1] - f.points[i - 1][1]) * t - row.origin[1];
+          const u = x * row.along[0] + z * row.along[1];
+          const v = x * row.inward[0] + z * row.inward[1];
+          expect(u > 0 && u < rowLength && v > -3 && v < row.depth).toBe(false);
+        }
+      }
+    }
+
     // Polish street addresses are present on sidewalk spots
     expect(map.sidewalkSpots.some((s) => s.address.startsWith('ul. ') || s.address.includes('Rynek'))).toBe(
       true

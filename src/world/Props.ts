@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bayRowOutline } from './StreetParking';
 import { Rng } from '../core/Rng';
 import { CG, makeCollisionGroups } from '../physics/collisionGroups';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
@@ -235,6 +236,7 @@ export class PropsManager {
           if (lot.polygon.length >= 3) landmarkPolygons.push(wrapPoly(lot.polygon));
         }
       }
+      for (const row of l.bayRows ?? []) landmarkPolygons.push(wrapPoly(bayRowOutline(row)));
     }
 
     // Pre-index custom buildings into a 64m spatial grid so tree clearance checks run in O(1)

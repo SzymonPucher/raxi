@@ -98,6 +98,24 @@ export interface ParkingLotDef {
   stallAngle?: number;
 }
 
+/** A row of parking bays that opens straight onto a street, at right angles to it. */
+export interface BayRowDef {
+  /** World (x, z) of the street-side corner of the first bay */
+  origin: [number, number];
+  /** Unit vector along the street, from the first bay to the last */
+  along: [number, number];
+  /** Unit vector from the street into the bays */
+  inward: [number, number];
+  /** Width of each bay in metres, in order */
+  bayWidths: number[];
+  /** Bay length in metres */
+  depth: number;
+  /** Indexes of the bays marked for disabled drivers */
+  disabledBays?: number[];
+  /** Width of the paving at each end of the row, and behind it at the first and last bay */
+  paving: { side: number; behind: [number, number] };
+}
+
 export interface LandmarkDef {
   id: string;
   name: string;
@@ -139,6 +157,8 @@ export interface LandmarkDef {
   footprintParts?: LandmarkFootprintPart[];
   /** Optional real-world parking lot(s) draped onto terrain with painted stalls */
   parkingLots?: ParkingLotDef[];
+  /** Optional rows of parking bays along a street */
+  bayRows?: BayRowDef[];
 }
 
 export interface GarageDef {
