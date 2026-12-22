@@ -2614,7 +2614,16 @@ export function buildGarages(
   const group = new THREE.Group();
   const beams: THREE.Mesh[] = [];
   const markers: GarageMarker[] = [];
-  const beaconMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
+  // Yellow like the roof, so the beacon stands out from the cyan garage beam it floats in
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffc400 });
+  // Translucent green floor across the open bay, so the drive-in spot reads from the street
+  const bayMat = new THREE.MeshBasicMaterial({
+    color: 0x00e676,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
   const padCoreMat = new THREE.MeshBasicMaterial({
     color: 0x00e676,
     transparent: true,
@@ -2624,7 +2633,7 @@ export function buildGarages(
   });
   const isHillyMap = map.id === 'mikolow';
 
-  const wallMat = new THREE.MeshLambertMaterial({ color: 0x37474f });
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0x607d8b });
   const roofMat = new THREE.MeshLambertMaterial({ color: 0xffc400 });
   const signTex = createGarageSignTexture();
   const signMat = signTex
@@ -2690,6 +2699,10 @@ export function buildGarages(
     const pad = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.8, 24), padMat);
     pad.rotation.x = -Math.PI * 0.5;
     pad.position.y = 0.14;
+    const bay = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 11), bayMat);
+    bay.rotation.x = -Math.PI * 0.5;
+    bay.position.y = 0.1;
+    gGroup.add(bay);
     const padCore = new THREE.Mesh(new THREE.CircleGeometry(4.2, 24), padCoreMat);
     padCore.rotation.x = -Math.PI * 0.5;
     padCore.position.y = 0.12;

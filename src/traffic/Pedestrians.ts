@@ -803,34 +803,34 @@ export class PedestriansManager {
         const g = new THREE.Group();
 
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(4.8, 6.0, 26),
+          new THREE.RingGeometry(5.2, 7.0, 26),
           new THREE.MeshBasicMaterial({
             color: colorHex,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: 0.72,
+            opacity: 0.85,
           })
         );
         ring.rotation.x = -Math.PI * 0.5;
         ring.position.y = 0.16;
 
         const beacon = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.85, 0),
+          new THREE.OctahedronGeometry(1.25, 0),
           new THREE.MeshBasicMaterial({ color: colorHex })
         );
-        beacon.position.y = 3.5;
+        beacon.position.y = 4.2;
 
         const pillar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.45, 0.9, 28, 8, 1, true),
+          new THREE.CylinderGeometry(0.6, 1.1, 40, 8, 1, true),
           new THREE.MeshBasicMaterial({
             color: colorHex,
             transparent: true,
-            opacity: 0.18,
+            opacity: 0.3,
             side: THREE.DoubleSide,
             depthWrite: false,
           })
         );
-        pillar.position.y = 14;
+        pillar.position.y = 20;
 
         g.add(ring, beacon, pillar);
         g.position.set(wp.x, wp.y, wp.z);
@@ -859,7 +859,7 @@ export class PedestriansManager {
         );
       }
 
-      vis.beacon.position.y = 3.5 + Math.sin(timeSec * 4.5) * 0.45;
+      vis.beacon.position.y = 4.2 + Math.sin(timeSec * 4.5) * 0.45;
       vis.beacon.rotation.y = timeSec * 2.4;
       const pulse = 1 + Math.sin(timeSec * 5) * 0.05;
       vis.ring.scale.set(pulse, pulse, 1);
