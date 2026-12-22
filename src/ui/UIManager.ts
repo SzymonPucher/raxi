@@ -13,6 +13,7 @@ import { MapId } from '../world/MapRegistry';
 import { HUD } from './hud/HUD';
 import {
   ScreenCallbacks,
+  markMapLoading,
   renderDraftScreen,
   renderHighScores,
   renderHowToPlay,
@@ -110,6 +111,10 @@ export class UIManager {
       if (cardIdx >= 0) initialIdx = cardIdx;
     }
     this.mountScreen('main', focusables, initialIdx >= 0 ? initialIdx : 0);
+  }
+
+  setMapLoading(mapId: MapId, state: 'loading' | 'failed'): void {
+    if (this.activeScreen === 'main') markMapLoading(this.screenOverlay, mapId, state);
   }
 
   showPause(): void {

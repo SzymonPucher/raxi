@@ -41,8 +41,8 @@ function createMemoryLocalStorage(initial: Record<string, string> = {}): globalT
 }
 
 describe('MapRegistry & map selection', () => {
-  it('lists only Mikołów in AVAILABLE_MAPS', () => {
-    expect(AVAILABLE_MAPS.map((m) => m.id)).toEqual(['mikolow']);
+  it('lists Mikołów first in AVAILABLE_MAPS', () => {
+    expect(AVAILABLE_MAPS.map((m) => m.id)).toEqual(['mikolow', 'czernica']);
     expect(getMapMeta('mikolow').name).toContain('Mikołów');
   });
 });

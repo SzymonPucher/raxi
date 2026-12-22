@@ -4,6 +4,7 @@
 
 ## Features
 - **Custom Arcade Raycast Vehicle Physics** (`@dimforge/rapier3d-compat` + Three.js): responsive cornering, handbrake drifting, jumps, air control, downforce, and dramatic traffic knockouts.
+- **Two real Polish towns to drive in**: Mikołów and Czernica, chosen on the map screen.
 - **Static 2.4 × 2.4 km City & Outskirts**: 5 districts (Downtown, Residential, Industrial/Docks, Park & River with 4 bridges, Outskirts heightmap), ring highway with overpass, 16 landmarks, 6 jump ramps, and 4 Raxi Garages.
 - **7 Passenger Types**: Regular, Businessman, Thrill-Seeker, **Grandma** (rule-abiding fare with red lights, Z/X blinkers, speed limits, and Perfect Drive bonuses), Tourist, Celebrity, and Late Groom.
 - **34 Roguelike Powers**: Stat upgrades, triggers, 5 active abilities (Nitro Tank, Hydraulics, Ghost Cab, Shockwave, Flux Capacitor bullet time), and 3 Devil's Deal cursed powers whose downsides can be cleansed at garages.
@@ -42,6 +43,18 @@ blender -b -P blender/build_vehicles.py                            # rebuild all
 blender -b blender/vehicles.blend -P blender/export_vehicles.py    # export after editing vehicles.blend by hand
 ```
 Without a Blender install, `pip install bpy` and run the same scripts with `python`. Keep the object and material names, because the game uses them to find the lamps, paint and wheels.
+
+### Czernica map
+Czernica (powiat wrocławski) is built from open map data and a street-by-street survey. The Python scripts in `blender/czernica/` place a repeatable Blender kit (windows, doors, fences, trees, lamps, signs, parked cars) and model the landmarks. They need `bpy`, `numpy`, `scipy`, `shapely` and `pillow`:
+```bash
+cd blender/czernica
+python textures.py      # ground, wall, leaf and sign textures
+python build_kit.py     # the kit: kit.blend and src/assets/czernica/kit.glb
+python build_town.py    # streets, houses, placements and the driving graph (about 90 s)
+```
+- `map_data.json` holds the streets, buildings, addresses and terrain (`fetch_map_data.py` downloads them again).
+- `survey.json` and the tables in `houses.py` hold what was seen in the streets: wall and roof colours, storeys, roof shapes and trees.
+- `node scripts/town-shots.mjs http://localhost:4173/ shots all` takes pictures from fixed viewpoints, to compare with the real streets.
 
 ### Performance benchmarks
 Both scripts drive a seeded shift with scripted input in headless Chromium (Playwright) against a running `npm run preview` (default `http://localhost:4173/`):

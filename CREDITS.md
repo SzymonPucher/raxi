@@ -3,6 +3,9 @@
 ## Game & Procedural Assets
 - **RAXI** — Original game code, procedural 3D low-poly city geometry, Blender-modelled vehicles, procedural canvas textures, and Web Audio API procedural SFX & music synthesizer created for this project.
 
+## Map Data
+- **Czernica** — streets, buildings and addresses © OpenStreetMap contributors, available under the Open Database License (ODbL, https://www.openstreetmap.org/copyright), taken from the Overture Maps release of 2026-12-16 (overturemaps.org). Ground heights: Terrain Tiles on AWS (Mapzen, with data from SRTM and EU-DEM, produced using Copernicus data). Models, textures and colours were made for this project.
+
 ## Open-Source Libraries
 - **Three.js** — MIT License (3D WebGL2 rendering)
 - **@dimforge/rapier3d-compat** — Apache-2.0 License (WASM 3D rigid-body physics)

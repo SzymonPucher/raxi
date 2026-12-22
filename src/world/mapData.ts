@@ -1,7 +1,7 @@
 import { HeightMap } from './HeightMap';
 import { DistrictId, RoadEdge, RoadGraph, RoadNode, RoadType } from './RoadGraph';
 
-export type MapId = 'mikolow';
+export type MapId = 'mikolow' | 'czernica';
 
 export type GreenZoneKind = 'park' | 'forest' | 'meadow' | 'sports' | 'cemetery' | 'lawn';
 
@@ -188,6 +188,10 @@ export interface MapDefinition {
   customBuildings?: CustomBuildingDef[];
   fences?: FenceDef[];
   disableDefaultGridBuildings?: boolean;
+  /** Share of the usual number of cars, for places with quieter streets. */
+  trafficScale?: number;
+  /** Middle and radius of the view that slowly turns behind the main menu */
+  menuView?: { x: number; z: number; radius: number; height: number };
   parkBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   worldHalfSize: number;
   cityCoreHalfSize: number;

@@ -40,7 +40,8 @@ import { UIManager } from '../ui/UIManager';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { VehicleStats } from '../vehicle/VehicleStats';
 import { VehicleVisual } from '../vehicle/VehicleVisual';
-import { CityBuildResult, buildCity } from '../world/CityBuilder';
+import { buildWorld, loadWorldAssets } from '../world/buildWorld';
+import { CityBuildResult } from '../world/CityBuilder';
 import { MapDefinition } from '../world/mapData';
 import { MapId, createMapById } from '../world/MapRegistry';
 
@@ -74,6 +75,9 @@ function disposeObject3D(root: THREE.Object3D): void {
   for (const geo of geometries) geo.dispose();
 }
 
+/** Unless the map brings a sky of its own. */
+const DEFAULT_FOG_COLOR = 0x9bd4f8;
+
 /**
  * Top-level Raxi game engine & state machine (§3.1–3.2).
  */
@@ -96,6 +100,7 @@ export class Game {
   private readonly fog: THREE.Fog;
 
   public activeMapId: MapId = 'mikolow';
+  private loadingMapId: MapId | null = null;
 
   private physics!: PhysicsWorld;
   private map!: MapDefinition;
@@ -158,7 +163,7 @@ export class Game {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene.background = new THREE.Color(0x82c8f5);
-    this.fog = new THREE.Fog(0x9bd4f8, preset.fogNear, preset.fogFar);
+    this.fog = new THREE.Fog(DEFAULT_FOG_COLOR, preset.fogNear, preset.fogFar);
     this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.3, 1100);
@@ -184,12 +189,13 @@ export class Game {
 
     this.ui = new UIManager(uiRoot, {
       onNewShift: () => {
+        if (this.loadingMapId) return;
         this.audio.unlock();
         this.audio.playClick();
         this.startNewShift();
       },
       onSelectMap: (mapId) => {
-        this.selectMap(mapId);
+        void this.selectMap(mapId);
       },
       onResume: () => {
         this.audio.playClick();
@@ -345,14 +351,26 @@ export class Game {
     return { x: s.x, y: groundY + 1.0, z: s.z, yaw: s.yaw };
   }
 
-  public selectMap(mapId: MapId): void {
+  public async selectMap(mapId: MapId): Promise<void> {
     this.audio.unlock();
     this.audio.playClick();
+    if (this.loadingMapId) return;
     if (this.activeMapId !== mapId) {
-      this.storage.updateSettings({ selectedMap: mapId });
-      this.loadMap(mapId);
+      this.loadingMapId = mapId;
+      this.ui.setMapLoading(mapId, 'loading');
+      try {
+        await loadWorldAssets(mapId);
+        this.loadMap(mapId);
+        this.storage.updateSettings({ selectedMap: mapId });
+      } catch (err) {
+        console.error(`Could not load the map "${mapId}"`, err);
+        this.ui.setMapLoading(mapId, 'failed');
+        return;
+      } finally {
+        this.loadingMapId = null;
+      }
     }
-    if (this.state === 'MainMenu') {
+    if (this.state === 'MainMenu' && this.ui.activeScreen === 'main') {
       this.ui.showMainMenu(this.storage.stats, this.activeMapId, mapId);
     }
   }
@@ -364,6 +382,7 @@ export class Game {
       for (const tex of Object.values(this.city.textures)) {
         tex.dispose();
       }
+      this.city.dispose?.();
 
       this.scene.remove(this.lights.group);
       disposeObject3D(this.lights.group);
@@ -385,8 +404,9 @@ export class Game {
     this.activeMapId = mapId;
     this.physics = new PhysicsWorld();
     this.map = createMapById(mapId);
-    this.city = buildCity(this.map, this.physics);
+    this.city = buildWorld(this.map, this.physics);
     this.scene.add(this.city.root);
+    this.fog.color.set(this.city.fogColor ?? DEFAULT_FOG_COLOR);
 
     const spawn = this.getMapSpawn();
     this.vehicle = new ArcadeVehicle(
@@ -859,7 +879,8 @@ export class Game {
     const targetTraffic =
       BALANCE.trafficBaseCount *
       this.shift.difficulty.trafficDensityMultiplier *
-      this.stats.get('traffic.density');
+      this.stats.get('traffic.density') *
+      (this.map.trafficScale ?? 1);
     const nearMisses = this.traffic.update(dt, this.vehicle, targetTraffic, this.rng, !inBreak);
 
     // 4. Physics step + contacts (wake nearby kinematic traffic & clamp catapult spikes)
@@ -1899,7 +1920,15 @@ export class Game {
 
     if (this.state === 'MainMenu') {
       const ang = this.timeSec * 0.14;
-      if (this.activeMapId === 'mikolow') {
+      const view = this.map.menuView;
+      if (view) {
+        const cy = this.map.heightMap.sample(view.x, view.z);
+        this.camera.position.set(view.x + Math.sin(ang) * view.radius, cy + view.height, view.z + Math.cos(ang) * view.radius);
+        this.camera.lookAt(view.x, cy + 5, view.z);
+        lightFocusX = view.x;
+        lightFocusY = cy;
+        lightFocusZ = view.z;
+      } else if (this.activeMapId === 'mikolow') {
         // Scenic slow orbit framing Mikołów's Rynek & Bazylika św. Wojciecha
         const rynek = this.map.landmarks.find(
           (l) => l.style === 'townhall' || l.id.includes('rynek')
@@ -1941,7 +1970,8 @@ export class Game {
       this.camera.position.x,
       this.camera.position.z,
       preset.drawDistance,
-      preset.shadows ? preset.shadowRange : 0
+      preset.shadows ? preset.shadowRange : 0,
+      { camera: this.camera, focusX: lightFocusX, focusZ: lightFocusZ }
     );
 
     // Props, FX, Garage beams animation

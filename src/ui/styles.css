@@ -816,6 +816,19 @@ body {
   color: #111;
   flex-shrink: 0;
 }
+.map-card-badge.loading {
+  background: #fff;
+  animation: map-loading 0.9s ease-in-out infinite alternate;
+}
+.map-card-badge.failed {
+  background: #ff5252;
+  color: #fff;
+}
+@keyframes map-loading {
+  to {
+    opacity: 0.45;
+  }
+}
 .map-card-sub {
   font-size: 11px;
   color: var(--text-muted);

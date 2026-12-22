@@ -12,8 +12,25 @@ import { CarCondition } from '../../gameplay/CarCondition';
 import { Wallet } from '../../gameplay/Wallet';
 import { AVAILABLE_MAPS, MapId, getMapMeta } from '../../world/MapRegistry';
 
+const MAP_ICONS: Record<MapId, string> = { mikolow: '⛪', czernica: '🌾' };
+
 export function getMapIcon(mapId: MapId): string {
-  return mapId === 'mikolow' ? '🇵🇱' : '🏙️';
+  return MAP_ICONS[mapId];
+}
+
+/** Shows on a map card that its town is being fetched, or that this failed. */
+export function markMapLoading(container: HTMLElement, mapId: MapId, state: 'loading' | 'failed'): void {
+  const card = container.querySelector<HTMLElement>(`.map-card[data-map-id="${mapId}"]`);
+  const top = card?.querySelector('.map-card-top');
+  if (!card || !top) return;
+  top.querySelector('.map-card-badge')?.remove();
+  const badge = document.createElement('span');
+  badge.className = `map-card-badge ${state}`;
+  badge.textContent = state === 'loading' ? 'LOADING…' : 'FAILED, TRY AGAIN';
+  top.append(badge);
+  card.setAttribute('aria-busy', String(state === 'loading'));
+  const start = container.querySelector<HTMLButtonElement>('[data-act="new"]');
+  if (start) start.disabled = state === 'loading';
 }
 
 export function buildSpecialPriceBannerHtml(shop: Shop): string {

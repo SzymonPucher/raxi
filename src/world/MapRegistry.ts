@@ -1,4 +1,5 @@
 import { MapDefinition, MapId } from './mapData';
+import { createCzernicaMapDefinition } from './maps/czernicaData';
 import { createMikolowMapDefinition } from './maps/mikolowData';
 
 export type { MapId } from './mapData';
@@ -18,12 +19,23 @@ export const AVAILABLE_MAPS: readonly MapMeta[] = [
     description:
       'Authentic Upper Silesian town with historic Rynek, Bazylika św. Wojciecha, rolling hills, rail corridor, and Park Duże Planty.',
   },
+  {
+    id: 'czernica',
+    name: 'Czernica, Poland',
+    subtitle: 'Real Village near Wrocław • Bell Tower, Station & Odra',
+    description:
+      'Lower Silesian village street by street: the bell tower square, the station and its level crossing, the road underpass, and quiet lanes between gardens and fields.',
+  },
 ] as const;
 
 export function getMapMeta(id: MapId): MapMeta {
   return AVAILABLE_MAPS.find((m) => m.id === id) ?? AVAILABLE_MAPS[0];
 }
 
-export function createMapById(_id: MapId): MapDefinition {
-  return createMikolowMapDefinition();
+export function isMapId(value: unknown): value is MapId {
+  return AVAILABLE_MAPS.some((m) => m.id === value);
+}
+
+export function createMapById(id: MapId): MapDefinition {
+  return id === 'czernica' ? createCzernicaMapDefinition() : createMikolowMapDefinition();
 }
