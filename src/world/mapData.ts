@@ -190,6 +190,8 @@ export interface SidewalkSpot {
   district: DistrictId;
   address: string;
   landmarkId?: string;
+  /** Both ends of the way people walk up and down here, or null if there is no room for it. Left out, they keep along the street. */
+  stroll?: [fromX: number, fromZ: number, toX: number, toZ: number] | null;
 }
 
 export interface PedestrianAreaDef {
@@ -231,6 +233,8 @@ export interface MapDefinition {
   disableDefaultGridBuildings?: boolean;
   /** Share of the usual number of cars, for places with quieter streets. */
   trafficScale?: number;
+  /** Share of the usual number of people around busy places. */
+  crowdScale?: number;
   /** Middle and radius of the view that slowly turns behind the main menu */
   menuView?: { x: number; z: number; radius: number; height: number };
   parkBounds: { minX: number; maxX: number; minZ: number; maxZ: number };

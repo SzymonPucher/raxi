@@ -42,6 +42,7 @@ from places import all_places, replaced
 from plots import Furniture, Greenery, Plots
 from shells import draw_building
 from streets import DRIVABLE, VILLAGE, Streets
+from strolls import Strolls
 from textures import OUT, STREET_NAMES
 
 CELL = 200
@@ -449,7 +450,8 @@ def main():
     log(total, 'triangles in town.pack')
     index = pack(parts, boxes, [*furniture.wires, *works.wires], os.path.join(OUT, 'placements.pack'))
 
-    layout = dict(kit=index, **graph(data, streets, ground), garages=[{k: v for k, v in g.items() if k not in ('lane', 'body')} for g in garages], ramps=ramps,
+    strolls = Strolls(streets, boxes, furniture.parked, greenery.trees)
+    layout = dict(kit=index, **graph(data, streets, ground, strolls), garages=[{k: v for k, v in g.items() if k not in ('lane', 'body')} for g in garages], ramps=ramps,
                   parked=[list(p) for p in furniture.parked], heights=heights(ground), waterLevel=WATER_LEVEL, cut=cut(ground), surfaces=MATERIALS)
     with open(os.path.join(OUT, 'layout.json'), 'w') as f:
         json.dump(layout, f, separators=(',', ':'), ensure_ascii=False)
@@ -486,7 +488,7 @@ def short(name):
     return (name or '').replace('Świętego Brata Alberta Adama Chmielowskiego', 'Świętego Brata Alberta').replace('Jana Kochanowskiego', 'Kochanowskiego').replace('Mikołaja Reja', 'Reja')
 
 
-def graph(data, streets, ground):
+def graph(data, streets, ground, strolls):
     nodes = [[x, z, round(float(ground.surface(np.array([x]), np.array([z]))[0]), 2), district(x, z)] for x, z in streets.nodes]
     walks = streets.walk
     shapely.prepare(walks)
@@ -531,7 +533,10 @@ def graph(data, streets, ground):
         y = float(ground.surface(np.array([x]), np.array([z]))[0])
         if float(ground.natural(np.array([x]), np.array([z]))[0]) - y > 0.5:        # nobody waits down in the underpass
             return False
-        spots.append([round(x, 2), round(z, 2), round(y, 2), i, district(x, z), address, place])
+        e = streets.edges[i]
+        a, b = streets.nodes[e['from']], streets.nodes[e['to']]
+        n = math.dist(a, b)
+        spots.append([round(x, 2), round(z, 2), round(y, 2), i, district(x, z), address, place, strolls.near(x, z, (b[0] - a[0]) / n, (b[1] - a[1]) / n)])
         return True
     for pid, name, style, at, street, tall in PLACES:
         i, x, z = curb(*at, street)

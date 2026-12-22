@@ -498,10 +498,13 @@ def hedge(m):
         m.face(pts if s < 0 else pts[::-1])
     # A second skin with gaps breaks up the flat faces; sprigs on top break up the outline.
     m.paint('Thicket', '5c7f3f', tinted=True)
+    skin = [(0.02, d - 0.01), (h * 0.5, d + 0.06), (h - b, d - 0.01), (h + 0.02, d - 0.13)]
     for side in (-1, 1):
         n = unit((0, 0.35, side))
-        m.face([(-side * x, 0.02, side * (d + 0.0)), (side * x, 0.02, side * (d + 0.0)), (side * x, h + 0.02, side * (d - 0.06)), (-side * x, h + 0.02, side * (d - 0.06))],
-               [(0, h / 1.1), (2 * x / 1.1, h / 1.1), (2 * x / 1.1, 0), (0, 0)], [n] * 4)
+        for (y0, z0), (y1, z1) in zip(skin, skin[1:]):
+            v0, v1 = (h - y0) / 1.1, (h - y1) / 1.1
+            m.face([(-side * x, y0, side * z0), (side * x, y0, side * z0), (side * x, y1, side * z1), (-side * x, y1, side * z1)],
+                   [(0, v0), (2 * x / 1.1, v0), (2 * x / 1.1, v1), (0, v1)], [n] * 4)
     m.face([(-x, h + 0.03, d - 0.05), (x, h + 0.03, d - 0.05), (x, h + 0.03, -d + 0.05), (-x, h + 0.03, -d + 0.05)],
            [(0, 0.7), (2 * x / 1.1, 0.7), (2 * x / 1.1, 0), (0, 0)], [(0, 1, 0)] * 4)
     m.paint('Thuja', '66893f', tinted=True)

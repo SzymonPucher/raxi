@@ -16,7 +16,9 @@ interface Layout {
   nodes: Array<[x: number, z: number, y: number, district: DistrictId]>;
   /** `left` and `right` are sidewalk widths seen in the direction from -> to. */
   edges: Array<[from: number, to: number, name: string, kind: string, width: number, speed: number, left: number, right: number]>;
-  spots: Array<[x: number, z: number, y: number, edge: number, district: DistrictId, address: string, place: string | null]>;
+  spots: Array<
+    [x: number, z: number, y: number, edge: number, district: DistrictId, address: string, place: string | null, stroll: SidewalkSpot['stroll']]
+  >;
   places: Array<{
     id: string;
     name: string;
@@ -92,7 +94,7 @@ function createGraph(): RoadGraph {
 export function createCzernicaMapDefinition(): MapDefinition {
   const district = (x: number, z: number): DistrictId =>
     Math.hypot(x - CENTRE.x, z - CENTRE.z) < 330 ? 'downtown' : 'residential';
-  const sidewalkSpots: SidewalkSpot[] = layout.spots.map(([x, z, y, edge, area, address, place]) => ({
+  const sidewalkSpots: SidewalkSpot[] = layout.spots.map(([x, z, y, edge, area, address, place, stroll]) => ({
     x,
     y,
     z,
@@ -100,6 +102,7 @@ export function createCzernicaMapDefinition(): MapDefinition {
     district: area,
     address,
     landmarkId: place ?? undefined,
+    stroll,
   }));
   return {
     id: 'czernica',
@@ -107,6 +110,7 @@ export function createCzernicaMapDefinition(): MapDefinition {
     // In the right-hand lane of Wrocławska, just past the square, heading west into the village.
     spawn: { x: 64.4, z: 167.2, yaw: 1.36 },
     trafficScale: 0.6,
+    crowdScale: 0.35,
     graph: createGraph(),
     heightMap: createHeightMap(),
     landmarks: layout.places.map(({ w, d, ...place }) => ({

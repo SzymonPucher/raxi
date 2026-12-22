@@ -124,6 +124,8 @@ export class PedestriansManager {
   public readonly group = new THREE.Group();
   private readonly peds: Pedestrian[] = [];
   private readonly hotspots: PedHotspot[] = [];
+  /** Where there is room to walk up and down. */
+  private readonly strollSpots: SidewalkSpot[];
 
   private readonly crowd = new Crowd();
   private readonly sitters: Person[] = [];
@@ -139,6 +141,7 @@ export class PedestriansManager {
 
   constructor(private readonly map: MapDefinition) {
     this.oneWheel = new OneWheelManager(map, this.crowd);
+    this.strollSpots = map.sidewalkSpots.filter((spot) => spot.stroll !== null);
     const count = BALANCE.pedMaxCount;
 
     for (let i = 0; i < count; i++) {
@@ -216,7 +219,7 @@ export class PedestriansManager {
    * while ordinary residential and outskirts streets stay sparse.
    */
   private buildCrowdHotspots(): void {
-    const spots = this.map.sidewalkSpots;
+    const spots = this.strollSpots;
     const majorStyles = new Set([
       'townhall',
       'train_station',
@@ -302,6 +305,19 @@ export class PedestriansManager {
     lateral: number,
     patrolRadius: number
   ): PedWalk {
+    if (spot.stroll) {
+      const [fromX, fromZ, toX, toZ] = spot.stroll;
+      const length = Math.hypot(toX - fromX, toZ - fromZ);
+      return {
+        x: (fromX + toX) / 2,
+        z: (fromZ + toZ) / 2,
+        dirX: (toX - fromX) / length,
+        dirZ: (toZ - fromZ) / length,
+        spread: length / 2,
+        lateral: 0.2,
+        patrolRadius: length / 2,
+      };
+    }
     let dirX = 1;
     let dirZ = 0;
     const edge = this.map.graph.edgeMap.get(spot.edgeId);
@@ -348,13 +364,9 @@ export class PedestriansManager {
       return { targetCount: baseSparse, nearbyHotspots };
     }
 
-    const extra = Math.round(
-      Math.min(1, hotspotInfluence) * (BALANCE.pedMaxCount - baseSparse)
-    );
-    return {
-      targetCount: Math.min(BALANCE.pedMaxCount, baseSparse + extra),
-      nearbyHotspots,
-    };
+    const most = Math.round(BALANCE.pedMaxCount * (this.map.crowdScale ?? 1));
+    const extra = Math.round(Math.min(1, hotspotInfluence) * (most - baseSparse));
+    return { targetCount: Math.min(most, baseSparse + extra), nearbyHotspots };
   }
 
   /** Puts people on benches. Call once per map. */
@@ -694,7 +706,7 @@ export class PedestriansManager {
     for (let attempt = 0; attempt < 10; attempt++) {
       const walk = useHotspot
         ? rng.pick(rng.pick(nearbyHotspots).walks)
-        : this.walkAlongSidewalk(rng.pick(this.map.sidewalkSpots), 2.5, 0.6, 24);
+        : this.walkAlongSidewalk(rng.pick(this.strollSpots), 2.5, 0.6, 24);
       const along = rng.range(-walk.spread, walk.spread);
       const beside = rng.range(-walk.lateral, walk.lateral);
       const x = walk.x + walk.dirX * along - walk.dirZ * beside;

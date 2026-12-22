@@ -131,6 +131,24 @@ describe('Czernica map', () => {
     expect(blocked).toEqual([]);
   });
 
+  it('gives people ways to walk that are clear of fences, parked cars and the traffic', () => {
+    const strolls = map.sidewalkSpots.flatMap((spot) => (spot.stroll ? [{ ends: spot.stroll, address: spot.address }] : []));
+    expect(strolls.length).toBeGreaterThan(map.sidewalkSpots.length * 0.9);
+    const inTheWay = new Set<string>();
+    for (const { ends, address } of strolls) {
+      const [fromX, fromZ, toX, toZ] = ends;
+      const length = Math.hypot(toX - fromX, toZ - fromZ);
+      const [ux, uz] = [(toX - fromX) / length, (toZ - fromZ) / length];
+      for (let s = 0; s <= length; s += 0.5) {
+        const [x, z] = [fromX + ux * s, fromZ + uz * s];
+        const at = graph.projectPoint(x, z, ux, uz, 20)!;
+        const car = CZERNICA_SCENERY.parked.some((parked) => Math.hypot(parked[0] - x, parked[2] - z) < 1.2);
+        if (car || blockedBy(x, z, 0.2) || at.distFromCenter < at.halfWidth) inTheWay.add(address);
+      }
+    }
+    expect([...inTheWay]).toEqual([]);
+  });
+
   it('takes Wrocławska under the railway without a step, and leaves the ground beside it level', () => {
     const [x, z] = [-682, -144];
     const at = graph.projectPoint(x, z, 1, 0, 40)!;
