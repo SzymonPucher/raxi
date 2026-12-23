@@ -100,6 +100,8 @@ export interface Clip {
 }
 
 export interface Rig {
+  /** What each bone is called in Blender, without dots: 'upperArmL'. */
+  names: string[];
   /** Index of the parent of each bone; parents come first. */
   parents: number[];
   /** Place of each bone in its parent. */
@@ -228,6 +230,8 @@ function readRig(
   return {
     order,
     rig: {
+      // The loader numbers names that come up again in the second skeleton
+      names: bones.map((b) => b.name.replace(/_\d+$/, '')),
       parents: bones.map((b) => bones.indexOf(b.parent as THREE.Bone)),
       offsets,
       unbindTurns,

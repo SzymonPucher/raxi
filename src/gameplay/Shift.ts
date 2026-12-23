@@ -24,7 +24,7 @@ export interface ShiftSummary {
   longestDrift: number;
   maxAirtime: number;
   distanceDriven: number;
-  pedestriansExploded: number;
+  pedestriansHit: number;
   ruleViolations: number;
   timeSurvived: number;
   powersTaken: Array<{ id: string; name: string; icon: string; stacks: number }>;
@@ -57,7 +57,7 @@ export class Shift {
   // Run statistics for Shift Over (§9.8) & debug balance readout (§9.7)
   public grades: Record<Grade, number> = { S: 0, A: 0, B: 0, C: 0, D: 0 };
   public itemsBought = 0;
-  public pedestriansExploded = 0;
+  public pedestriansHit = 0;
   public totalTimeGained = 0;
   public totalFareCycleTime = 0;
   public lastDeliveryElapsed = 0;
@@ -84,7 +84,7 @@ export class Shift {
     this.bestDeliveryCombo = 1.0;
     this.grades = { S: 0, A: 0, B: 0, C: 0, D: 0 };
     this.itemsBought = 0;
-    this.pedestriansExploded = 0;
+    this.pedestriansHit = 0;
     this.totalTimeGained = 0;
     this.totalFareCycleTime = 0;
     this.lastDeliveryElapsed = 0;

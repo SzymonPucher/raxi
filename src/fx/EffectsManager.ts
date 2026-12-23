@@ -31,7 +31,7 @@ const MAX_SKIDS = 420;
 /**
  * Pooled particle & skid-mark system (§5.4, §7.2):
  * - Translucent soft tire smoke & engine damage smoke (never blocks the screen)
- * - Crisp wall-scrape sparks & cartoon pedestrian fireball + star confetti
+ * - Crisp wall-scrape sparks
  * - Skid mark decals & expanding shockwave rings
  */
 export class EffectsManager {
@@ -77,7 +77,7 @@ export class EffectsManager {
       return list;
     };
 
-    // Crisp sparks / confetti / fireball pool
+    // Crisp sparks pool
     const solidGeo = new THREE.DodecahedronGeometry(0.32, 0);
     const solidMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.solidMesh = new THREE.InstancedMesh(solidGeo, solidMat, MAX_SOLID_PARTICLES);
@@ -192,49 +192,6 @@ export class EffectsManager {
         0.02,
         -14,
         i % 2 === 0 ? 0xffdd44 : 0xff7722
-      );
-    }
-  }
-
-  /** Cartoon fireball + colorful confetti burst (no gore §7.2). */
-  spawnPedestrianExplosion(x: number, y: number, z: number): void {
-    for (let i = 0; i < 14; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 1.5 + Math.random() * 5;
-      this.spawnInPool(
-        this.solidParticles,
-        this.maxSolid,
-        x + (Math.random() - 0.5) * 0.6,
-        y + 0.6 + Math.random() * 0.5,
-        z + (Math.random() - 0.5) * 0.6,
-        Math.cos(ang) * spd,
-        2.5 + Math.random() * 5,
-        Math.sin(ang) * spd,
-        0.55 + Math.random() * 0.35,
-        1.1,
-        2.1,
-        -2.5,
-        i % 3 === 0 ? 0xffee33 : i % 3 === 1 ? 0xff6600 : 0xff2244
-      );
-    }
-    const confettiColors = [0x00e5ff, 0xffea00, 0xff4081, 0x69f0ae, 0xffffff];
-    for (let i = 0; i < 18; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 4 + Math.random() * 9;
-      this.spawnInPool(
-        this.solidParticles,
-        this.maxSolid,
-        x,
-        y + 0.9,
-        z,
-        Math.cos(ang) * spd,
-        5 + Math.random() * 7,
-        Math.sin(ang) * spd,
-        0.9 + Math.random() * 0.5,
-        0.45,
-        0.15,
-        -12,
-        confettiColors[i % confettiColors.length]
       );
     }
   }

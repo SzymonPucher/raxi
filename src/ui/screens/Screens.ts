@@ -788,7 +788,7 @@ export function renderShiftOver(
         <div class="stat-box"><div class="stat-box-val">${summary.maxAirtime.toFixed(1)}s</div><div class="stat-box-label">Max Airtime</div></div>
         <div class="stat-box"><div class="stat-box-val">${(summary.distanceDriven / 1000).toFixed(2)} km</div><div class="stat-box-label">Distance Driven</div></div>
         <div class="stat-box"><div class="stat-box-val">$${summary.cashSpent} (${summary.itemsBought})</div><div class="stat-box-label">Shop Spent (Items)</div></div>
-        <div class="stat-box"><div class="stat-box-val">${summary.pedestriansExploded} / ${summary.ruleViolations}</div><div class="stat-box-label">Peds Boom / Rule Hits</div></div>
+        <div class="stat-box"><div class="stat-box-val">${summary.pedestriansHit} / ${summary.ruleViolations}</div><div class="stat-box-label">Run Over / Rule Hits</div></div>
       </div>
 
       <div style="margin:10px 0;font-size:13px"><b>Powers Taken:</b> ${powersHtml}</div>

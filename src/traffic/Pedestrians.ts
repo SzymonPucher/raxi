@@ -6,11 +6,15 @@ import { TripLengthCategory, getTripColorHex } from '../gameplay/Passenger';
 import { Crowd, GROUND_LIFT, Person } from '../people/Crowd';
 import { Look, PASSENGER_LOOKS, lookOfSitter, lookOfWalker } from '../people/cast';
 import { DROPOFF_COLOR, StopMarker } from '../fx/StopMarker';
+import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { BenchSeat } from '../world/MainSquare';
 import { SignName } from '../world/garageModels';
 import { MapDefinition, SidewalkSpot } from '../world/mapData';
+import { Blow, Casualties } from './Casualties';
+import { LooseBoard } from './LooseBoard';
 import { OneWheelManager, OneWheelRiderSnapshot, OneWheelVariant } from './OneWheelRider';
+import { PERSON_RADIUS, taxiTouches } from './taxiFootprint';
 
 export type { OneWheelRiderSnapshot, OneWheelVariant };
 
@@ -40,7 +44,6 @@ interface Pedestrian {
   diving: boolean;
   diveTimer: number;
   scareCooldown: number;
-  chainTimer: number;
   respawnTimer: number;
   look: Look;
   /** Which way they face; they turn round on the spot rather than in an instant. */
@@ -51,8 +54,18 @@ interface Pedestrian {
   /** Seconds left of standing about, and until they stop for that again. */
   pauseTimer: number;
   nextPause: number;
+  /** Where they saw someone being run over a moment ago. */
+  shock: Shock | null;
   /** Null while not on the street, and always when the models are not loaded. */
   person: Person | null;
+}
+
+interface Shock {
+  x: number;
+  z: number;
+  seconds: number;
+  /** Hurries away instead of stopping to stare. */
+  flees: boolean;
 }
 
 /** A line people walk up and down, on a sidewalk or across a pedestrian square */
@@ -77,11 +90,11 @@ interface PedHotspot {
   walks: PedWalk[];
 }
 
-export interface PedExplosionEvent {
+/** Someone was hit by the taxi. */
+export interface PedestrianHit {
   x: number;
   y: number;
   z: number;
-  isChain: boolean;
   wasPassenger: boolean;
   passengerId?: string;
   bonusTimeSeconds?: number;
@@ -89,7 +102,7 @@ export interface PedExplosionEvent {
 }
 
 export interface PedImpactResult {
-  explosions: PedExplosionEvent[];
+  hits: PedestrianHit[];
   scares: number[];
 }
 
@@ -110,8 +123,13 @@ const FIST_SECONDS = 1.8;
 /** Radians per second. */
 const TURN_SPEED = 3.4;
 const LEAP_TURN_SPEED = 16;
+/** Who is this close sees it when someone is run over, and gets out of there at this many times their pace. */
+const SHOCK_RANGE = 24;
+const HURRY = 1.9;
 /** Waiting passengers start to wave when the taxi is this close. */
 const HAIL_RANGE = 75;
+/** Onewheels without a rider that lie about at most. */
+const MAX_BOARDS = 6;
 
 /** Turns `from` towards `to` by at most `step`, the short way round. */
 function turnTowards(from: number, to: number, step: number): number {
@@ -126,7 +144,7 @@ function angleBetween(from: number, to: number): number {
 /**
  * People on foot (§7.2), drawn by the Crowd with the models and movements made in Blender:
  * - Strollers who walk, turn round, stop for a while, leap out of the taxi's way and get cross
- * - Cartoon explosion on overlap + 0.3s chain reaction within 3m
+ * - Whoever the taxi hits goes limp and is moved by the physics from then on (Casualties)
  * - Waiting passengers who hail the cab, people on benches + destination beams
  */
 export class PedestriansManager {
@@ -148,9 +166,20 @@ export class PedestriansManager {
   private readonly heightAt = (x: number, z: number): number => this.map.heightMap.sample(x, z);
   private readonly destMarkers: StopMarker[] = [];
   private readonly oneWheel: OneWheelManager;
+  /** Null without physics (headless tests): those who are hit are gone then. */
+  readonly casualties: Casualties | null;
+  private readonly boards: LooseBoard[] = [];
 
-  constructor(private readonly map: MapDefinition) {
-    this.oneWheel = new OneWheelManager(map, this.crowd);
+  constructor(
+    private readonly map: MapDefinition,
+    private readonly physics: PhysicsWorld | null = null
+  ) {
+    this.casualties = physics && new Casualties(physics, this.crowd, this.heightAt);
+    this.oneWheel = new OneWheelManager(
+      map,
+      this.crowd,
+      physics ? (rider, board, velocity) => this.throwOff(rider, board, velocity) : undefined
+    );
     this.strollSpots = map.sidewalkSpots.filter((spot) => spot.stroll !== null);
     const count = BALANCE.pedMaxCount;
 
@@ -174,7 +203,6 @@ export class PedestriansManager {
         diving: false,
         diveTimer: 0,
         scareCooldown: 0,
-        chainTimer: 0,
         respawnTimer: 0,
         look: lookOfWalker(i),
         heading: 0,
@@ -182,6 +210,7 @@ export class PedestriansManager {
         fistTimer: 0,
         pauseTimer: 0,
         nextPause: 0,
+        shock: null,
         person: null,
       };
       this.peds.push(ped);
@@ -366,6 +395,42 @@ export class PedestriansManager {
     this.crowd.dispose();
   }
 
+  /** Hands someone over to the physics. Returns who is left for the crowd to look after. */
+  private runOver(person: Person | null, vx: number, vz: number): Person | null {
+    if (!person || !this.casualties) return person;
+    this.casualties.knockDown(person, new THREE.Vector3(vx, 0, vz));
+    return null;
+  }
+
+  /** The rider and the board part ways. */
+  private throwOff(rider: Person, board: THREE.Object3D, velocity: THREE.Vector3): void {
+    this.casualties!.knockDown(rider, velocity);
+    this.boards.push(new LooseBoard(this.physics!, board, velocity));
+    this.group.add(board);
+    if (this.boards.length > MAX_BOARDS) this.boards.shift()!.dispose();
+  }
+
+  /** Call right before the physics step, so that the taxi can hit those who are down. */
+  beforeStep(vehicle: ArcadeVehicle, dt: number): void {
+    this.casualties?.beforeStep(vehicle, dt);
+  }
+
+  /** Call right after the physics step. Returns the blows that people took in it. */
+  afterStep(vehicle: ArcadeVehicle, dt: number): readonly Blow[] {
+    const { x, z } = vehicle.currPosition;
+    for (let i = this.boards.length - 1; i >= 0; i--) {
+      this.boards[i].follow(dt);
+      if (this.boards[i].distanceTo(x, z) > BALANCE.pedDespawnRadius) this.boards.splice(i, 1)[0].dispose();
+    }
+    return this.casualties?.afterStep(vehicle, dt) ?? [];
+  }
+
+  /** Call once per picture, `alpha` of the way between the last two steps. */
+  renderFrame(alpha: number): void {
+    this.crowd.updateLimp(alpha);
+    for (const board of this.boards) board.draw(alpha);
+  }
+
   private leave(p: Pedestrian): void {
     p.active = false;
     this.crowd.remove(p.person);
@@ -383,21 +448,24 @@ export class PedestriansManager {
       if (person.clipName !== 'leap') person.play('leap', 0.08);
     } else if (p.fistTimer > 0) {
       if (person.clipName !== 'fist') person.play('fist', 0.2);
-    } else if (p.stopped || p.pauseTimer > 0) {
+    } else if (p.stopped || p.pauseTimer > 0 || (p.shock && !p.shock.flees)) {
       person.play(look.idle, 0.35, (p.id * 0.37) % 1);
-      if (p.stopped) person.lookYaw = angleBetween(p.heading, Math.atan2(px - p.x, pz - p.z));
+      const seen = p.shock ?? (p.stopped ? { x: px, z: pz } : null);
+      if (seen) person.lookYaw = angleBetween(p.heading, Math.atan2(seen.x - p.x, seen.z - p.z));
     } else {
-      person.play(look.walk, 0.3, (p.id * 0.29) % 1);
+      person.play(p.shock && look.walk !== 'walkOld' ? 'walkBrisk' : look.walk, 0.3, (p.id * 0.29) % 1);
       // Small steps while turning on the spot
       person.walkAt(Math.max(pace, 0.45));
     }
   }
 
   reset(): void {
+    this.casualties?.clear();
+    for (const board of this.boards) board.dispose();
+    this.boards.length = 0;
     for (let i = 0; i < this.peds.length; i++) {
       this.leave(this.peds[i]);
       this.peds[i].stopped = false;
-      this.peds[i].chainTimer = 0;
       this.peds[i].respawnTimer = 0;
     }
     for (const v of this.passengerVisuals.values()) {
@@ -445,7 +513,7 @@ export class PedestriansManager {
     /** How close the taxi has to stop, and whether it has a free seat. */
     pickup = { radius: 6, open: true }
   ): PedImpactResult {
-    const out: PedImpactResult = { explosions: [], scares: [] };
+    const out: PedImpactResult = { hits: [], scares: [] };
     const px = player.currPosition.x;
     const py = player.currPosition.y;
     const pz = player.currPosition.z;
@@ -461,17 +529,6 @@ export class PedestriansManager {
       if (this.peds[i].active) activeCount++;
     }
 
-    const triggerChainAround = (ex: number, ez: number) => {
-      const r2 = BALANCE.pedChainRadius * BALANCE.pedChainRadius;
-      for (const other of this.peds) {
-        if (!other.active || other.chainTimer > 0) continue;
-        const d2 = (other.x - ex) ** 2 + (other.z - ez) ** 2;
-        if (d2 <= r2) {
-          other.chainTimer = BALANCE.pedChainDelay;
-        }
-      }
-    };
-
     for (let i = 0; i < this.peds.length; i++) {
       const p = this.peds[i];
       if (!p.active) {
@@ -486,18 +543,6 @@ export class PedestriansManager {
       }
 
       if (p.scareCooldown > 0) p.scareCooldown -= dt;
-
-      if (p.chainTimer > 0) {
-        p.chainTimer -= dt;
-        if (p.chainTimer <= 0) {
-          this.leave(p);
-          activeCount--;
-          p.respawnTimer = BALANCE.pedRespawnDelay;
-          out.explosions.push({ x: p.x, y: p.y, z: p.z, isChain: true, wasPassenger: false });
-          triggerChainAround(p.x, p.z);
-          continue;
-        }
-      }
 
       const dx = p.x - px;
       const dz = p.z - pz;
@@ -550,12 +595,21 @@ export class PedestriansManager {
           p.heading = turnTowards(p.heading, Math.atan2(-dx, -dz), TURN_SPEED * 1.6 * dt);
         }
       } else {
+        const { shock } = p;
+        if (shock && (shock.seconds -= dt) <= 0) p.shock = null;
+        if (shock?.flees && (p.x - shock.x) * p.walkDirX + (p.z - shock.z) * p.walkDirZ < 0) {
+          p.walkDirX = -p.walkDirX;
+          p.walkDirZ = -p.walkDirZ;
+        }
+        const stares = shock && !shock.flees;
         // Turning round takes a moment: they slow down, turn and set off again
-        const ahead = Math.atan2(p.walkDirX, p.walkDirZ);
-        p.heading = turnTowards(p.heading, ahead, TURN_SPEED * dt);
-        this.updatePause(p, dt);
-        if (p.pauseTimer <= 0) {
-          pace = p.walkSpeed * Math.max(0, Math.cos(angleBetween(p.heading, ahead)));
+        const ahead = stares
+          ? Math.atan2(shock.x - p.x, shock.z - p.z)
+          : Math.atan2(p.walkDirX, p.walkDirZ);
+        p.heading = turnTowards(p.heading, ahead, TURN_SPEED * (shock ? 1.6 : 1) * dt);
+        if (!shock) this.updatePause(p, dt);
+        if (p.pauseTimer <= 0 && !stares) {
+          pace = p.walkSpeed * (shock ? HURRY : 1) * Math.max(0, Math.cos(angleBetween(p.heading, ahead)));
         }
         const nextX = p.x + p.walkDirX * pace * dt;
         const nextZ = p.z + p.walkDirZ * pace * dt;
@@ -584,6 +638,8 @@ export class PedestriansManager {
             adx * adx + adz * adz > p.patrolRadius * p.patrolRadius &&
             adx * p.walkDirX + adz * p.walkDirZ > 0
           ) {
+            // There is no room to run any further
+            if (shock) shock.flees = false;
             p.walkDirX = -p.walkDirX;
             p.walkDirZ = -p.walkDirZ;
           }
@@ -593,14 +649,15 @@ export class PedestriansManager {
 
       const postDist = Math.hypot(p.x - px, p.z - pz);
 
-      // Player overlap -> cartoon explosion (only when car is moving >= 5 km/h)
+      // Run over (only when the car is moving >= 5 km/h)
       if (!player.isGhost && Math.abs(py - p.y) < 2.2) {
-        if (postDist < 1.85 && !carIsSlow) {
+        if (!carIsSlow && taxiTouches(player, p.x, p.z, PERSON_RADIUS, dt)) {
+          this.animate(p, pace, px, pz);
+          p.person = this.runOver(p.person, p.vx, p.vz);
           this.leave(p);
           activeCount--;
           p.respawnTimer = BALANCE.pedRespawnDelay;
-          out.explosions.push({ x: p.x, y: p.y, z: p.z, isChain: false, wasPassenger: false });
-          triggerChainAround(p.x, p.z);
+          out.hits.push({ x: p.x, y: p.y, z: p.z, wasPassenger: false });
           continue;
         } else if (postDist < 2.85 && pSpd > 9 && p.scareCooldown <= 0) {
           p.scareCooldown = 3.0;
@@ -613,38 +670,21 @@ export class PedestriansManager {
 
     // Special OneWheel bonus riders (+10s time bonus every 3 minutes)
     const oneWheelHits = this.oneWheel.update(dt, player, rng, timeSec, allowSpecialSpawn);
-    for (const hit of oneWheelHits) {
-      out.explosions.push({
-        x: hit.x,
-        y: hit.y,
-        z: hit.z,
-        isChain: false,
-        wasPassenger: false,
-        bonusTimeSeconds: hit.bonusTimeSeconds,
-        oneWheelVariant: hit.oneWheelVariant,
-      });
-      triggerChainAround(hit.x, hit.z);
-    }
+    for (const hit of oneWheelHits) out.hits.push({ ...hit, wasPassenger: false });
 
     // Waiting passenger direct impacts
     if (!player.isGhost) {
       for (const wp of waitingPassengers) {
-        if (wp.exploded) continue;
-        const d = Math.hypot(wp.x - px, wp.z - pz);
-        if (d < 1.75 && Math.abs(wp.y - py) < 2.2 && pSpd > 4.5) {
-          wp.exploded = true;
-          out.explosions.push({
-            x: wp.x,
-            y: wp.y,
-            z: wp.z,
-            isChain: false,
-            wasPassenger: true,
-            passengerId: wp.id,
-          });
-          triggerChainAround(wp.x, wp.z);
-        }
+        if (wp.runOver || pSpd <= 4.5 || Math.abs(wp.y - py) >= 2.2) continue;
+        if (!taxiTouches(player, wp.x, wp.z, PERSON_RADIUS, dt)) continue;
+        wp.runOver = true;
+        const visual = this.passengerVisuals.get(wp.id);
+        if (visual) visual.person = this.runOver(visual.person, 0, 0);
+        out.hits.push({ x: wp.x, y: wp.y, z: wp.z, wasPassenger: true, passengerId: wp.id });
       }
     }
+
+    for (const hit of out.hits) this.alarm(hit.x, hit.z);
 
     this.syncWaitingPassengerVisuals(waitingPassengers, pickup, timeSec, px, pz, dt);
     this.crowd.update(dt, px, pz);
@@ -663,6 +703,16 @@ export class PedestriansManager {
     });
 
     return out;
+  }
+
+  /** Everyone nearby saw it. The closest ones mostly want to get away. */
+  private alarm(x: number, z: number): void {
+    for (const p of this.peds) {
+      const distance = Math.hypot(p.x - x, p.z - z);
+      if (!p.active || distance > SHOCK_RANGE) continue;
+      p.shock = { x, z, seconds: this.habits.range(6, 14), flees: this.habits.chance(distance < 8 ? 0.75 : 0.35) };
+      p.pauseTimer = 0;
+    }
   }
 
   /** Every now and then people in busy places stop to look around, or at their phone. */
@@ -712,10 +762,10 @@ export class PedestriansManager {
       p.walkSpeed = rng.range(1.15, 1.6) * p.look.pace;
       p.stopped = false;
       p.diving = false;
-      p.chainTimer = 0;
       p.recoverTimer = 0;
       p.fistTimer = 0;
       p.pauseTimer = 0;
+      p.shock = null;
       p.nextPause = this.habits.range(2, 40);
       p.heading = Math.atan2(p.walkDirX, p.walkDirZ);
       p.person = this.crowd.add(p.look.model, p.look.walk, p.look.colors);

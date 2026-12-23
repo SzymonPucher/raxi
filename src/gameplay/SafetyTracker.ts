@@ -64,8 +64,8 @@ export class SafetyTracker {
     return { penalty, carDamage };
   }
 
-  recordPedestrianExplosion(ruleStrictness: number): number {
-    const penalty = BALANCE.safetyPedExplosion * this.getAccidentStrictnessMult(ruleStrictness);
+  recordPedestrianHit(ruleStrictness: number): number {
+    const penalty = BALANCE.safetyPedestrianHit * this.getAccidentStrictnessMult(ruleStrictness);
     this.farePenalties += penalty;
     this.fareAccidents += 1;
     this.totalAccidents += 1;

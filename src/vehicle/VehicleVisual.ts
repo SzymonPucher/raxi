@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TaxiStains } from '../fx/TaxiStains';
 import { ArcadeVehicle } from './ArcadeVehicle';
 import { ROAD_SURFACE_LIFT, getVehicleModel } from './VehicleModels';
 
@@ -131,7 +132,11 @@ export class VehicleVisual {
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
 
-  constructor(private readonly vehicle: ArcadeVehicle) {
+  /** @param stains shows blood on the body, if there is any */
+  constructor(
+    private readonly vehicle: ArcadeVehicle,
+    stains?: TaxiStains
+  ) {
     const cfg = vehicle.vehicleStats.config;
     const model = getVehicleModel('taxi');
     if (!model) throw new Error('The taxi model is not loaded: await loadVehicleModels() first');
@@ -174,6 +179,8 @@ export class VehicleVisual {
     this.leftBlinkerMat = new THREE.MeshBasicMaterial({ color: BLINKER_OFF });
     this.rightBlinkerMat = new THREE.MeshBasicMaterial({ color: BLINKER_OFF });
     const detailsMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x555555, shininess: 70 });
+    // Wheels turn, so the stains of the body are not for them
+    const wheelMat = detailsMat.clone();
     const materials: Record<string, THREE.Material> = {
       Paint: this.bodyMat,
       Roof: this.roofMat,
@@ -188,6 +195,7 @@ export class VehicleVisual {
       Sign: new THREE.MeshBasicMaterial({ map: createTaxiSignTexture() }),
       Plate: new THREE.MeshBasicMaterial({ map: createPlateTexture('RAXI-01') }),
     };
+    for (const name of ['Paint', 'Roof', 'Glass', 'Details', 'Checker']) stains?.showOn(materials[name]);
     for (const [name, geo] of model.parts) {
       const mesh = new THREE.Mesh(geo, materials[name] ?? detailsMat);
       mesh.position.y = groundY;
@@ -214,7 +222,7 @@ export class VehicleVisual {
       // The physics track is wider than the bodywork, so the drawn wheels sit where the model has them.
       pivot.position.set(Math.sign(w.localMount.x) * halfTrack, w.localMount.y, w.localMount.z);
       const wheelGroup = new THREE.Group();
-      const wheel = new THREE.Mesh(model.wheelGeo, detailsMat);
+      const wheel = new THREE.Mesh(model.wheelGeo, wheelMat);
       wheel.castShadow = true;
       // The model's rim faces +X; turn it around on the left-hand side.
       wheel.rotation.y = w.localMount.x < 0 ? Math.PI : 0;

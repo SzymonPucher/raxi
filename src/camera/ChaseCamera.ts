@@ -30,7 +30,7 @@ function follow(current: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, 
  * - Dynamic FOV 65..80 deg (+ boost kick)
  * - Raycast pull-in against buildings
  * - Smooth swing when reversing > 2s, instant look-back key
- * - Shake on impacts/explosions
+ * - Shake on impacts
  */
 export class ChaseCamera {
   private readonly currentPos = new THREE.Vector3(0, 6, 12);
