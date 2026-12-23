@@ -117,22 +117,28 @@ class Quarter:
     def lay_out(self, defaults=None, side_styles=gardens.SIDES, reach=22):
         """Gardens with fences, drives and plants, and grass on whatever is left."""
         scene = self.scene
+        paved = self.land.street_area.buffer(-0.3)
         for line, width, text in self.lanes:
             m = scene.model(f'{self.name} lane', 'ground')
-            shape = line.buffer(width / 2, cap_style='flat', join_style='mitre').difference(self.land.street_area.buffer(-0.3))
+            shape = line.buffer(width / 2, cap_style='flat', join_style='mitre').difference(paved)
             scene.pave(m, shape, text, 0.04)
             scene.taken.add(shape)
+            paved = paved.union(shape)
         self.plots = gardens.divide(scene, self.houses, self.area, self.corridor, reach)
         for plot in self.plots:
             gardens.access(scene, plot, self.streets)
         gardens.furnish(scene, self.plots, self.corridor, side_styles, defaults)
         rest = self.area.difference(unary_union([self.corridor.intersection(self.area), *(p.shape for p in self.plots), *(h.poly for h in self.houses), self.land.landmarks]))
         self.rest = rest
-        m = scene.model(f'{self.name} grass', 'ground')
-        for part in shapely.get_parts(rest):
-            if part.area > 0.5:
-                scene.pave(m, part, 'Grass:ffffff', 0.025, self.land.turf)
+        self.cover()
         scene.replaced.append(unary_union([self.area, *(h.poly.buffer(2.5) for h in self.houses)]))
+
+    def cover(self):
+        """Grass wherever nothing else lies."""
+        m = self.scene.model(f'{self.name} grass', 'ground')
+        for part in shapely.get_parts(self.rest):
+            if part.area > 0.5:
+                self.scene.pave(m, part, 'Grass:ffffff', 0.025, self.land.turf)
 
     def edge_strips(self, m, side_looks):
         """Fills the space between road and fences: verges and sidewalks. `side_looks` are (area, look) in order."""

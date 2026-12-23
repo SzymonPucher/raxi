@@ -114,6 +114,17 @@ def maple(m):
 
 
 @kit
+def gold(m):
+    """A maple in autumn."""
+    broadleaf(m, 10.5, 3.6, 2.4, 'd2a83c', 21, count=30, twig=1.35, thick=0.2)
+
+
+@kit
+def rust(m):
+    broadleaf(m, 9.5, 3.4, 2.2, 'bd6e36', 22, count=28, twig=1.3, thick=0.2)
+
+
+@kit
 def oak(m):
     broadleaf(m, 12.5, 4.0, 3.0, '4f7532', 2, count=32, twig=1.5, bark='54473a', thick=0.27)
 
@@ -129,6 +140,16 @@ def column(m):
     trunk(m, 3.0, 0.1, '5a4a3c')
     body(m, (0, 4.9, 0), (1.12, 3.9, 1.12), '74803a', 4, 7, 5, 0.12, taper=0.35)
     twigs(m, 'OakLeaves', '74803a', (0, 4.9, 0), (1.15, 4.0, 1.15), 24, 0.95, 4, low=-0.9, taper=0.35)
+
+
+@kit
+def grove(m):
+    """Three crowns grown together, for the back of a wood; colours come from the tint."""
+    for k, (x, z, high, wide) in enumerate(((-3.4, 0.6, 9.6, 3.0), (0.4, -0.8, 12.0, 3.5), (4.0, 0.7, 10.4, 3.0))):
+        body(m, (x, high * 0.6, z), (wide, high * 0.44, wide * 0.95), 'a9b05c', 30 + k, 7, 4, 0.2, 0.38, 1.1)
+    m.paint('Bark', '54473a')
+    for x, z in ((-3.4, 0.6), (0.4, -0.8), (4.0, 0.7)):
+        m.tube((x, -0.3, z), (x, 3.4, z), 0.17, 3)
 
 
 @kit
@@ -751,6 +772,16 @@ def car_suv(m):
 @kit
 def car_van(m):
     car(m, 5.1, 1.95, 0.3, 1.12, 2.1, 1.75, 1.15, -2.5, -2.42, True)
+
+
+@kit
+def grave(m):
+    """A slab with a headstone, as in Polish cemeteries."""
+    m.paint('Plain', 'b9b5ae', tint=True)
+    m.box(-0.45, 0.0, -0.95, 0.45, 0.32, 0.95)
+    m.box(-0.42, 0.32, -0.95, 0.42, 1.15, -0.8)
+    m.paint('Blossoms', 'e8c0b8')
+    m.card((0, 0.48, -0.4), (0.3, 0, 0), (0, 0.2, 0), (0, 1, 0))
 
 
 @kit

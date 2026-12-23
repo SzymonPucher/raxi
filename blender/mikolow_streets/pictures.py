@@ -36,7 +36,7 @@ SURFACES = {
     'WinBd': 0, 'WinA2': 0, 'WinA3': 0, 'WinAd': 0, 'WinT': 0, 'WinTb': 0, 'Shop': 0, 'ShopDoor': 0, 'Strip': 0,
     'DoorWood': 0, 'DoorWhite': 0, 'DoorDark': 0, 'DoorBlock': 0, 'Garage': 0, 'GarageBoards': 0, 'Steel': 0,
     'SignWest': 0, 'SignEast': 0, 'SignTown': 0, 'SignLanes': 0, 'SignTrade': 0, 'SignSmall': 0, 'Poster': 0, 'PosterB': 0,
-    'Letters': 0, 'LettersB': 0, 'Pylon': 0,
+    'Letters': 0, 'LettersB': 0, 'Pylon': 0, 'LettersC': 0, 'Tower': 0,
 }
 # name: metres covered by one repeat sideways.
 CUTOUTS = {
@@ -50,6 +50,7 @@ CUTOUTS = {
 WORDS = {
     'Letters': (('APTEKA', (232, 233, 231), (200, 30, 34)), ('KWIATY', (226, 232, 214), (42, 110, 52)), ('SKLEP', (236, 226, 200), (150, 40, 30)), ('WARSZTAT', (214, 218, 220), (30, 50, 90))),
     'LettersB': (('BARBER', (34, 36, 40), (244, 244, 240)), ('TATTOO', (34, 36, 40), (226, 190, 90)), ('MARKET', (24, 60, 110), (246, 246, 244)), ('MEBLE', (90, 30, 34), (244, 240, 230))),
+    'LettersC': (('HOTEL', (30, 62, 48), (236, 226, 190)), ('HURTOWNIA', (236, 238, 238), (176, 32, 36)), ('PALIWA', (22, 110, 66), (250, 240, 120)), ('BUDOWA', (238, 180, 40), (40, 40, 44))),
 }
 LAYER = {name: i for i, name in enumerate(SURFACES)}
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
@@ -356,6 +357,12 @@ def signs():
         d.rectangle((16, y + 84, 240, y + 168), fill=(26, 26, 28))
         write(d, (16, y + 84, 240, y + 168), price, (255, 196, 40))
     s['Pylon'] = img
+
+    img = Image.new('RGB', (BIG // 4, BIG), (28, 60, 47))          # the tall sign of the hotel in ul. Cieszyńska
+    d = ImageDraw.Draw(img)
+    for k, letter in enumerate('HOTEL'):
+        write(d, (44, 50 + k * 150, BIG // 4 - 44, 180 + k * 150), letter, (212, 230, 200))
+    s['Tower'] = img
     return {name: np.asarray(im.resize((BIG, BIG), Image.LANCZOS)).astype(float) for name, im in s.items()}
 
 

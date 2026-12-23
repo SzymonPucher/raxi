@@ -75,7 +75,7 @@ class Scene:
     def plant(self, name, x, z, scale=1.0, gap=0.8, tint=None, tall=1.0, spacing=None, seed=None, force=False):
         """Plants something unless it would stand on a road, a drive, in a wall or in another crown."""
         p = Point(x, z)
-        width = {'maple': 3.4, 'oak': 3.8, 'ash': 2.8, 'willow': 4.0, 'spruce': 2.3, 'fir': 1.6, 'pine': 1.8, 'birch': 1.7, 'acacia': 2.0,
+        width = {'maple': 3.4, 'gold': 3.4, 'rust': 3.2, 'grove': 6.0, 'oak': 3.8, 'ash': 2.8, 'willow': 4.0, 'spruce': 2.3, 'fir': 1.6, 'pine': 1.8, 'birch': 1.7, 'acacia': 2.0,
                  'column': 1.1, 'fruit': 1.7, 'young': 0.9, 'thicket': 1.7}.get(name, 0.6) * scale
         if not force:
             if self.road.intersects(p.buffer(gap)) or self.land.keep_clear.intersects(p.buffer(0.6)) or not self.taken.free(p, gap):
@@ -173,5 +173,3 @@ def shade(r, warm=0.0):
     hue = r.uniform(-0.05, 0.09) + warm
     return ''.join(f'{round(255 * min(1.0, max(0.2, c))):02x}' for c in (v * (0.96 + hue), v, v * (0.9 - hue)))
 
-
-AUTUMN = ['e0b848', 'd8a03c', 'c98a3a', 'e4c65a', 'b8c05a', 'd6b04a']
