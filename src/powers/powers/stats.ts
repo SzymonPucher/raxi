@@ -134,12 +134,12 @@ export const STAT_POWERS: PowerDef[] = [
   },
   {
     id: 'blast_shield',
-    name: 'Blast Shield',
-    description: 'Pedestrian explosion damage −75%.',
+    name: 'Padded Bumper',
+    description: 'Hitting a pedestrian damages the car 75% less.',
     rarity: 'uncommon',
     tags: ['safety', 'chaos'],
     maxStacks: 1,
-    icon: '💥',
+    icon: '🥊',
   },
   {
     id: 'mechanics_discount',

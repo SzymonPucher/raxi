@@ -20,6 +20,8 @@ export interface Blow {
   normal?: THREE.Vector3;
   /** Where the part goes now. */
   velocity: THREE.Vector3;
+  /** It tore the part off. */
+  tore?: boolean;
 }
 
 /** An open wound: the part it is on, where on the skin at rest, and how far the blood has soaked. */
@@ -32,6 +34,8 @@ export interface Wound {
 
 export interface Casualty {
   person: Person;
+  /** Lower arms and legs that came off, and who draws them. */
+  torn: Map<number, Person>;
   limp: LimpBody;
   /** Null while the body lies still. */
   doll: Ragdoll | null;
@@ -60,6 +64,9 @@ const FORGET_DISTANCE = 170;
 /** Changes of speed in m/s: below the first a blow is not worth a mention, above the second it bleeds. */
 const HARMLESS = 2.2;
 const BLEEDS = 4;
+/** A blow like this tears off a lower arm or leg: once in four hits at 100 km/h, hardly ever below 90. */
+const TEARS = 38;
+const LIMBS = [PARTS.indexOf('shinL'), PARTS.indexOf('shinR'), PARTS.indexOf('foreArmL'), PARTS.indexOf('foreArmR')];
 const GRAVITY = 9.81;
 /** Air holds a falling body back by this much times its speed squared. */
 const AIR_DRAG = 0.0045;
@@ -110,6 +117,7 @@ export class Casualties {
     this.crowd.makeLimp(person, limp);
     const casualty: Casualty = {
       person,
+      torn: new Map(),
       limp,
       doll: new Ragdoll(this.physics, figure, pose.scale, limp.now, velocity),
       age: 0,
@@ -136,11 +144,13 @@ export class Casualties {
       const { limp } = casualty;
       if (!casualty.doll) {
         if (vehicle.isGhost || vehicle.speed < 0.3 || !this.isUnder(vehicle, limp)) continue;
-        casualty.doll = new Ragdoll(this.physics, limp.figure, limp.scale, limp.now, new THREE.Vector3());
+        const torn = new Set(casualty.torn.keys());
+        casualty.doll = new Ragdoll(this.physics, limp.figure, limp.scale, limp.now, new THREE.Vector3(), torn);
         casualty.still = 0;
         casualty.untouched = 0;
       }
       limp.keep();
+      casualty.doll.relax(casualty.age);
       casualty.doll.bodies.forEach((body, i) => {
         const v = body.linvel();
         casualty.speeds[i * 3] = v.x;
@@ -193,12 +203,32 @@ export class Casualties {
   }
 
   /** A hard blow opens a wound, or makes the one next to it worse. */
-  private hurt({ casualty, part, by, force, at }: Blow): void {
+  private hurt(blow: Blow): void {
+    const { casualty, part, by, force, at } = blow;
     if (force < BLEEDS) return;
-    const { wounds, limp } = casualty;
     const hard = Math.min(1, (force - BLEEDS) / 18);
-    const place = limp.toRest(part, at, new THREE.Vector3());
-    const radius = (by === 'wheel' ? 0.17 : 0.07) + hard * 0.12;
+    this.wound(casualty, part, casualty.limp.toRest(part, at, new THREE.Vector3()), (by === 'wheel' ? 0.17 : 0.07) + hard * 0.12);
+    casualty.bleeding = Math.min(1, casualty.bleeding + hard * 0.45 + 0.05);
+    casualty.blood = Math.max(0, casualty.blood - 0.04 - hard * 0.08);
+    if (force > TEARS && by !== 'ground' && LIMBS.includes(part)) blow.tore = this.tear(casualty, part);
+  }
+
+  /** Whether the limb came off: not if it had before. */
+  private tear(casualty: Casualty, part: number): boolean {
+    const { person, limp, doll, torn } = casualty;
+    const other = doll && !torn.has(part) ? this.crowd.copy(person) : null;
+    if (!other) return false;
+    doll!.tear(part);
+    this.crowd.makeLimp(other, limp.split(part, person.model.rig));
+    torn.set(part, other);
+    // The stump and the end of the limb are the same place on the skin
+    this.wound(casualty, part, limp.figure.parts[part].pivot.clone(), 0.2);
+    casualty.bleeding = 1;
+    return true;
+  }
+
+  private wound(casualty: Casualty, part: number, place: THREE.Vector3, radius: number): void {
+    const { wounds } = casualty;
     const close = wounds.find((w) => w.part === part && w.at.distanceTo(place) < 0.14);
     if (close) close.radius = Math.min(0.3, Math.max(close.radius, radius) + 0.02);
     else {
@@ -210,13 +240,11 @@ export class Casualties {
       }
       wounds.push({ part, at: place, radius, age: 0 });
     }
-    casualty.bleeding = Math.min(1, casualty.bleeding + hard * 0.45 + 0.05);
-    casualty.blood = Math.max(0, casualty.blood - 0.04 - hard * 0.08);
   }
 
   /** Blood soaks through the clothes for a while. */
   private soak(casualty: Casualty, dt: number): void {
-    const { wounds, person } = casualty;
+    const { wounds, person, torn } = casualty;
     let fresh = false;
     for (const wound of wounds) {
       if (wound.age > 8) continue;
@@ -224,10 +252,8 @@ export class Casualties {
       fresh = true;
     }
     if (!fresh) return;
-    this.crowd.paintWounds(
-      person,
-      wounds.map(({ at, radius, age }) => ({ at, radius: radius * (1.75 - Math.exp(-age / 2.5)) }))
-    );
+    const soaked = wounds.map(({ at, radius, age }) => ({ at, radius: radius * (1.75 - Math.exp(-age / 2.5)) }));
+    for (const p of [person, ...torn.values()]) this.crowd.paintWounds(p, soaked);
   }
 
   private follow(casualty: Casualty, doll: Ragdoll, dt: number): void {
@@ -413,7 +439,7 @@ export class Casualties {
   private remove(index: number): void {
     const [casualty] = this.all.splice(index, 1);
     casualty.doll?.dispose();
-    this.crowd.remove(casualty.person);
+    for (const p of [casualty.person, ...casualty.torn.values()]) this.crowd.remove(p);
   }
 
   clear(): void {

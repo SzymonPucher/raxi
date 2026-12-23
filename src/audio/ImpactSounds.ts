@@ -1,4 +1,4 @@
-import type { Striker } from '../traffic/Casualties';
+import type { Blow } from '../traffic/Casualties';
 import { BODY_SOUNDS, SOUND_RATE, BodySound, bodySound, variantsOf } from './bodySounds';
 
 /** Two of the same sound closer together than this, in seconds, are heard as one. */
@@ -37,11 +37,10 @@ export class ImpactSounds {
 
   /**
    * A part of someone's body hits something.
-   * @param force change of speed in m/s
    * @param distance from the listener in metres
    * @param side -1 = left of the listener, 1 = right
    */
-  strike(by: Striker, force: number, distance = 0, side = 0): void {
+  strike({ by, force, tore }: Pick<Blow, 'by' | 'force' | 'tore'>, distance = 0, side = 0): void {
     const near = 1 / (1 + distance / 8);
     const hard = Math.min(1.2, Math.max(0.05, (force - 2) / 21));
     const play = (kind: BodySound, gain: number, pitch = 1, delay = 0) => this.play(kind, gain * near, pitch, delay, side);
@@ -51,6 +50,7 @@ export class ImpactSounds {
         play('panel', 0.16 + hard * 0.66, 1.08 - hard * 0.16);
         play('thud', 0.12 + hard * 0.42);
         if (force > 7) play('crunch', Math.min(0.3, (force - 7) * 0.018), 1, 0.004);
+        if (tore) play('squelch', 0.34, 1.15, 0.01);
         break;
       case 'wheel':
         play('thud', 0.34 + hard * 0.3, 0.74);

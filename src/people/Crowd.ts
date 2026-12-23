@@ -342,6 +342,16 @@ export class Crowd {
     person.mount = null;
   }
 
+  /** Someone who looks just like `person`, for a part that is drawn by itself. Null if the crowd is full. */
+  copy(person: Person): Person | null {
+    const copy = this.add(person.name, person.clipName);
+    if (!copy) return null;
+    copy.scale = person.scale;
+    const row = (p: Person) => p.row * ROW_TEXELS * 4;
+    this.data.copyWithin(row(copy), row(person), row(person) + ROW_TEXELS * 4);
+    return copy;
+  }
+
   /** How someone stands in the world right now, bone by bone. */
   worldPose(person: Person): WorldPose {
     person.pose(this.data);

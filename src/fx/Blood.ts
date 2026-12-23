@@ -125,6 +125,10 @@ export class Blood {
     if (hard <= 0.01) return;
     const { rng } = this;
     const pace = Math.hypot(velocity.x, velocity.z);
+    if (blow.tore) {
+      this.spray(at, velocity, 90, 0.8, 5);
+      this.fling(at, velocity, 1);
+    }
     if (by === 'wheel') {
       this.squirt(at, vehicle, hard);
       this.stain('splat', at.x, at.z, rng.range(0.55, 0.8) + hard * 0.35, 0.6 + hard * 0.25, 0.95);

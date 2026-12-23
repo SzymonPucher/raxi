@@ -234,7 +234,7 @@ export function renderHowToPlay(container: HTMLElement, cb: ScreenCallbacks): HT
           <p>Every <b>3 deliveries</b> triggers a <b>Power Draft</b> (pick 1 of 3 roguelike powers). When the shift timer hits 0, your run ends.</p>
           <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">👵 PASSENGER TYPES</h3>
           <p>Each passenger values Speed, Style, and Safety differently! <b>Grandma</b> cares most about safety — avoid collisions for a clean trip, bonus time &amp; extra tips!</p>
-          <p>Watch out for <b>pedestrians</b>: hitting them triggers a cartoon explosion (−3% car condition & big safety hit!).</p>
+          <p>Watch out for <b>pedestrians</b>: running someone over costs 3% car condition and is a big safety hit. A garage repair also washes off the blood.</p>
         </div>
         <div>
           <h3 style="color:var(--taxi-yellow);margin:0 0 6px">🔧 GARAGE BREAKS</h3>

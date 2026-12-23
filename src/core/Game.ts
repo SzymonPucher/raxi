@@ -1131,12 +1131,13 @@ export class Game {
       this.blood.strike(blow, vehicle);
       if (blow.force > (loudest.get(blow.by)?.force ?? 0)) loudest.set(blow.by, blow);
     }
-    for (const [by, { force, at }] of loudest) {
+    for (const [by, blow] of loudest) {
+      const { force, at } = blow;
       const dx = at.x - vehicle.currPosition.x;
       const dz = at.z - vehicle.currPosition.z;
       const distance = Math.hypot(dx, dz);
       const side = (dx * vehicle.rightDir.x + dz * vehicle.rightDir.z) / Math.max(4, distance);
-      audio.bodies.strike(by, force, distance, side);
+      audio.bodies.strike(blow, distance, side);
       // The driver feels a blow against the body of the car, and the bump of a wheel
       if (by === 'taxi') {
         this.chaseCam.addShake(Math.min(0.55, force * 0.032), 0.2);
@@ -1828,6 +1829,7 @@ export class Game {
     if (res.ok) {
       this.shift.itemsBought += 1;
       this.vehicleStats.perfMult = this.shift.condition.performanceMult;
+      this.blood.stains.wash();
       this.audio.playRepairWrench();
       this.events.emit('shop:purchase', { kind: 'repair', cost: res.cost, label: res.label ?? '' });
       this.refreshShopScreen();

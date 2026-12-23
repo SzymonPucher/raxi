@@ -33,8 +33,12 @@ const EXTRA_ITERATIONS = 6;
 /** Contacts are looked for this far ahead, or the bonnet would pass through a leg between two steps. */
 const LOOK_AHEAD = 0.9;
 const ANKLE = THREE.MathUtils.degToRad(38);
-/** Muscles and tendons slow every joint down by this share per second, so that limbs do not flail. */
-const STIFFNESS = 7;
+/** Tendons slow every joint down by this share per second, so that limbs do not flail. */
+const STIFFNESS = 9;
+/** Pull of the muscles, in 1/s². Whoever is hit tenses up, and goes limp within about a second. */
+const TENSE = 90;
+const LIMP = 3;
+const TENSE_SECONDS = 1;
 
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -55,6 +59,8 @@ interface Joint {
   axis: THREE.Vector3;
   /** How far it turns either way from the middle: about the axis, and about two axes across it. */
   reach: [number] | [number, number, number];
+  /** Where the muscles pull it, as a turn from rest: arms in, hips and knees a little bent. */
+  ease: THREE.Quaternion;
 }
 
 interface Part {
@@ -91,6 +97,16 @@ export function figureOf(model: PersonModel): Figure {
   let figure = figures.get(model);
   if (!figure) figures.set(model, (figure = buildFigure(model)));
   return figure;
+}
+
+/** The bones of a part and of everything that hangs on it. */
+export function bonesFrom(figure: Figure, rig: Rig, part: number): Set<number> {
+  const bones = new Set([figure.parts[part].bone]);
+  // Parents come first
+  rig.parents.forEach((parent, i) => {
+    if (bones.has(parent)) bones.add(i);
+  });
+  return bones;
 }
 
 /** Where a bone starts at rest. */
@@ -209,11 +225,11 @@ function buildFigure(model: PersonModel): Figure {
   add('pelvis', null, 'hips', new THREE.Vector3(0, hipHeight + 0.03 * size, 0), new THREE.Quaternion(), null, [
     trunk(['hips', 'spine'], hipHeight - 0.09 * size, waist.y + 0.03 * size),
   ]);
-  add('chest', 'pelvis', 'chest', waist, about(X, 25), { axis: X, reach: reach(48, 28, 32) }, [
+  add('chest', 'pelvis', 'chest', waist, about(X, 25), { axis: X, reach: reach(48, 28, 32), ease: about(X, 14) }, [
     trunk(['spine', 'chest', 'shoulderL', 'shoulderR'], waist.y + 0.03 * size, neck.y + 0.01 * size),
   ]);
   const skull = { from: new THREE.Vector3(0, top - 0.15 * size, 0.01), to: new THREE.Vector3(0, top - 0.09 * size, 0.01) };
-  add('head', 'chest', 'head', neck, about(X, -2), { axis: X, reach: reach(50, 36, 62) }, [
+  add('head', 'chest', 'head', neck, about(X, -2), { axis: X, reach: reach(50, 36, 62), ease: about(X, 12) }, [
     { ...limb(['head'], skull.from, skull.to, 0.088, 0.1), halfLength: 0.03 * size },
   ]);
   for (const side of ['L', 'R'] as const) {
@@ -226,23 +242,24 @@ function buildFigure(model: PersonModel): Figure {
     // The middle of what an arm can reach is forwards and a bit outwards
     const forward = new THREE.Vector3(0.6 * out, 0, 0.8);
     const raised = new THREE.Quaternion().setFromUnitVectors(arm, forward);
-    add(`upperArm${side}`, 'chest', `upperArm${side}`, shoulder, raised, { axis: forward, reach: reach(55, 96, 96) }, [
+    const hanging = new THREE.Quaternion().setFromUnitVectors(arm, new THREE.Vector3(0.22 * out, -0.93, 0.3).normalize());
+    add(`upperArm${side}`, 'chest', `upperArm${side}`, shoulder, raised, { axis: forward, reach: reach(55, 96, 96), ease: hanging }, [
       limb([`upperArm${side}`], shoulder, elbow, 0.045, 0.066),
     ]);
     const hinge = new THREE.Vector3(Math.cos(Math.PI / 6), (Math.sin(Math.PI / 6) * out), 0);
-    add(`foreArm${side}`, `upperArm${side}`, `foreArm${side}`, elbow, about(hinge, -72), { axis: hinge, reach: reach(73) }, [
+    add(`foreArm${side}`, `upperArm${side}`, `foreArm${side}`, elbow, about(hinge, -72), { axis: hinge, reach: reach(73), ease: about(hinge, -45) }, [
       limb([`foreArm${side}`], elbow, knuckles, 0.036, 0.05),
     ]);
     const hip = place(`thigh${side}`);
     const knee = place(`shin${side}`);
     const ankle = place(`foot${side}`);
     const spread = about(X, -40).multiply(about(Z, 10 * out)).multiply(about(Y, 10 * out));
-    add(`thigh${side}`, 'pelvis', `thigh${side}`, hip, spread, { axis: X, reach: reach(56, 24, 36) }, [
+    add(`thigh${side}`, 'pelvis', `thigh${side}`, hip, spread, { axis: X, reach: reach(56, 24, 36), ease: about(X, -24) }, [
       limb([`thigh${side}`], hip, knee, 0.07, 0.094),
     ]);
     const foot = new THREE.Vector3(0, 0, 1).applyAxisAngle(X, ANKLE);
     const heel = ankle.clone().addScaledVector(foot, -0.02 * size).add(new THREE.Vector3(0, -0.035 * size, 0));
-    add(`shin${side}`, `thigh${side}`, `shin${side}`, knee, about(X, 70), { axis: X, reach: reach(71) }, [
+    add(`shin${side}`, `thigh${side}`, `shin${side}`, knee, about(X, 70), { axis: X, reach: reach(71), ease: about(X, 36) }, [
       limb([`shin${side}`], knee, ankle, 0.046, 0.066),
       { ...limb([`foot${side}`], heel, heel.clone().addScaledVector(foot, 0.17 * size), 0.036, 0.04) },
     ]);
@@ -299,7 +316,7 @@ function across(axis: THREE.Vector3): [THREE.Vector3, THREE.Vector3] {
 const ANGLES = [3, 4, 5] as const;
 interface RawJoints {
   jointSetLimits(handle: number, axis: number, min: number, max: number): void;
-  jointConfigureMotorVelocity(handle: number, axis: number, target: number, factor: number): void;
+  jointConfigureMotor(handle: number, axis: number, to: number, speed: number, stiffness: number, damping: number): void;
 }
 
 const GROUPS = makeCollisionGroups(
@@ -327,18 +344,22 @@ export const PART_NUMBERS = 7;
 export class Ragdoll {
   readonly bodies: RAPIER.RigidBody[] = [];
   readonly colliders: RAPIER.Collider[][] = [];
-  private readonly joints: RAPIER.ImpulseJoint[] = [];
+  /** By part: what it hangs on its parent with, and where the muscles pull that, an angle per axis. */
+  private readonly joints = new Map<number, { joint: RAPIER.ImpulseJoint; ease: number[] }>();
+  private tension = -1;
 
   /**
    * Takes over from an animated person: same pose, and moving at `velocity`.
    * @param poses place and turn of every part, as `readPoses` gives them
+   * @param torn parts that are not attached to their parent any more
    */
   constructor(
     private readonly physics: PhysicsWorld,
     private readonly figure: Figure,
     private readonly scale: number,
     poses: Float32Array,
-    velocity: THREE.Vector3
+    velocity: THREE.Vector3,
+    torn: ReadonlySet<number> = new Set()
   ) {
     const { world } = physics;
     figure.parts.forEach((part, i) => {
@@ -375,15 +396,41 @@ export class Ragdoll {
           );
         })
       );
-      if (part.parent >= 0) this.joints.push(this.connect(i));
+      if (part.parent >= 0 && !torn.has(i)) this.connect(i);
     });
   }
 
-  private connect(i: number): RAPIER.ImpulseJoint {
+  /** The library offers limits and motors of ball joints only on its inner set of joints. */
+  private raw(joint: RAPIER.ImpulseJoint): RawJoints {
+    return (joint as unknown as { rawSet: RawJoints }).rawSet;
+  }
+
+  /** Lets the muscles go slack, `age` seconds after the body was hit. */
+  relax(age: number): void {
+    // In steps, because nobody sees a small difference
+    const tension = Math.round(LIMP + (TENSE - LIMP) * Math.exp(-((age / TENSE_SECONDS) ** 2)));
+    if (tension === this.tension) return;
+    this.tension = tension;
+    for (const { joint, ease } of this.joints.values()) {
+      ease.forEach((to, k) => {
+        this.raw(joint).jointConfigureMotor(joint.handle, ANGLES[k], to, 0, tension, STIFFNESS);
+      });
+    }
+  }
+
+  /** Cuts a part, and whatever hangs on it, off its parent. */
+  tear(part: number): void {
+    const cut = this.joints.get(part);
+    if (!cut) return;
+    this.physics.world.removeImpulseJoint(cut.joint, true);
+    this.joints.delete(part);
+  }
+
+  private connect(i: number): void {
     const { parts } = this.figure;
     const part = parts[i];
     const parent = parts[part.parent];
-    const { axis, reach } = part.joint!;
+    const { axis, reach, ease } = part.joint!;
     const anchor = v1.copy(part.pivot).sub(parent.pivot).applyQuaternion(parent.neutral).multiplyScalar(this.scale);
     const along = v2.copy(axis).applyQuaternion(parent.neutral).normalize();
     const zero = { x: 0, y: 0, z: 0 };
@@ -399,13 +446,18 @@ export class Ragdoll {
     const { world } = this.physics;
     const joint = world.createImpulseJoint(data, this.bodies[part.parent], this.bodies[i], true);
     joint.setContactsEnabled(false);
-    // The library offers limits for ball joints only on its inner set of joints
-    const raw = (joint as unknown as { rawSet: RawJoints }).rawSet;
-    reach.forEach((most, k) => {
-      raw.jointSetLimits(joint.handle, ANGLES[k], -most, most);
-      raw.jointConfigureMotorVelocity(joint.handle, ANGLES[k], 0, STIFFNESS);
+    const [b, c] = across(along);
+    // From the middle of what the joint allows to where the muscles pull it, seen from the parent
+    const pull = parent.neutral.clone().multiply(ease).multiply(part.neutral.clone().invert());
+    if (pull.w < 0) pull.set(-pull.x, -pull.y, -pull.z, -pull.w);
+    const bend = new THREE.Vector3(pull.x, pull.y, pull.z);
+    this.joints.set(i, {
+      joint,
+      ease: reach.map((most, k) =>
+        clamp(2 * Math.asin(clamp(bend.dot([along, b, c][k]), -1, 1)), -0.9 * most, 0.9 * most)
+      ),
     });
-    return joint;
+    reach.forEach((most, k) => this.raw(joint).jointSetLimits(joint.handle, ANGLES[k], -most, most));
   }
 
   /** Mean speed upwards of the whole body. */
@@ -445,7 +497,8 @@ export class Ragdoll {
 
   dispose(): void {
     for (const body of this.bodies) this.physics.world.removeRigidBody(body);
-    this.bodies.length = this.colliders.length = this.joints.length = 0;
+    this.bodies.length = this.colliders.length = 0;
+    this.joints.clear();
   }
 }
 

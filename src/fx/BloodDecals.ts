@@ -94,17 +94,22 @@ export class BloodDecals {
   }
 
   private send(attribute: THREE.InstancedBufferAttribute, id: number): void {
-    // Many stains in one frame: sending everything once is cheaper than a long list of pieces
-    if (attribute.updateRanges.length > 24) attribute.clearUpdateRanges();
     attribute.addUpdateRange(id * attribute.itemSize, attribute.itemSize);
+    // Many stains in one frame: sending everything once is cheaper than a long list of pieces
+    if (attribute.updateRanges.length > 24) this.sendAll(attribute);
+    attribute.needsUpdate = true;
+  }
+
+  private sendAll(attribute: THREE.InstancedBufferAttribute): void {
+    attribute.clearUpdateRanges();
+    // Without a range everything is sent too, but only until another stain adds one
+    attribute.addUpdateRange(0, attribute.array.length);
     attribute.needsUpdate = true;
   }
 
   clear(): void {
-    const { array } = this.mesh.instanceMatrix;
-    array.fill(0);
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceMatrix.array.fill(0);
+    this.sendAll(this.mesh.instanceMatrix);
     for (const shape of Object.keys(ROOM) as BloodShape[]) this.next[shape] = 0;
   }
 

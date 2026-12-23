@@ -28,7 +28,7 @@ describe('Shop & ShopStock (§8.7, M7 acceptance)', () => {
     expect(afterDelivery.offers[0].offerId).not.toBe(visit1.offers[0].offerId);
   });
 
-  it('supports buying powers, repairing pedestrian explosion damage, cleansing curses, and rerolling', () => {
+  it('supports buying powers, repairing damage, cleansing curses, and rerolling', () => {
     const stats = new StatSystem();
     const pm = new PowerManager(stats);
     const wallet = new Wallet();
@@ -36,7 +36,7 @@ describe('Shop & ShopStock (§8.7, M7 acceptance)', () => {
     const shop = new Shop();
 
     wallet.earn(2000);
-    condition.applyDamage(36, 1.0); // 3 pedestrian explosions -> 64%
+    condition.applyDamage(36, 1.0);
     expect(condition.condition).toBe(64);
 
     // Repair 25%

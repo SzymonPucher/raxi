@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ROAD_SURFACE_LIFT } from '../vehicle/VehicleModels';
 import type { Rig } from './PeopleModels';
-import { Figure, PARTS, PART_NUMBERS } from './Ragdoll';
+import { Figure, PARTS, PART_NUMBERS, bonesFrom } from './Ragdoll';
 
 const COUNT = PARTS.length;
 
@@ -11,8 +11,8 @@ const turn = new THREE.Quaternion();
 const shift = new THREE.Vector3();
 const point = new THREE.Vector3();
 
-/** What is left of a body where something came off: the bones that go, and the joint they went from. */
-export interface Cut {
+/** What is not drawn because something came off: the bones that go, and the joint they went from. */
+interface Cut {
   bones: ReadonlySet<number>;
   /** The part that stays and the place on it, at rest, that closes the wound. */
   part: number;
@@ -27,30 +27,56 @@ export class LimpBody {
   /** Bones are counted from here. */
   readonly root = new THREE.Vector3();
   /** Place and turn of every part, as Ragdoll.read gives them. */
-  readonly now = new Float32Array(COUNT * PART_NUMBERS);
-  readonly cuts: Cut[] = [];
-  private readonly before = new Float32Array(COUNT * PART_NUMBERS);
+  readonly now: Float32Array;
+  private readonly before: Float32Array;
   private readonly drawn = new Float32Array(COUNT * PART_NUMBERS);
+  private readonly cuts: Cut[] = [];
+  /** Limbs that came off. They go by the numbers of this body and are drawn as bodies of their own. */
+  private readonly pieces: LimpBody[] = [];
   private changed = true;
 
   constructor(
     readonly figure: Figure,
     readonly scale: number,
     /** The part that `root` follows. */
-    private readonly middle = 0
-  ) {}
+    private readonly middle = 0,
+    whole?: LimpBody
+  ) {
+    this.now = whole?.now ?? new Float32Array(COUNT * PART_NUMBERS);
+    this.before = whole?.before ?? new Float32Array(COUNT * PART_NUMBERS);
+  }
 
   /** Call with the pose in `now` before the next step changes it. */
   keep(): void {
     this.before.set(this.now);
     this.changed = true;
+    for (const piece of this.pieces) piece.changed = true;
   }
 
   /** Call when the pose has jumped or will not change any more, so that nothing is blended in. */
   settle(): void {
-    this.before.set(this.now);
-    this.root.fromArray(this.now, this.middle * PART_NUMBERS);
-    this.changed = true;
+    this.keep();
+    for (const body of [this, ...this.pieces]) body.root.fromArray(this.now, body.middle * PART_NUMBERS);
+  }
+
+  /** Takes a lower arm or leg off at its joint, and returns it. */
+  split(part: number, rig: Rig): LimpBody {
+    const { parent } = this.figure.parts[part];
+    const gone = bonesFrom(this.figure, rig, part);
+    this.cuts.push({ bones: gone, part: parent, at: this.stumpOf(parent, part) });
+    const piece = new LimpBody(this.figure, this.scale, part, this);
+    const rest = new Set(rig.names.keys());
+    for (const bone of gone) rest.delete(bone);
+    piece.cuts.push({ bones: rest, part, at: this.stumpOf(part, part) });
+    this.pieces.push(piece);
+    this.settle();
+    return piece;
+  }
+
+  /** Where the skin of `part` closes at the joint of `torn`: a little inside, or the end would be pointed. */
+  private stumpOf(part: number, torn: number): THREE.Vector3 {
+    const { from, to } = this.figure.parts[part].core;
+    return new THREE.Vector3().addVectors(from, to).divideScalar(2).lerp(this.figure.parts[torn].pivot, 0.4);
   }
 
   placeOf(part: number, out: THREE.Vector3): THREE.Vector3 {
