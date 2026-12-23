@@ -13,7 +13,7 @@ export interface MeshInfo {
   kind: StreetMeshKind;
   vertices: number;
   indices: number;
-  /** The first so many indices are what throws shadows; the paving behind them does not. */
+  /** The first so many indices are what throws shadows. Paving does not, nor does what has a simple shape for far away: that is used instead. */
   split: number;
 }
 

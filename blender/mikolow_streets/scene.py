@@ -109,9 +109,11 @@ class Scene:
             self.solids.append(dict(outline=outline, low=low, high=high))
 
     def pave(self, m, shape, look_text, lift=0.03, shade=None):
-        """Lays a flat surface on the ground."""
+        """Lays a flat surface on the ground. Its outline is smoothed by a few centimetres, or tiny corners would take more
+        triangles than all the rest."""
         from houses import look
         m.paint(*look(look_text))
+        shape = shape.simplify(0.05)
         for ring in self.land.ground.drape(shape):
             m.towards([(x, self.land.height(x, z) + lift, z) for x, z in ring], (0, 1, 0), None, [shade(x, z) for x, z in ring] if shade else None)
 

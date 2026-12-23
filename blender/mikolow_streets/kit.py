@@ -52,17 +52,18 @@ def models():
 
 # -- plants ----------------------------------------------------------------------------------------
 
-def body(m, centre, radii, colour, seed, sides=8, rings=4, rough=0.14, dark=0.5, light=1.12, taper=0.0, far=(5, 3)):
-    """A closed, uneven body of leaves. `taper` above 0 narrows it towards the top, `far` are the sides and rings of its
-    stand-in far away."""
+def body(m, centre, radii, colour, seed, sides=8, rings=4, rough=0.14, dark=0.5, light=1.12, taper=0.0, far=(5, 3), foot=None):
+    """An uneven body of leaves. `taper` above 0 narrows it towards the top, `far` are the sides and rings of its stand-in
+    far away, `foot` is the height at which it stands on the ground."""
     with m.seen('mid'):
-        hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper)
+        hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper, foot=foot)
     if far:
         with m.seen('far'):
-            hull(m, centre, [r * 1.05 for r in radii], colour, seed, *far, rough * 0.6, dark, light, taper)
+            hull(m, centre, [r * 1.05 for r in radii], colour, seed, *far, rough * 0.6, dark, light, taper, foot=foot)
 
 
-def hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper=0.0, picture='Foliage'):
+def hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper=0.0, picture='Foliage', foot=None):
+    """A closed body, or with a `foot` one that is open below, because nobody sees it from underneath."""
     r = random.Random(f'body{seed}')
     cx, cy, cz = centre
     rx, ry, rz = radii
@@ -77,13 +78,14 @@ def hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper
             q = 1 + r.uniform(-rough, rough)
             t = i / rings
             width = math.cos(a) ** 0.8 * (1 - taper * t) * q if 0 < i < rings else 0.0
-            p = (cx + math.sin(b) * rx * width, cy + math.sin(a) * ry * (1 + r.uniform(-rough, rough) * 0.5), cz + math.cos(b) * rz * width)
+            y = cy + math.sin(a) * ry * (1 + r.uniform(-rough, rough) * 0.5)
+            p = (cx + math.sin(b) * rx * width, foot if foot is not None and i == 1 else y, cz + math.cos(b) * rz * width)
             n = unit((math.sin(b) * math.cos(a), math.sin(a) * 0.8 + 0.25, math.cos(b) * math.cos(a)))
             row.append((p, n, (dark + (light - dark) * t ** 0.8) * (1 + r.uniform(-0.07, 0.07))))
         grid.append(row)
     around = max(1, round(2 * math.pi * max(rx, rz) / m.tile))
     down = max(1.0, math.pi * ry / m.tile)
-    for i in range(rings):
+    for i in range(0 if foot is None else 1, rings):
         for k in range(sides):
             q = (k + 1) % sides
             u0, u1, v0, v1 = k / sides * around, (k + 1) / sides * around, (1 - i / rings) * down, (1 - (i + 1) / rings) * down
@@ -130,12 +132,12 @@ def trunk(m, height, r, colour='5e4c3c', lean=0.0, boughs=0, seed=0, r2=None, pi
 
 
 def broadleaf(m, height, wide, foot, colour, seed, picture='OakLeaves', bark='5e4c3c', twig=1.25, count=26, second=True, droop=0.0, thick=0.2):
-    """A crown of one large and one smaller body on a trunk; `foot` is where the crown starts."""
+    """A crown of one large and one smaller body on a trunk; `foot` is where the crown starts. Small trees have only the one."""
     r = random.Random(f'leaf{seed}')
     ry = (height - foot) / 2
-    trunk(m, foot + ry * 0.7, thick, bark, r.uniform(-0.2, 0.2), 2, seed)
+    trunk(m, foot + ry * 0.7, thick, bark, r.uniform(-0.2, 0.2), 2 if second else 0, seed)
     c = (r.uniform(-0.2, 0.2), foot + ry, r.uniform(-0.2, 0.2))
-    body(m, c, (wide * 0.86, ry * 0.9, wide * 0.86), colour, seed, far=(6, 3))
+    body(m, c, (wide * 0.86, ry * 0.9, wide * 0.86), colour, seed, 8 if second else 7, far=(6, 3) if second else (5, 3))
     twigs(m, picture, colour, c, (wide * 0.9, ry * 0.93, wide * 0.9), count, twig, seed, droop=droop)
     if second:
         a = r.uniform(0, 6.28)
@@ -189,7 +191,7 @@ def grove(m):
     """Three crowns grown together, for the back of a wood; their colours come mostly from the tint."""
     for k, (x, z, high, wide, colour) in enumerate(((-3.4, 0.6, 9.6, 3.0, 'a3b35c'), (0.4, -0.8, 12.0, 3.5, '9aa856'), (4.0, 0.7, 10.4, 3.0, 'b8ac54'))):
         c, r = (x, high * 0.6, z), (wide, high * 0.42, wide * 0.95)
-        body(m, c, (r[0] * 0.92, r[1] * 0.95, r[2] * 0.92), colour, 30 + k, 7, 4, 0.22, 0.38, 1.1)
+        body(m, c, (r[0] * 0.92, r[1] * 0.95, r[2] * 0.92), colour, 30 + k, 7, 3, 0.22, 0.38, 1.1, far=(4, 3))
         twigs(m, 'OakLeaves', colour, c, r, 9, 1.75, 30 + k, low=-0.7)
     m.paint('Bark', '54473a')
     with m.seen('mid'):
@@ -201,7 +203,8 @@ def grove(m):
 def clump(m):
     """A tree at the edge of a wood, 9 m tall, whose leaves reach down to the ground. Side by side they make a closed green wall."""
     for k, (x, y, z, wide, high, colour) in enumerate(((0.0, 2.5, 0.0, 3.1, 3.0, '9aa65a'), (0.5, 6.0, -0.3, 2.5, 3.1, 'aab462'))):
-        body(m, (x, y, z), (wide * 0.92, high, wide * 0.88), colour, 40 + k, 8 - k, 4, 0.22, 0.3 + 0.22 * k, 0.86 + 0.24 * k, far=(5, 3))
+        body(m, (x, y, z), (wide * 0.92, high, wide * 0.88), colour, 40 + k, 8 - k, 4, 0.22, 0.3 + 0.22 * k, 0.86 + 0.24 * k, far=(5 - k, 3),
+             foot=None if k else -0.3)
         twigs(m, ('FruitLeaves', 'OakLeaves')[k], colour, (x, y, z), (wide, high * 0.98, wide * 0.96), 14 - k, 1.5, 40 + k, low=-0.55, out=0.98)
 
 
@@ -295,7 +298,7 @@ def pine(m):
 @kit
 def thuja(m):
     """A slim column, 3 m tall."""
-    body(m, (0, 1.45, 0), (0.46, 1.55, 0.46), '4c6f36', 13, 7, 4, 0.08, 0.5, 1.1, 0.3, far=(4, 2))
+    body(m, (0, 1.45, 0), (0.46, 1.55, 0.46), '4c6f36', 13, 6, 4, 0.08, 0.5, 1.1, 0.3, far=(5, 2), foot=-0.1)
     twigs(m, 'Thuja', '55793b', (0, 1.42, 0), (0.44, 1.55, 0.44), 13, 0.42, 13, low=-0.9, taper=0.3)
 
 
@@ -310,34 +313,34 @@ def tall_thuja(m):
 @kit
 def cone(m):
     """A wider conical thuja, 2.2 m tall."""
-    body(m, (0, 1.05, 0), (0.72, 1.15, 0.72), '5a7d38', 14, 7, 4, 0.08, 0.5, 1.12, 0.62, far=(4, 2))
+    body(m, (0, 1.05, 0), (0.72, 1.15, 0.72), '5a7d38', 14, 6, 4, 0.08, 0.5, 1.12, 0.62, far=(5, 2), foot=-0.1)
     twigs(m, 'Thuja', '638a3e', (0, 1.05, 0), (0.70, 1.15, 0.70), 11, 0.42, 14, low=-0.8, taper=0.6)
 
 
 @kit
 def ball(m):
     """A clipped globe, 1.4 m across."""
-    body(m, (0, 0.64, 0), (0.68, 0.7, 0.68), '5f8238', 15, 7, 4, 0.05, 0.5, 1.12, far=None)
+    body(m, (0, 0.64, 0), (0.68, 0.7, 0.68), '5f8238', 15, 7, 4, 0.05, 0.5, 1.12, far=None, foot=-0.05)
     twigs(m, 'Thuja', '688c3e', (0, 0.64, 0), (0.62, 0.64, 0.62), 9, 0.4, 15, low=-0.5)
 
 
 @kit
 def bush(m):
-    body(m, (0, 0.8, 0), (1.15, 0.95, 1.05), '5b7d38', 16, 7, 3, 0.2, 0.48, 1.1, far=(5, 2))
+    body(m, (0, 0.8, 0), (1.15, 0.95, 1.05), '5b7d38', 16, 7, 3, 0.2, 0.48, 1.1, far=(5, 3), foot=-0.1)
     twigs(m, 'FruitLeaves', '648a3d', (0, 0.85, 0), (1.15, 1.0, 1.05), 11, 0.72, 16, low=-0.35)
 
 
 @kit
 def thicket(m):
     """A large wild shrub, 3 m tall."""
-    body(m, (0, 1.35, 0), (1.9, 1.6, 1.7), '58783a', 17, 8, 3, 0.24, 0.42, 1.08)
+    body(m, (0, 1.35, 0), (1.9, 1.6, 1.7), '58783a', 17, 8, 3, 0.24, 0.42, 1.08, foot=-0.2)
     twigs(m, 'BirchLeaves', '61833e', (0, 1.4, 0), (1.95, 1.7, 1.75), 15, 1.0, 17, low=-0.4)
 
 
 @kit
 def shrub(m):
     """A low shrub, 0.8 m tall."""
-    body(m, (0, 0.33, 0), (0.62, 0.45, 0.58), '61803a', 18, 6, 3, 0.16, 0.5, 1.1, far=None)
+    body(m, (0, 0.33, 0), (0.62, 0.45, 0.58), '61803a', 18, 6, 3, 0.16, 0.5, 1.1, far=None, foot=-0.1)
     twigs(m, 'BirchLeaves', '6a8b40', (0, 0.36, 0), (0.6, 0.45, 0.56), 6, 0.42, 18, low=-0.2)
 
 
@@ -347,7 +350,7 @@ def roses(m):
     m.paint('Foliage', '55753a')
     with m.seen('near'):
         m.tint = False
-        hull(m, (0, 0.42, 0), (0.55, 0.5, 0.5), '55753a', 19, 6, 3, 0.15, 0.5, 1.0)
+        hull(m, (0, 0.42, 0), (0.55, 0.5, 0.5), '55753a', 19, 6, 3, 0.15, 0.5, 1.0, foot=-0.05)
     m.faces = [(p, uv, c, mat.replace('.tint', ''), n) for p, uv, c, mat, n in m.faces]
     twigs(m, 'Blossoms', 'ffffff', (0, 0.48, 0), (0.55, 0.5, 0.5), 7, 0.36, 19, low=0.0)
 

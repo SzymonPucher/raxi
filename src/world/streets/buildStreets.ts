@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { SUN_OFFSET } from '../../core/config/graphics';
 import { CG } from '../../physics/collisionGroups';
 import type { PhysicsWorld } from '../../physics/PhysicsWorld';
+import type { WorldView } from '../CityBuilder';
 import type { HeightMap } from '../HeightMap';
+import { Sight } from '../town/Sight';
 import { buildWires } from '../town/buildTown';
 import type { StreetAssets } from './streetAssets';
 import { StreetMaterials, createStreetMaterials } from './streetMaterials';
@@ -9,12 +12,12 @@ import type { Copy, PackedMesh, StreetMeshKind, StreetPack, StreetSolid } from '
 
 export interface Streets {
   group: THREE.Group;
-  updateVisibility(x: number, z: number, drawDistance: number, shadowRange: number): void;
+  updateVisibility(x: number, z: number, drawDistance: number, view?: WorldView): void;
   dispose(): void;
 }
 
 /** How far from the camera things are drawn, at the draw distance of the medium preset. */
-const RANGE = { near: 75, leaf: 70, mid: 140, fence: 150, paint: 200 };
+const RANGE = { near: 60, leaf: 70, mid: 115, fence: 150, paint: 200 };
 const MEDIUM_DRAW_DISTANCE = 620;
 
 /** A stretch of the index: where it starts and how many indices it has. */
@@ -23,9 +26,12 @@ type Stretch = [start: number, count: number];
 interface Tile {
   mesh: THREE.Mesh;
   kind: StreetMeshKind;
+  /** The ball that everything in it fits into, and how tall the tile is. */
   x: number;
+  y: number;
   z: number;
   radius: number;
+  height: number;
   /** What a solid square shows close up, further on and far away. */
   shown: { near: Stretch; mid: Stretch; far: Stretch };
 }
@@ -41,18 +47,20 @@ export function buildStreets(assets: StreetAssets, heightMap: HeightMap, physics
   if (points.length > 0) group.add(buildWires(new Float32Array(points)));
   addColliders(assets.pack.solids, heightMap, physics);
 
+  const sight = new Sight();
   return {
     group,
-    updateVisibility(x, z, drawDistance, shadowRange) {
+    updateVisibility(x, z, drawDistance, view) {
       const reach = drawDistance / MEDIUM_DRAW_DISTANCE;
-      for (const { mesh, kind, x: tileX, z: tileZ, radius, shown } of tiles) {
+      if (view) sight.follow(view);
+      for (const { mesh, kind, x: tileX, y: tileY, z: tileZ, radius, height, shown } of tiles) {
         const away = Math.hypot(tileX - x, tileZ - z) - radius;
         if (kind === 'fence' || kind === 'leaf' || kind === 'paint') {
           mesh.visible = away < RANGE[kind] * reach;
           continue;
         }
         mesh.visible = away < drawDistance;
-        mesh.castShadow = shadowRange > 0 && away < shadowRange;
+        mesh.castShadow = sight.castsIntoView(tileX, tileY, tileZ, radius, height);
         mesh.geometry.setDrawRange(...shown[away < RANGE.near * reach ? 'near' : away < RANGE.mid * reach ? 'mid' : 'far']);
       }
     },
@@ -101,22 +109,22 @@ export function mergeTiles({ meshes, parts, copies, tiles: sizes }: StreetPack):
 
 function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: StreetPack, materials: StreetMaterials): Tile {
   const total = (count: (mesh: PackedMesh) => number) => pieces.reduce((n, { mesh }) => n + count(mesh), 0);
+  const indicesOf = (wanted: StreetMeshKind) => total((mesh) => (mesh.kind === wanted ? mesh.indices : 0));
   const vertices = total((mesh) => mesh.vertices);
+  // The index begins with the details for close up, followed by what is left out far away, by what is always drawn and by the
+  // shapes for far away. So whatever is wanted lies in one stretch. At the end is a list of its own for the shadow map.
+  const near = indicesOf('near');
+  const always = near + indicesOf('mid');
   const full = total((mesh) => mesh.indices);
-  // The index begins with the details for close up, followed by what is left out far away, by what is always drawn (first what
-  // throws shadows, then the paving) and by the shapes for far away. So whatever is wanted lies in one stretch.
-  const near = total((mesh) => (mesh.kind === 'near' ? mesh.indices : 0));
-  const always = near + total((mesh) => (mesh.kind === 'mid' ? mesh.indices : 0));
-  const flat = always + total((mesh) => (WITH_SOLID.includes(mesh.kind) ? 0 : mesh.split));
-  const far = full - total((mesh) => (mesh.kind === 'far' ? mesh.indices : 0));
+  const far = full - indicesOf('far');
   const position = new Int16Array(vertices * 4);
   const normal = new Int8Array(vertices * 4);
   const uv = new Int16Array(vertices * 2);
   const colour = new Uint8Array(vertices * 4);
-  const index = vertices < 65536 ? new Uint16Array(full) : new Uint32Array(full);
-  const next = { near: 0, mid: near, upright: always, flat, far };
+  const index = new (vertices < 65536 ? Uint16Array : Uint32Array)(full + total((mesh) => mesh.split));
+  const next = { near: 0, mid: near, always, far };
+  let shadows = full;
   let v = 0;
-  let reach = 0;
   for (const { mesh, at, copy } of pieces) {
     const [x, y, z] = mesh.position;
     const [nx, ny, nz] = mesh.normal;
@@ -131,7 +139,6 @@ function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: S
       position[p * 4] = Math.round((x[i] * cos + z[i] * sin) * wide + dx);
       position[p * 4 + 1] = Math.round(y[i] * high + dy);
       position[p * 4 + 2] = Math.round((z[i] * cos - x[i] * sin) * wide + dz);
-      reach = Math.max(reach, Math.hypot(position[p * 4], position[p * 4 + 2]));
       normal[p * 4] = nx[i] * cos + nz[i] * sin;
       normal[p * 4 + 1] = ny[i];
       normal[p * 4 + 2] = nz[i] * cos - nx[i] * sin;
@@ -141,8 +148,17 @@ function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: S
       for (let c = 0; c < 3; c++) colour[p * 4 + c] = tint ? (mesh.colour[c][i] * tint[c]) / 255 : mesh.colour[c][i];
       colour[p * 4 + 3] = mesh.colour[3][i];
     }
-    const part = mesh.kind === 'near' || mesh.kind === 'mid' || mesh.kind === 'far' ? mesh.kind : undefined;
-    for (let i = 0; i < mesh.indices; i++) index[next[part ?? (i < mesh.split ? 'upright' : 'flat')]++] = mesh.index[i] + v;
+    const part = mesh.kind === 'near' || mesh.kind === 'mid' || mesh.kind === 'far' ? mesh.kind : 'always';
+    for (let i = 0; i < mesh.indices; i++) index[next[part]++] = mesh.index[i] + v;
+    for (let i = 0; i < mesh.split; i += 3) {
+      const a = mesh.index[i] + v;
+      const b = mesh.index[i + 1] + v;
+      const c = mesh.index[i + 2] + v;
+      if (facesSun(position, a * 4, b * 4, c * 4)) continue;
+      index[shadows++] = a;
+      index[shadows++] = b;
+      index[shadows++] = c;
+    }
     v += mesh.vertices;
   }
 
@@ -151,7 +167,8 @@ function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: S
   geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geometry.setAttribute('color', new THREE.BufferAttribute(colour, 4, true));
-  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  geometry.setIndex(new THREE.BufferAttribute(index.slice(0, shadows), 1));
+  geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   const mesh = new THREE.Mesh(geometry, kind === 'fence' || kind === 'leaf' ? materials.cutout : materials[kind === 'paint' ? 'paint' : 'solid']);
   mesh.name = `street_${kind}`;
@@ -165,12 +182,27 @@ function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: S
     let count = full;
     mesh.onBeforeShadow = () => {
       ({ start, count } = geometry.drawRange);
-      geometry.setDrawRange(near, flat - near);
+      geometry.setDrawRange(full, shadows - full);
     };
     mesh.onAfterShadow = () => geometry.setDrawRange(start, count);
   }
+  const { center, radius } = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrix);
+  const height = (geometry.boundingBox!.max.y - geometry.boundingBox!.min.y) / steps;
   const shown: Tile['shown'] = { near: [0, far], mid: [near, far - near], far: [always, full - always] };
-  return { mesh, kind, x: origin[0], z: origin[2], radius: reach / steps, shown };
+  return { mesh, kind, x: center.x, y: center.y, z: center.z, radius, height, shown };
+}
+
+const [SUN_X, SUN_Y, SUN_Z] = SUN_OFFSET;
+
+/** The shadow map takes only what faces away from the sun, which always stands in the same place. */
+function facesSun(p: Int16Array, a: number, b: number, c: number): boolean {
+  const ux = p[b] - p[a];
+  const uy = p[b + 1] - p[a + 1];
+  const uz = p[b + 2] - p[a + 2];
+  const wx = p[c] - p[a];
+  const wy = p[c + 1] - p[a + 1];
+  const wz = p[c + 2] - p[a + 2];
+  return (uy * wz - uz * wy) * SUN_X + (uz * wx - ux * wz) * SUN_Y + (ux * wy - uy * wx) * SUN_Z > 0;
 }
 
 function addColliders(solids: StreetSolid[], heightMap: HeightMap, physics: PhysicsWorld): void {

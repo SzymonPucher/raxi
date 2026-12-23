@@ -603,7 +603,14 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
 
   // 11. Split map-wide terrain/road meshes and instanced trees/lamps into spatial tiles so
   //     camera & shadow-camera frustum culling can skip everything off-screen (identical visuals).
+  const roads = terrainGroup.getObjectByName('roads')!;
+  tileLargeStaticMeshes(roads.getObjectByName('vectorRoads')!, { tileSize: 400 });
   tileLargeStaticMeshes(terrainGroup);
+  const roadTiles: THREE.Object3D[] = [];
+  roads.traverse((object) => {
+    if ((object as THREE.Mesh).geometry?.attributes.position) roadTiles.push(object);
+  });
+  const culledRoads = makeDistanceCulled(roadTiles);
   const culled = makeDistanceCulled([...tileStaticInstancedMeshes(props.group), ...landmarkMeshes]);
 
   return {
@@ -613,13 +620,15 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     textures,
     benchSeats: mainSquare?.seats,
     roadWorksBarricades,
-    updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
+    updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150, view?: WorldView) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
       updateGarageVisibility(garages, playerX, playerZ, drawDistance, shadowRange);
       // Same reach as a building chunk (centre within drawDistance + 180 m).
       updateDistanceCulling(culled, playerX, playerZ, drawDistance + 180);
+      // Roads lie flat, so the fog makes them one with the ground, while hills and houses still stand out against the sky.
+      updateDistanceCulling(culledRoads, playerX, playerZ, drawDistance + 130);
       mainSquare?.updateVisibility(playerX, playerZ, drawDistance);
-      streets?.updateVisibility(playerX, playerZ, drawDistance, shadowRange);
+      streets?.updateVisibility(playerX, playerZ, drawDistance, view);
     },
     setRoadWorksVisible,
     update: (timeSec: number) => mainSquare?.update(timeSec),

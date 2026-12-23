@@ -27,7 +27,9 @@ BLEND = os.path.join(HERE, 'mikolow_streets.blend')
 STEPS = 200           # positions are whole 5 mm steps from the middle of the tile
 KIT_STEPS = 1000
 UV_STEPS = 256
-TILE = {'solid': 128, 'near': 128, 'mid': 128, 'far': 128, 'paint': 128, 'fence': 128, 'leaf': 64}          # edge of the map squares by kind
+# Walls and hedges among the things that are left out far away. Posts, rails and plinths are too thin for the shadow map.
+SHADY = ('Foliage', 'Brick', 'SplitStone', 'Boards', 'Slats', 'Plaster', 'Panel')
+TILE = {'solid': 128, 'near': 128, 'mid': 128, 'far': 128, 'paint': 256, 'fence': 256, 'leaf': 64}          # edge of the map squares by kind
 
 
 def read(obj):
@@ -58,25 +60,25 @@ def read(obj):
         picture, *flags = name.split('.')
         if picture in CUTOUTS:
             far = CUTOUT_LAYER[picture] < FENCES or picture in ('Creeper', 'Corn', 'Graffiti')          # seen from as far away as a fence
-            kinds.append(('fence' if far else 'leaf', CUTOUT_LAYER[picture], 'tint' in flags))
+            kinds.append(('fence' if far else 'leaf', CUTOUT_LAYER[picture], 'tint' in flags, False))
         else:
-            kinds.append((next((f for f in flags if f != 'tint'), 'solid'), LAYER[picture], 'tint' in flags))
+            kinds.append((next((f for f in flags if f != 'tint'), 'solid'), LAYER[picture], 'tint' in flags, picture in SHADY))
     return dict(pos=np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1), nrm=np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1),
                 uv=np.stack([uv[0::2], 1 - uv[1::2]], 1), rgb=colour.reshape(-1, 4)[:, :3], tris=corners.reshape(-1, 3), slot=slots, kinds=kinds)
 
 
 class Bundle:
-    """Triangles for one mesh of the game. `first` triangles are kept in front, so that they can be drawn on their own."""
+    """Triangles for one mesh of the game. Those that throw shadows are kept in front, so that the game can tell them apart."""
 
     def __init__(self):
         self.parts = {True: [], False: []}
 
-    def add(self, data, tris, layer, tint, first):
+    def add(self, data, tris, layer, tint, shadow):
         if len(tris):
             corner = tris.ravel()
             n = len(corner)
-            self.parts[first].append(np.column_stack([data['pos'][corner], data['nrm'][corner], data['uv'][corner], data['rgb'][corner],
-                                                      np.full(n, layer, float), np.full(n, float(tint))]))
+            self.parts[shadow].append(np.column_stack([data['pos'][corner], data['nrm'][corner], data['uv'][corner], data['rgb'][corner],
+                                                       np.full(n, layer, float), np.full(n, float(tint))]))
 
     def pack(self, origin, steps, tinted=False):
         rows = np.concatenate([*self.parts[True], *self.parts[False]])
@@ -146,10 +148,12 @@ def export(blend=BLEND, target=os.path.join(OUT, 'streets.pack')):
         low, high = data['pos'].min(0), data['pos'].max(0)
         # Long things such as verges are divided among the tiles, everything else stays in one piece.
         middles = data['pos'][data['tris']].mean(1) if max(high - low) > 48 else None
-        for k, (kind, layer, tint) in enumerate(data['kinds']):
+        stand_in = any(kind == 'far' for kind, *_ in data['kinds'])
+        for k, (kind, layer, tint, shady) in enumerate(data['kinds']):
             tris = data['tris'][data['slot'] == k]
             if obj.name in kit_names:
-                parts.setdefault(kind, Bundle()).add(data, tris, layer, tint, True)
+                # Where there is a simple shape for far away, its shadow will do close up, too.
+                parts.setdefault(kind, Bundle()).add(data, tris, layer, tint, kind in ('solid', 'far') or kind == 'mid' and not stand_in)
                 continue
             if tier == 'paint':
                 kind = 'paint'
@@ -158,7 +162,7 @@ def export(blend=BLEND, target=os.path.join(OUT, 'streets.pack')):
             cells = np.floor(at[:, [0, 2]] / side).astype(int)
             for cell in np.unique(cells, axis=0):
                 bundle = tiles.setdefault((kind, *cell.tolist()), Bundle())
-                bundle.add(data, tris[(cells == cell).all(1)], layer, False, tier != 'ground')
+                bundle.add(data, tris[(cells == cell).all(1)], layer, False, tier != 'ground' and (kind == 'solid' or kind == 'mid' and shady))
             counts[kind] = counts.get(kind, 0) + len(tris)
     blob, meshes = [], []
     for (kind, ix, iz), bundle in sorted(tiles.items()):

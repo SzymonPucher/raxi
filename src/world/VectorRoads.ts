@@ -578,6 +578,7 @@ function pushUpTri(
  */
 export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const group = new THREE.Group();
+  group.name = 'roads';
   const hm = map.heightMap;
   const isMikolow = map.id === 'mikolow';
   const visualLift = isMikolow ? 0.055 : 0.035;
