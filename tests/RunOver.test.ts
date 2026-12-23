@@ -132,7 +132,9 @@ describe('People who are run over', () => {
       top = Math.max(top, ...heights(casualty));
     });
 
-    expect(gap).toBeLessThan(0.08);
+    // A hard blow pulls a joint apart for a moment only
+    expect(gap).toBeLessThan(0.25);
+    expect(widestGap(casualty)).toBeLessThan(0.02);
     // Over the bonnet or the roof, but not up into the sky
     expect(top).toBeGreaterThan(1.2);
     expect(top).toBeLessThan(4);
@@ -155,6 +157,34 @@ describe('People who are run over', () => {
       for (const height of heights(casualty)) {
         expect(height, name).toBeGreaterThan(-0.05);
         expect(height, name).toBeLessThan(0.8);
+      }
+      // Without any strength nobody stays on their knees
+      expect(casualty.limp.now[1], name).toBeLessThan(0.55);
+      road.dispose();
+    }
+  });
+
+  it('sink to the ground after they hit a wall, with their feet on top of it', () => {
+    const feet = [PARTS.indexOf('shinL'), PARTS.indexOf('shinR')];
+    // In two groups, because not all of them may lie about at once
+    for (const names of [PERSON_MODEL_NAMES.slice(0, 10), PERSON_MODEL_NAMES.slice(10)]) {
+      const road = new Road();
+      road.physics.createStaticBox(0, 3, 40, 60, 3, 0.5, { kind: 'building' });
+      const thrown = names.map((name, i) => {
+        const person = road.crowd.add(name, 'walk')!;
+        person.position.set((i - 5) * 3, 0, 38);
+        road.crowd.update(0, 0, 0);
+        return road.casualties.knockDown(person, new THREE.Vector3(0, 1.5, 9));
+      });
+      road.step(480);
+      for (const { person, limp, doll } of thrown) {
+        expect(doll, person.name).toBeNull();
+        // Without any strength nobody stays on their knees or feet
+        expect(limp.now[1], person.name).toBeLessThan(0.55);
+        for (const i of feet) {
+          const { y } = limp.toWorld(i, limp.figure.parts[i].shapes[1].center, new THREE.Vector3());
+          expect(y, person.name).toBeGreaterThan(0);
+        }
       }
       road.dispose();
     }

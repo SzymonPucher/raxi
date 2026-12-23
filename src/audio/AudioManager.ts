@@ -209,6 +209,8 @@ export class AudioManager {
       this.specialAccidentCooldown = Math.max(0, this.specialAccidentCooldown - dt);
     }
     this.engine.update({ ...engineParams, ctx: this.ctx, dt });
+    // Nobody slides on while a menu is open
+    if (!engineParams.active) this.bodies.slide(0);
   }
 
   private playTone(

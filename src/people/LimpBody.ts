@@ -8,6 +8,7 @@ const COUNT = PARTS.length;
 const turns = Array.from({ length: COUNT }, () => new THREE.Quaternion());
 const shifts = Array.from({ length: COUNT }, () => new THREE.Vector3());
 const turn = new THREE.Quaternion();
+const ankle = new THREE.Quaternion();
 const shift = new THREE.Vector3();
 const point = new THREE.Vector3();
 
@@ -35,6 +36,8 @@ export class LimpBody {
   private readonly loose: Set<number>;
   /** Limbs that came off. They go by the numbers of this body and are drawn as bodies of their own. */
   private readonly pieces: LimpBody[] = [];
+  /** How loose the ankles are, from 0 to 1. */
+  private ankles = 0;
   private changed = true;
 
   constructor(
@@ -56,6 +59,11 @@ export class LimpBody {
     for (const piece of this.pieces) piece.changed = true;
   }
 
+  /** Lets the feet hang down. The ankles are no joints of the physics, so it has to be told as well. */
+  loosenAnkles(ankles: number): void {
+    for (const body of [this, ...this.pieces]) body.ankles = ankles;
+  }
+
   /** Call when the pose has jumped or will not change any more, so that nothing is blended in. */
   settle(): void {
     this.keep();
@@ -69,6 +77,7 @@ export class LimpBody {
     const gone = bonesFrom(this.figure, rig, part);
     this.cuts.push({ bones: gone, part: parent, at: this.stumpOf(parent, part) });
     const piece = new LimpBody(this.figure, this.scale, part, this);
+    piece.ankles = this.ankles;
     const rest = new Set(rig.names.keys());
     for (const bone of gone) rest.delete(bone);
     piece.cuts.push({ bones: rest, part, at: this.stumpOf(part, part) });
@@ -158,7 +167,7 @@ export class LimpBody {
       if (other !== part || bend) {
         // Keep the joint where it is and turn the bone about it
         shift.add(point.copy(about).applyQuaternion(turn));
-        if (bend) turn.multiply(bend);
+        if (bend) turn.multiply(ankle.identity().slerp(bend, this.ankles));
         else turn.slerp(turns[other], 0.5);
         shift.sub(point.copy(about).applyQuaternion(turn));
       }

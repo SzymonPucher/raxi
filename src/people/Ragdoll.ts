@@ -32,13 +32,24 @@ const FRICTION = 0.6;
 const EXTRA_ITERATIONS = 6;
 /** Contacts are looked for this far ahead, or the bonnet would pass through a leg between two steps. */
 const LOOK_AHEAD = 0.9;
+/** Feet hang down by this angle once the ankles are loose, which takes this many seconds. */
 const ANKLE = THREE.MathUtils.degToRad(38);
+const ANKLE_SECONDS = 0.7;
 /** Tendons slow every joint down by this share per second, so that limbs do not flail. */
 const STIFFNESS = 9;
 /** Pull of the muscles, in 1/s². Whoever is hit tenses up, and goes limp within about a second. */
 const TENSE = 90;
 const LIMP = 3;
 const TENSE_SECONDS = 1;
+/**
+ * Once a body has nearly come to rest, arms and legs slide away from under it. With friction it could
+ * stay propped up on them, which someone without any strength never does. In m/s: slower than the
+ * first they begin to slide, and faster than the second they hold again.
+ */
+const SLUMPS_BELOW = 1.5;
+const HOLDS_ABOVE = 4;
+const SLUMP_FRICTION = 0.03;
+const PROPS: ReadonlySet<PartName> = new Set(['foreArmL', 'foreArmR', 'thighL', 'shinL', 'thighR', 'shinR']);
 /** Limbs do not whirl faster than this, in rad/s. */
 const MAX_SPIN = 60;
 
@@ -54,6 +65,8 @@ interface Shape {
   box: THREE.Vector3 | null;
   halfLength: number;
   radius: number;
+  /** A foot turns about this point while the ankle gets loose; it is described the way it hangs then. */
+  ankle?: THREE.Vector3;
 }
 
 interface Joint {
@@ -263,7 +276,7 @@ function buildFigure(model: PersonModel): Figure {
     const heel = ankle.clone().addScaledVector(foot, -0.02 * size).add(new THREE.Vector3(0, -0.035 * size, 0));
     add(`shin${side}`, `thigh${side}`, `shin${side}`, knee, about(X, 70), { axis: X, reach: reach(71), ease: about(X, 36) }, [
       limb([`shin${side}`], knee, ankle, 0.046, 0.066),
-      { ...limb([`foot${side}`], heel, heel.clone().addScaledVector(foot, 0.17 * size), 0.036, 0.04) },
+      { ...limb([`foot${side}`], heel, heel.clone().addScaledVector(foot, 0.17 * size), 0.036, 0.04), ankle },
     ]);
   }
 
@@ -340,6 +353,9 @@ export interface WorldPose {
   scale: number;
 }
 
+/** How loose the ankles are `age` seconds after someone was hit, from 0 to 1. */
+export const ankleLooseness = (age: number) => THREE.MathUtils.smoothstep(age, 0, ANKLE_SECONDS);
+
 /** Numbers kept per part: place (3) and turn (4). */
 export const PART_NUMBERS = 7;
 
@@ -349,6 +365,9 @@ export class Ragdoll {
   /** By part: what it hangs on its parent with, and where the muscles pull that, an angle per axis. */
   private readonly joints = new Map<number, { joint: RAPIER.ImpulseJoint; ease: number[] }>();
   private tension = -1;
+  /** How loose the ankles are, from 0 to 1. */
+  private ankles = 1;
+  private slumped = false;
 
   /**
    * Takes over from an animated person: same pose, and moving at `velocity`.
@@ -384,8 +403,7 @@ export class Ragdoll {
           const desc = box
             ? RAPIER.ColliderDesc.roundCuboid(box.x * scale, box.y * scale, box.z * scale, radius * scale)
             : RAPIER.ColliderDesc.capsule(halfLength * scale, radius * scale);
-          v1.copy(shape.center).sub(part.pivot).applyQuaternion(part.neutral).multiplyScalar(scale);
-          q1.copy(part.neutral).multiply(shape.turn);
+          this.fit(part, shape);
           return world.createCollider(
             desc
               .setTranslation(v1.x, v1.y, v1.z)
@@ -402,13 +420,40 @@ export class Ragdoll {
     });
   }
 
+  /** Leaves the place of a shape on its body in `v1`, and its turn in `q1`. */
+  private fit(part: Part, shape: Shape): void {
+    v1.copy(shape.center);
+    q1.copy(shape.turn);
+    if (shape.ankle) {
+      q2.setFromAxisAngle(X, (this.ankles - 1) * ANKLE);
+      v1.sub(shape.ankle).applyQuaternion(q2).add(shape.ankle);
+      q1.premultiply(q2);
+    }
+    v1.sub(part.pivot).applyQuaternion(part.neutral).multiplyScalar(this.scale);
+    q1.premultiply(part.neutral);
+  }
+
   /** The library offers limits and motors of ball joints only on its inner set of joints. */
   private raw(joint: RAPIER.ImpulseJoint): RawJoints {
     return (joint as unknown as { rawSet: RawJoints }).rawSet;
   }
 
-  /** Lets the muscles go slack, `age` seconds after the body was hit. */
-  relax(age: number): void {
+  /** Lets the muscles go slack, `age` seconds after the body was hit. Its fastest part moves at `pace` m/s. */
+  relax(age: number, pace: number): void {
+    const slumped = age > TENSE_SECONDS && pace < (this.slumped ? HOLDS_ABOVE : SLUMPS_BELOW);
+    if (slumped !== this.slumped) this.slump(slumped);
+    const ankles = ankleLooseness(age);
+    if (ankles !== this.ankles) {
+      this.ankles = ankles;
+      this.figure.parts.forEach((part, i) => {
+        part.shapes.forEach((shape, k) => {
+          if (!shape.ankle) return;
+          this.fit(part, shape);
+          this.colliders[i][k].setTranslationWrtParent(v1);
+          this.colliders[i][k].setRotationWrtParent(q1);
+        });
+      });
+    }
     // In steps, because nobody sees a small difference
     const tension = Math.round(LIMP + (TENSE - LIMP) * Math.exp(-((age / TENSE_SECONDS) ** 2)));
     if (tension === this.tension) return;
@@ -418,6 +463,18 @@ export class Ragdoll {
         this.raw(joint).jointConfigureMotor(joint.handle, ANGLES[k], to, 0, tension, STIFFNESS);
       });
     }
+  }
+
+  private slump(slumped: boolean): void {
+    this.slumped = slumped;
+    const { Min, Average } = RAPIER.CoefficientCombineRule;
+    this.colliders.forEach((colliders, i) => {
+      if (!PROPS.has(PARTS[i])) return;
+      for (const collider of colliders) {
+        collider.setFriction(slumped ? SLUMP_FRICTION : FRICTION);
+        collider.setFrictionCombineRule(slumped ? Min : Average);
+      }
+    });
   }
 
   /** Cuts a part, and whatever hangs on it, off its parent. */
@@ -499,6 +556,33 @@ export class Ragdoll {
       body.setLinvel({ x, y, z }, true);
       body.setTranslation({ x: before[o] + x * dt, y: before[o + 1] + y * dt, z: before[o + 2] + z * dt }, true);
     });
+  }
+
+  /**
+   * Puts every part that slipped through the ground back on top of it. The ground is a thin sheet and
+   * would hold on to a foot from below. Says whether there was one.
+   */
+  liftOut(groundAt: (x: number, z: number) => number): boolean {
+    let any = false;
+    this.figure.parts.forEach(({ shapes }, i) => {
+      let sunk = 0;
+      shapes.forEach(({ halfLength }, k) => {
+        const collider = this.colliders[i][k];
+        const { x, y, z } = collider.translation();
+        v1.set(0, halfLength * this.scale, 0).applyQuaternion(q1.copy(collider.rotation()));
+        if (v1.y > 0) v1.negate();
+        // The lower end of its middle line
+        sunk = Math.max(sunk, groundAt(x + v1.x, z + v1.z) - y - v1.y);
+      });
+      if (sunk <= 0) return;
+      any = true;
+      const body = this.bodies[i];
+      const p = body.translation();
+      const v = body.linvel();
+      body.setTranslation({ x: p.x, y: p.y + Math.min(sunk + 0.02, 0.04), z: p.z }, true);
+      body.setLinvel({ x: v.x, y: Math.max(0, v.y), z: v.z }, true);
+    });
+    return any;
   }
 
   /** Copies place and turn of every part. */

@@ -605,6 +605,8 @@ export class Game {
     this.rng = new Rng(seed);
     this.specialFareRng = this.rng.fork('special_fare');
     this.audio.stopSpecialSounds();
+    // Takes a tenth of a second the first time, which would show in the middle of a drive
+    this.audio.bodies.prepare();
     this.shift.reset(seed);
     this.powerManager.reset();
     this.shop.reset();

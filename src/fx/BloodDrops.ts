@@ -3,6 +3,8 @@ import * as THREE from 'three';
 const MAX_DROPS = 420;
 const MAX_MIST = 36;
 const GRAVITY = 9.81;
+/** A drop never looks wider than this share of its distance, or one right in front of the lens would be a red ball. */
+const WIDEST_LOOK = 0.004;
 
 interface Mist {
   age: number;
@@ -35,7 +37,7 @@ export class BloodDrops {
     this.group.name = 'BloodDrops';
     this.drops = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 0),
-      new THREE.MeshLambertMaterial({ color: 0x8c0b0a, emissive: 0x1c0101 }),
+      createDropMaterial(),
       MAX_DROPS
     );
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -144,7 +146,20 @@ export class BloodDrops {
   }
 }
 
-/** Soft red spots that always face the viewer. */
+function createDropMaterial(): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ color: 0x8c0b0a, emissive: 0x1c0101 });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      /* glsl */ `#include <begin_vertex>
+      float away = max(0.0, -(modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0)).z);
+      transformed *= min(1.0, away * ${WIDEST_LOOK} / max(1e-5, length(instanceMatrix[0].xyz)));`
+    );
+  };
+  return mat;
+}
+
+/** Soft red spots that always face the viewer, and thin out right in front of it. */
 function createMistMaterial(): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0x7d0c0a, transparent: true, depthWrite: false });
   mat.onBeforeCompile = (shader) => {
@@ -155,7 +170,7 @@ function createMistMaterial(): THREE.MeshLambertMaterial {
         /* glsl */ `vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
         mvPosition.xy += position.xy * instanceMatrix[0].x;
         gl_Position = projectionMatrix * mvPosition;
-        vVeil = veil;
+        vVeil = veil * smoothstep(0.4, 3.0, -mvPosition.z);
         vSpot = position.xy;`
       );
     shader.fragmentShader = shader.fragmentShader

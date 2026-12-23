@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
 import { Crowd, MAX_WOUNDS, Person } from '../people/Crowd';
 import { LimpBody } from '../people/LimpBody';
-import { PARTS, PART_NUMBERS, Ragdoll, figureOf, readPoses } from '../people/Ragdoll';
+import { PARTS, PART_NUMBERS, Ragdoll, ankleLooseness, figureOf, readPoses } from '../people/Ragdoll';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { TaxiShell } from '../vehicle/TaxiShell';
 
@@ -16,7 +16,7 @@ export interface Blow {
   /** By how much the part changed its speed at once, in m/s. */
   force: number;
   at: THREE.Vector3;
-  /** Which way the surface that was hit looks; missing under a wheel. */
+  /** Which way the wall looks that was hit, if it is broad enough to show a stain. */
   normal?: THREE.Vector3;
   /** Where the part goes now. */
   velocity: THREE.Vector3;
@@ -64,8 +64,8 @@ const FORGET_DISTANCE = 170;
 /** Changes of speed in m/s: below the first a blow is not worth a mention, above the second it bleeds. */
 const HARMLESS = 2.2;
 const BLEEDS = 4;
-/** A blow like this tears off a lower arm or leg: once in eight hits at 100 km/h, in every second at 120. */
-const TEARS = 42;
+/** A blow like this tears off a lower arm or leg: once in six hits at 100 km/h, in every second at 120. */
+const TEARS = 46;
 const LIMBS = [PARTS.indexOf('shinL'), PARTS.indexOf('shinR'), PARTS.indexOf('foreArmL'), PARTS.indexOf('foreArmR')];
 const GRAVITY = 9.81;
 /** Air holds a falling body back by this much times its speed squared. */
@@ -88,9 +88,14 @@ const LYING = 0.34;
 const COUNT = PARTS.length;
 const TRUNK = [PARTS.indexOf('pelvis'), PARTS.indexOf('chest')];
 
+/** Half the height a wall needs to show a stain, and how far from its edge that has to be. */
+const WALL_HEIGHT = 1.2;
+const WALL_EDGE = 0.5;
+
 const nearest = new THREE.Vector3();
 const from = new THREE.Vector3();
 const to = new THREE.Vector3();
+const turn = new THREE.Quaternion();
 
 /** The people who were run over, from the blow until long after. */
 export class Casualties {
@@ -156,7 +161,8 @@ export class Casualties {
         casualty.untouched = 0;
       }
       limp.keep();
-      casualty.doll.relax(casualty.age);
+      limp.loosenAnkles(ankleLooseness(casualty.age));
+      casualty.doll.relax(casualty.age, casualty.pace);
       casualty.doll.bodies.forEach((body, i) => {
         const v = body.linvel();
         casualty.speeds[i * 3] = v.x;
@@ -271,7 +277,7 @@ export class Casualties {
     const rise = doll.rise();
     if (rise > MAX_RISE) doll.holdDown(rise - MAX_RISE);
     doll.read(limp.now);
-    this.keepAboveGround(limp, doll);
+    if (doll.liftOut(this.groundAt)) doll.read(limp.now);
     casualty.untouched += dt;
     let fastest = 0;
     doll.bodies.forEach((body, i) => {
@@ -390,13 +396,27 @@ export class Casualties {
           if (manifold.numSolverContacts() === 0) return;
           const p = manifold.solverContactPoint(0);
           const n = manifold.normal();
+          const at = new THREE.Vector3(p.x, p.y, p.z);
           // From what was hit towards the person
           const normal = new THREE.Vector3(n.x, n.y, n.z).multiplyScalar(flipped ? 1 : -1);
-          best = { by, at: new THREE.Vector3(p.x, p.y, p.z), normal };
+          best = by === 'wall' && this.showsStains(other, at, normal) ? { by, at, normal } : { by, at };
         });
       }
     }
     return best;
+  }
+
+  /** Not on fences, posts and parked cars, which have gaps, and not where it would stick out over an edge. */
+  private showsStains(wall: RAPIER.Collider, at: THREE.Vector3, normal: THREE.Vector3): boolean {
+    if (this.physics.getTag(wall.handle)?.kind !== 'building') return false;
+    // Houses with an outline of their own
+    if (wall.shapeType() !== RAPIER.ShapeType.Cuboid) return true;
+    const half = wall.halfExtents();
+    turn.copy(wall.rotation()).invert();
+    from.copy(at).sub(wall.translation()).applyQuaternion(turn);
+    to.copy(normal).applyQuaternion(turn);
+    const room = Math.abs(to.x) > Math.abs(to.z) ? half.z - Math.abs(from.z) : half.x - Math.abs(from.x);
+    return half.y > WALL_HEIGHT && Math.abs(to.y) < 0.5 && room > WALL_EDGE;
   }
 
   private strikerOf(collider: RAPIER.Collider): Striker | null {
@@ -412,23 +432,6 @@ export class Casualties {
       default:
         return null;
     }
-  }
-
-  /** The ground is a thin sheet; a body squeezed through it comes back up. */
-  private keepAboveGround(limp: LimpBody, doll: Ragdoll): void {
-    const { now } = limp;
-    let sunk = 0;
-    for (let o = 0; o < now.length; o += PART_NUMBERS) {
-      sunk = Math.max(sunk, this.groundAt(now[o], now[o + 2]) - now[o + 1]);
-    }
-    if (sunk < 0.02) return;
-    doll.bodies.forEach((body) => {
-      const p = body.translation();
-      const v = body.linvel();
-      body.setTranslation({ x: p.x, y: p.y + sunk + 0.03, z: p.z }, true);
-      body.setLinvel({ x: v.x, y: Math.max(0, v.y), z: v.z }, true);
-    });
-    doll.read(now);
   }
 
   private forget(vehicle: ArcadeVehicle): void {
