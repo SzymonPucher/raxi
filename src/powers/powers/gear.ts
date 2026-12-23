@@ -521,6 +521,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
     hooks: {
       'fare:delivered': (ctx, ev) => {
         if (ev.grade !== 'S') return;
+        ctx.setCounter('fireworks_rack', ctx.counter('fireworks_rack') + 1);
         ctx.world.fireworks(6);
         ctx.addTime(6, 'Fireworks');
         ctx.rechargeAbilities();
@@ -588,7 +589,7 @@ function payOut(ctx: PowerCtx): void {
       ctx.showPopup('7️⃣7️⃣7️⃣ JACKPOT +$100', '#ffd600', true);
       break;
     default:
-      ctx.showPopup('🍋 NOTHING', '#cfd8dc');
+      ctx.showPopup('🍋🍋🍋 NOTHING', '#cfd8dc');
   }
 }
 

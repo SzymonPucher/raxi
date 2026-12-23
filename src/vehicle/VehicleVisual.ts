@@ -1,9 +1,22 @@
 import * as THREE from 'three';
-import { ArcadeVehicle } from './ArcadeVehicle';
+import { EventBus } from '../core/EventBus';
+import { Flame } from '../fx/Flame';
+import { AfterImages, createGhostMaterial } from '../fx/ghostMaterial';
+import { ArcadeVehicle, BARREL_ROLL_TIME } from './ArcadeVehicle';
+import { PartsState, PowerParts } from './parts/PowerParts';
+import { Swing } from './parts/Swing';
 import { ROAD_SURFACE_LIFT, getVehicleModel } from './VehicleModels';
 
 /** Unlit indicators: smoked clear plastic, dark enough for the amber to stand out. */
 const BLINKER_OFF = 0x6f6a66;
+
+/** Monster Raxi: how far the body rises, how much further out the wheels stand and their radius */
+const MONSTER = { lift: 0.98, wider: 0.27, wheelRadius: 0.78 };
+/** Height above the road that the taxi turns around in a barrel roll */
+const ROLL_AXIS = 0.75;
+/** Height above the road where rams and springs meet the body */
+const STRUT_TOP = 0.98;
+const STEP = 1 / 60;
 
 function createTaxiStripeTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -110,32 +123,55 @@ function createReflectionTexture(): THREE.CubeTexture {
 
 /**
  * "Yellow Classic" taxi visual (§5.4): a saloon in the shape of a 2020 Mazda 6, modelled in Blender. The game
- * supplies the materials so it can drive the lamps, the ghost effect and the drawn textures.
+ * supplies the materials so it can drive the lamps, the ghost effect and the drawn textures. The parts of
+ * the powers are bolted on by PowerParts.
  */
 export class VehicleVisual {
   public readonly root = new THREE.Group();
+  public readonly parts: PowerParts;
+  /** Extra height the camera needs to look over the taxi and what is piled up on it */
+  public cameraRaise = 0;
+  private readonly car = new THREE.Group();
   private readonly bodyTiltGroup = new THREE.Group();
   private readonly wheelPivots: THREE.Group[] = [];
   private readonly wheelMeshes: THREE.Group[] = [];
+  private readonly wheels: THREE.Mesh[] = [];
   private readonly brakeLightMat: THREE.MeshBasicMaterial;
   private readonly leftBlinkerMat: THREE.MeshBasicMaterial;
   private readonly rightBlinkerMat: THREE.MeshBasicMaterial;
-  private readonly bodyMat: THREE.MeshPhongMaterial;
-  private readonly glassMat: THREE.MeshPhongMaterial;
-  private readonly roofMat: THREE.MeshPhongMaterial;
-  private readonly flameLeft: THREE.Mesh;
-  private readonly flameRight: THREE.Mesh;
-  private readonly flameMat: THREE.MeshBasicMaterial;
+  private readonly groundY: number;
+  private readonly halfTrack: number;
   private blinkerPhase = 0;
+
+  /** The taxi's own meshes with what they are normally made of, for turning into a ghost and back */
+  private readonly surfaces: Array<{ mesh: THREE.Mesh; material: THREE.Material; shadow: boolean }> = [];
+  private readonly ghost = createGhostMaterial();
+  private readonly afterImages: AfterImages;
+  private ghostly = false;
+
+  private readonly exhausts: Flame[] = [];
+  private readonly rocket = new Flame(0.3, 3.6, { hot: 0xffe9a8, tip: 0xff4a12, diamonds: true });
+  /** Left and right side jets of the barrel roll */
+  private readonly jets = [-1, 1].map(() => new Flame(0.11, 1.5, { hot: 0xbdf3ff, tip: 0x3d7bff }));
+  private readonly wheelGap = [0.6, 0.6, 0.6, 0.6];
+  /** Leans with the body; its origin is the point on the road below the taxi */
+  private readonly frame = new THREE.Group();
+  private readonly rise = new Swing(1.9, 0.32);
 
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
+  private readonly turn = new THREE.Quaternion();
+  private readonly axis = new THREE.Vector3();
 
-  constructor(private readonly vehicle: ArcadeVehicle) {
+  constructor(
+    private readonly vehicle: ArcadeVehicle,
+    events: EventBus
+  ) {
     const cfg = vehicle.vehicleStats.config;
     const model = getVehicleModel('taxi');
     if (!model) throw new Error('The taxi model is not loaded: await loadVehicleModels() first');
-    this.root.add(this.bodyTiltGroup);
+    this.root.add(this.car);
+    this.car.add(this.bodyTiltGroup);
 
     // The body origin rides at the rigid-body centre; at rest the springs sit partly compressed,
     // so derive the ground line the model stands on from the config.
@@ -145,39 +181,37 @@ export class VehicleVisual {
     );
     const wheelCenterY = cfg.wheelMountY - (cfg.suspensionRestLength - staticComp);
     const groundY = wheelCenterY - cfg.wheelRadius;
+    this.groundY = groundY;
 
     const reflection = createReflectionTexture();
-    this.bodyMat = new THREE.MeshPhongMaterial({
-      color: 0xffc400,
-      emissive: 0x2e1c00, // keeps the yellow warm in the shade
-      specular: 0x886633,
-      shininess: 90,
-      vertexColors: true,
-    });
-    this.roofMat = new THREE.MeshPhongMaterial({
-      color: 0x111316,
-      specular: 0x666666,
-      shininess: 110,
-      envMap: reflection,
-      reflectivity: 0.07,
-      combine: THREE.MixOperation,
-    });
-    this.glassMat = new THREE.MeshPhongMaterial({
-      color: 0x1b2b38,
-      specular: 0x99ccff,
-      shininess: 110,
-      envMap: reflection,
-      reflectivity: 0.16,
-      combine: THREE.MixOperation,
-    });
     this.brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x770000 });
     this.leftBlinkerMat = new THREE.MeshBasicMaterial({ color: BLINKER_OFF });
     this.rightBlinkerMat = new THREE.MeshBasicMaterial({ color: BLINKER_OFF });
     const detailsMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x555555, shininess: 70 });
     const materials: Record<string, THREE.Material> = {
-      Paint: this.bodyMat,
-      Roof: this.roofMat,
-      Glass: this.glassMat,
+      Paint: new THREE.MeshPhongMaterial({
+        color: 0xffc400,
+        emissive: 0x2e1c00, // keeps the yellow warm in the shade
+        specular: 0x886633,
+        shininess: 90,
+        vertexColors: true,
+      }),
+      Roof: new THREE.MeshPhongMaterial({
+        color: 0x111316,
+        specular: 0x666666,
+        shininess: 110,
+        envMap: reflection,
+        reflectivity: 0.07,
+        combine: THREE.MixOperation,
+      }),
+      Glass: new THREE.MeshPhongMaterial({
+        color: 0x1b2b38,
+        specular: 0x99ccff,
+        shininess: 110,
+        envMap: reflection,
+        reflectivity: 0.16,
+        combine: THREE.MixOperation,
+      }),
       Details: detailsMat,
       BrakeLight: this.brakeLightMat,
       BlinkerLeft: this.leftBlinkerMat,
@@ -188,31 +222,22 @@ export class VehicleVisual {
       Sign: new THREE.MeshBasicMaterial({ map: createTaxiSignTexture() }),
       Plate: new THREE.MeshBasicMaterial({ map: createPlateTexture('RAXI-01') }),
     };
+    const shell: THREE.Mesh[] = [];
     for (const [name, geo] of model.parts) {
       const mesh = new THREE.Mesh(geo, materials[name] ?? detailsMat);
       mesh.position.y = groundY;
       mesh.castShadow = name === 'Paint' || name === 'Roof' || name === 'Glass' || name === 'Details';
       mesh.receiveShadow = name === 'Paint';
       this.bodyTiltGroup.add(mesh);
+      this.surfaces.push({ mesh, material: mesh.material, shadow: mesh.castShadow });
+      if (name === 'Paint' || name === 'Glass') shell.push(mesh);
     }
 
-    // Nitro boost & drift-exit exhaust flames (one per tailpipe)
-    const flameGeo = new THREE.ConeGeometry(0.14, 1.1, 8);
-    flameGeo.rotateX(Math.PI * 0.5);
-    this.flameMat = new THREE.MeshBasicMaterial({ color: 0x33ddff, transparent: true, opacity: 0.85 });
-    this.flameLeft = new THREE.Mesh(flameGeo, this.flameMat);
-    this.flameLeft.position.set(-0.65, groundY + 0.322, 2.97);
-    this.flameLeft.visible = false;
-    this.flameRight = new THREE.Mesh(flameGeo, this.flameMat);
-    this.flameRight.position.set(0.65, groundY + 0.322, 2.97);
-    this.flameRight.visible = false;
-    this.bodyTiltGroup.add(this.flameLeft, this.flameRight);
-
-    const halfTrack = Math.abs(model.wheelCenters[0].x);
+    this.halfTrack = Math.abs(model.wheelCenters[0].x);
     for (const w of vehicle.wheels) {
       const pivot = new THREE.Group();
       // The physics track is wider than the bodywork, so the drawn wheels sit where the model has them.
-      pivot.position.set(Math.sign(w.localMount.x) * halfTrack, w.localMount.y, w.localMount.z);
+      pivot.position.set(Math.sign(w.localMount.x) * this.halfTrack, w.localMount.y, w.localMount.z);
       const wheelGroup = new THREE.Group();
       const wheel = new THREE.Mesh(model.wheelGeo, detailsMat);
       wheel.castShadow = true;
@@ -220,65 +245,153 @@ export class VehicleVisual {
       wheel.rotation.y = w.localMount.x < 0 ? Math.PI : 0;
       wheelGroup.add(wheel);
       pivot.add(wheelGroup);
-      this.root.add(pivot);
+      this.car.add(pivot);
       this.wheelPivots.push(pivot);
       this.wheelMeshes.push(wheelGroup);
+      this.wheels.push(wheel);
+      this.surfaces.push({ mesh: wheel, material: detailsMat, shadow: true });
     }
+
+    this.afterImages = new AfterImages(shell, [0.06, 0.13, 0.21]);
+    this.root.add(this.afterImages.group);
+
+    // Everything the powers add is modelled around the point on the road below the taxi
+    const { frame } = this;
+    frame.position.y = groundY;
+    this.bodyTiltGroup.add(frame);
+    for (const x of [-0.65, 0.65]) {
+      const flame = new Flame(0.13, 1.5, { hot: 0x9df0ff, tip: 0x2f6bff });
+      flame.mesh.position.set(x, 0.322, 2.44);
+      this.exhausts.push(flame);
+      frame.add(flame.mesh);
+    }
+    this.rocket.mesh.position.set(0, 1.36, 2.96);
+    frame.add(this.rocket.mesh);
+    this.jets.forEach((jet, i) => {
+      const side = i === 0 ? -1 : 1;
+      jet.mesh.position.set(side * 1.04, 0.2, -0.62);
+      jet.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(side * 0.6, -0.8, 0));
+      frame.add(jet.mesh);
+    });
+    this.parts = new PowerParts({ body: frame, hubs: this.wheelPivots, wheels: this.wheelMeshes }, events);
   }
 
-  update(alpha: number, dt: number): void {
-    this.vehicle.getInterpolatedTransform(alpha, this.tmpPos, this.tmpQuat);
-    this.root.position.copy(this.tmpPos);
-    this.root.position.y += ROAD_SURFACE_LIFT;
-    this.root.quaternion.copy(this.tmpQuat);
+  dispose(): void {
+    this.parts.dispose();
+  }
 
-    this.bodyTiltGroup.rotation.z = this.vehicle.visualRoll;
-    this.bodyTiltGroup.rotation.x = this.vehicle.visualPitch;
+  /**
+   * Where a moving piece of a part is, as metres to the right, up from the road and to the front of
+   * the taxi. False when the taxi has no such piece.
+   */
+  locatePart(powerId: string, piece: string, into: THREE.Vector3): boolean {
+    if (!this.partPosition(powerId, piece, into)) return false;
+    this.car.worldToLocal(into);
+    into.set(into.x, into.y - this.groundY, -into.z);
+    return true;
+  }
+
+  /** Where a moving piece of a part is in the world. False when the taxi has no such piece. */
+  partPosition(powerId: string, piece: string, into: THREE.Vector3): boolean {
+    const joint = this.parts.find(powerId, piece);
+    if (!joint) return false;
+    joint.updateWorldMatrix(true, false);
+    into.setFromMatrixPosition(joint.matrixWorld);
+    return true;
+  }
+
+  /** A point on the bodywork in the world: metres to the right, up from the road and to the back. */
+  pointOnBody(right: number, up: number, back: number, into: THREE.Vector3): THREE.Vector3 {
+    this.frame.updateWorldMatrix(true, false);
+    return into.set(right, up, back).applyMatrix4(this.frame.matrixWorld);
+  }
+
+  private setGhostly(ghostly: boolean): void {
+    if (this.ghostly === ghostly) return;
+    this.ghostly = ghostly;
+    for (const { mesh, material, shadow } of this.surfaces) {
+      mesh.material = ghostly ? this.ghost : material;
+      mesh.castShadow = shadow && !ghostly;
+    }
+    this.parts.wear(ghostly ? this.ghost : null);
+  }
+
+  /** Turns the taxi around its long axis while it rolls: `progress` 0..1 of a full turn. */
+  private rollOver(direction: number, progress: number): void {
+    if (direction === 0) return;
+    const eased = progress * progress * (3 - 2 * progress);
+    this.turn.setFromAxisAngle(this.axis.set(0, 0, 1), -direction * eased * Math.PI * 2);
+    // Around the middle of the car instead of the point its position stands for
+    const up = ROLL_AXIS + this.groundY;
+    this.axis.set(0, up, 0).applyQuaternion(this.car.quaternion);
+    this.car.position.add(this.axis);
+    this.car.quaternion.multiply(this.turn);
+    this.axis.set(0, up, 0).applyQuaternion(this.car.quaternion);
+    this.car.position.sub(this.axis);
+    this.car.position.y += Math.sin(Math.PI * progress) * (0.25 + this.parts.loadHeight * 0.6);
+  }
+
+  update(alpha: number, dt: number, state: PartsState): void {
+    const { vehicle } = this;
+    vehicle.getInterpolatedTransform(alpha, this.tmpPos, this.tmpQuat);
+    this.car.position.copy(this.tmpPos);
+    this.car.position.y += ROAD_SURFACE_LIFT;
+    this.car.quaternion.copy(this.tmpQuat);
+    const progress = Math.max(0, vehicle.rollProgress - ((1 - alpha) * STEP) / BARREL_ROLL_TIME);
+    this.rollOver(vehicle.rollDirection, progress);
+
+    const big = Math.max(0, this.rise.update(dt, vehicle.isMonster ? 1 : 0));
+    this.cameraRaise = big * 1.1 + Math.max(0, this.parts.loadHeight - 0.7) * 0.9;
+
+    this.bodyTiltGroup.rotation.z = vehicle.visualRoll * (1 + big * 0.8);
+    this.bodyTiltGroup.rotation.x = vehicle.visualPitch * (1 + big * 0.8);
     // Extra squat while in Drift Mode
-    this.bodyTiltGroup.position.y = -this.vehicle.driftBlend * 0.055;
+    this.bodyTiltGroup.position.y = -vehicle.driftBlend * 0.055 + big * MONSTER.lift;
 
-    const rest = this.vehicle.vehicleStats.config.suspensionRestLength;
-    for (let i = 0; i < this.vehicle.wheels.length; i++) {
-      const w = this.vehicle.wheels[i];
+    const { suspensionRestLength: rest, wheelRadius } = vehicle.vehicleStats.config;
+    const bigWheel = MONSTER.wheelRadius - wheelRadius;
+    for (let i = 0; i < vehicle.wheels.length; i++) {
+      const w = vehicle.wheels[i];
       const pivot = this.wheelPivots[i];
-      const wheelMesh = this.wheelMeshes[i];
 
       const travelY = w.grounded ? -(rest - w.compression) : -rest;
-      pivot.position.y = w.localMount.y + travelY;
-      pivot.rotation.y = w.isFront ? this.vehicle.visualWheelSteerAngle : 0;
-      wheelMesh.rotation.x = -w.spinAngle;
+      pivot.position.y = w.localMount.y + travelY + big * bigWheel;
+      pivot.position.x = Math.sign(w.localMount.x) * (this.halfTrack + big * MONSTER.wider);
+      pivot.rotation.y = w.isFront ? vehicle.visualWheelSteerAngle : 0;
+      this.wheelMeshes[i].rotation.x = -w.spinAngle * (vehicle.isMonster ? wheelRadius / MONSTER.wheelRadius : 1);
+      this.wheels[i].visible = !vehicle.isMonster;
+      this.wheelGap[i] = STRUT_TOP + this.groundY + this.bodyTiltGroup.position.y - pivot.position.y;
     }
 
-    this.brakeLightMat.color.setHex(this.vehicle.isBraking ? 0xff1e1e : 0x770000);
+    this.brakeLightMat.color.setHex(vehicle.isBraking ? 0xff1e1e : 0x770000);
 
     this.blinkerPhase += dt * 7.0;
     const blinkOn = Math.sin(this.blinkerPhase * Math.PI) > 0;
-    this.leftBlinkerMat.color.setHex(
-      this.vehicle.blinker === 'left' && blinkOn ? 0xffaa00 : BLINKER_OFF
-    );
-    this.rightBlinkerMat.color.setHex(
-      this.vehicle.blinker === 'right' && blinkOn ? 0xffaa00 : BLINKER_OFF
-    );
+    this.leftBlinkerMat.color.setHex(vehicle.blinker === 'left' && blinkOn ? 0xffaa00 : BLINKER_OFF);
+    this.rightBlinkerMat.color.setHex(vehicle.blinker === 'right' && blinkOn ? 0xffaa00 : BLINKER_OFF);
 
-    const ghostOpacity = this.vehicle.isGhost ? 0.42 : 1.0;
-    this.bodyMat.transparent = this.vehicle.isGhost;
-    this.bodyMat.opacity = ghostOpacity;
-    this.glassMat.transparent = this.vehicle.isGhost;
-    this.glassMat.opacity = ghostOpacity;
-    this.roofMat.transparent = this.vehicle.isGhost;
-    this.roofMat.opacity = ghostOpacity;
+    this.setGhostly(vehicle.isGhost);
+    this.ghost.uniforms.time.value += dt;
+    this.burn(dt, state);
+    this.parts.update(dt, state, this.wheelGap);
+    this.afterImages.update(dt, vehicle.isGhost);
+  }
 
-    const showNitro = this.vehicle.isBoosting;
-    const showExitSurge = !showNitro && this.vehicle.driftExitBoostTimer > 0 && !this.vehicle.isDriftMode;
-    const showFlame = showNitro || showExitSurge;
-    this.flameLeft.visible = showFlame;
-    this.flameRight.visible = showFlame;
-    if (showFlame) {
-      this.flameMat.color.setHex(showNitro ? 0x33ddff : 0xffaa22);
-      const scaleMult = showNitro ? 1.0 : 0.65;
-      const flicker = (0.8 + Math.random() * 0.45) * scaleMult;
-      this.flameLeft.scale.set(scaleMult, scaleMult, flicker);
-      this.flameRight.scale.set(scaleMult, scaleMult, flicker);
+  private burn(dt: number, { powers }: PartsState): void {
+    const { vehicle } = this;
+    const rocketOn = powers.getSlot('rocket_booster')?.isActive ?? false;
+    const nitro = powers.getSlot('nitro_tank')?.isActive ?? false;
+    const surging = (vehicle.isBoosting && !nitro) || (vehicle.driftExitBoostTimer > 0 && !vehicle.isDriftMode);
+    for (const flame of this.exhausts) {
+      if (nitro) flame.setColors(0xb6f6ff, 0x2f6bff);
+      else if (surging) flame.setColors(0xffe28a, 0xff5a14);
+      flame.update(dt, rocketOn ? 0 : nitro ? 1.1 : surging ? 0.7 : 0);
     }
+    this.rocket.update(dt, rocketOn ? 1 : 0);
+    // The jets on one side throw the car over to the other
+    this.jets.forEach((jet, i) => {
+      const away = i === 0 ? 1 : -1;
+      jet.update(dt, vehicle.rollDirection === away && vehicle.rollProgress < 0.55 ? 1 : 0);
+    });
   }
 }

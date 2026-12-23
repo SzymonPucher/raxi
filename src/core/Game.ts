@@ -13,6 +13,7 @@ import { applyShaderTweaks } from './ShaderTweaks';
 import { GARAGE_COLOR, StopMarker } from '../fx/StopMarker';
 import { EffectsManager } from '../fx/EffectsManager';
 import { PowerFx } from '../fx/PowerFx';
+import { TaxiFx } from '../fx/TaxiFx';
 import {
   ActiveFare,
   addFareStyleFraction,
@@ -122,6 +123,7 @@ export class Game {
   private readonly fx: EffectsManager;
   private readonly powerFx = new PowerFx();
   private powerWorld!: PowerWorld;
+  private taxiFx!: TaxiFx;
   private lights!: TrafficLights;
   private traffic!: TrafficManager;
   private peds!: PedestriansManager;
@@ -411,6 +413,11 @@ export class Game {
       disposeObject3D(this.peds.group);
       this.peds.dispose();
 
+      this.taxiFx.dispose();
+      this.scene.remove(this.taxiFx.group);
+      disposeObject3D(this.taxiFx.group);
+
+      this.vehicleVisual.dispose();
       this.scene.remove(this.vehicleVisual.root);
       disposeObject3D(this.vehicleVisual.root);
 
@@ -450,7 +457,7 @@ export class Game {
       new THREE.Vector3(spawn.x, spawn.y + 0.2, spawn.z),
       spawn.yaw
     );
-    this.vehicleVisual = new VehicleVisual(this.vehicle);
+    this.vehicleVisual = new VehicleVisual(this.vehicle, this.events);
     this.scene.add(this.vehicleVisual.root);
     // Only static colliders around the taxi need to be live in the physics broad phase.
     const streamBody = this.vehicle.body;
@@ -484,10 +491,23 @@ export class Game {
         return fare && { x: fare.destinationX, z: fare.destinationZ };
       },
       steering: () => this.input.state.steer,
+      locatePart: (powerId, piece, into) => this.vehicleVisual.locatePart(powerId, piece, into),
       shake: (intensity, seconds) => this.chaseCam.addShake(intensity, seconds),
       snapCamera: () => this.chaseCam.snapToVehicle(this.vehicle),
     });
     this.scene.add(this.powerWorld.group);
+    this.taxiFx = new TaxiFx({
+      events: this.events,
+      effects: this.fx,
+      fx: this.powerFx,
+      powers: this.powerManager,
+      shift: this.shift,
+      sense: this.sense,
+      vehicle: this.vehicle,
+      visual: this.vehicleVisual,
+      groundAt: (x, z) => heightMap.sample(x, z),
+    });
+    this.scene.add(this.taxiFx.group);
 
     if (this.debugPanel) {
       this.debugPanel.rebuildForMap(this.physics, this.map);
@@ -635,6 +655,7 @@ export class Game {
     this.vehicle.cancelStunts();
     this.powerWorld.reset();
     this.powerFx.clear();
+    this.taxiFx.clear();
   }
 
   public startNewShift(forcedSeed?: number): void {
@@ -836,6 +857,7 @@ export class Game {
     const disco = this.powerManager.has('disco_ball');
     this.shift.style.comboWindow = BALANCE.styleComboWindow * (disco ? BALANCE.discoComboWindowMult : 1);
     this.shift.style.comboMax = disco ? BALANCE.discoComboMax : BALANCE.styleComboMax;
+    this.vehicleVisual.parts.setOwned(this.powerManager.getOwnedList());
   }
 
   private grantTime(seconds: number, reason: string): void {
@@ -993,7 +1015,9 @@ export class Game {
         }
       }
       if (input.boost) {
-        this.powerManager.tryActivateNitroByBoostKey(powerCtx);
+        const { activated, duration } = this.powerManager.tryActivateNitroByBoostKey(powerCtx);
+        const slot = this.powerManager.activeSlots.findIndex((s) => s?.powerId === 'nitro_tank');
+        if (activated) this.events.emit('power:activated', { powerId: 'nitro_tank', slot, duration: duration ?? 0 });
       }
     }
 
@@ -1518,7 +1542,10 @@ export class Game {
         this.stopProgress = Math.min(1, fare.stopHoldTimer / dropoffHold);
         this.stopLabel = `DROPPING OFF AT ${fare.destinationName.toUpperCase()}...`;
         if (fare.stopHoldTimer >= dropoffHold) {
-          if (ejector) this.powerWorld.eject(fare.destinationX, fare.destinationZ);
+          if (ejector) {
+            this.powerWorld.eject(fare.destinationX, fare.destinationZ);
+            this.powerManager.setCounter('ejector_seat', this.powerManager.getCounter('ejector_seat') + 1);
+          }
           this.deliverFare(i, powerCtx);
           if (this.state !== 'Driving') return; // Draft opened!
         }
@@ -2034,6 +2061,18 @@ export class Game {
     }
   }
 
+  /** Where the GPS route leads from here: 0 = straight ahead, positive = to the right. Null without a route. */
+  private bearingOfRoute(): number | null {
+    const { currPosition: p, forwardDir: f, rightDir: r } = this.vehicle;
+    const ahead =
+      this.routeWaypoints.find((w) => Math.hypot(w.x - p.x, w.z - p.z) > 16) ??
+      this.routeWaypoints[this.routeWaypoints.length - 1];
+    if (!ahead) return null;
+    const x = ahead.x - p.x;
+    const z = ahead.z - p.z;
+    return Math.atan2(x * r.x + z * r.z, x * f.x + z * f.z);
+  }
+
   /** The passenger whose stop is closest, or null with nobody on board. */
   private nearestFare(): ActiveFare | null {
     const { x, z } = this.vehicle.currPosition;
@@ -2120,7 +2159,13 @@ export class Game {
       this.state === 'ShiftEnding';
 
     // Update vehicle visual
-    this.vehicleVisual.update(inWorld ? alpha : 1, realDt);
+    this.vehicleVisual.update(inWorld ? alpha : 1, realDt, {
+      powers: this.powerManager,
+      sense: this.sense,
+      shift: this.shift,
+      vehicle: this.vehicle,
+      stopBearing: this.bearingOfRoute(),
+    });
 
     // Camera
     let lightFocusX = this.vehicle.currPosition.x;
@@ -2164,7 +2209,8 @@ export class Game {
         inp.lookBack,
         inp.cameraLeft,
         inp.cameraRight,
-        inp.throttle > 0.1 || inp.brake > 0.1
+        inp.throttle > 0.1 || inp.brake > 0.1,
+        this.vehicleVisual.cameraRaise
       );
     }
 
@@ -2188,6 +2234,7 @@ export class Game {
       this.city.props.update(realDt, vp.x, vp.z);
       this.fx.update(realDt, this.vehicle, this.shift.condition.condition);
       this.powerWorld.draw(realDt, alpha);
+      this.taxiFx.update(realDt);
       this.powerFx.update(realDt, this.camera.position);
     }
     this.city.update?.(this.timeSec);

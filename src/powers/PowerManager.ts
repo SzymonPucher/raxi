@@ -218,10 +218,9 @@ export class PowerManager {
   }
 
   /** Find nitro slot if Shift boost is pressed. */
-  tryActivateNitroByBoostKey(ctx: PowerCtx): boolean {
+  tryActivateNitroByBoostKey(ctx: PowerCtx): { activated: boolean; duration?: number } {
     const idx = this.activeSlots.findIndex((s) => s?.powerId === 'nitro_tank');
-    if (idx < 0) return false;
-    return this.tryActivateSlot(idx, ctx).activated;
+    return idx < 0 ? { activated: false } : this.tryActivateSlot(idx, ctx);
   }
 
   reduceAllCooldowns(seconds: number): void {

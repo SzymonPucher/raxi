@@ -569,26 +569,30 @@ def lone_wolf():
             outline = [(-0.13 * grow, 0), (0.13 * grow, 0), (0.05 * grow, 0.3 * grow), (0.0, 0.33 * grow)]
             p.extrude(outline, 0.05, mat, (0.4, 1.41 + (0.02 if dz else 0), 0.2 + dz), rot=(-8, -12, -12), bevel=0.014)
     tail = Part('lone_wolf__tail')
-    path = [(-0.3, 0.95, 2.44), (-0.34, 0.97, 2.68), (-0.42, 1.12, 2.9), (-0.46, 1.36, 2.98), (-0.4, 1.6, 2.93)]
-    radii = [0.045, 0.09, 0.145, 0.13, 0.02]
-    pts, widths = Part.smooth_path([Vector(q) for q in path], radii, 4)
+    path = [(-0.3, 0.95, 2.44), (-0.33, 0.97, 2.63), (-0.4, 1.1, 2.82), (-0.45, 1.32, 2.91), (-0.43, 1.55, 2.87), (-0.36, 1.76, 2.77)]
+    pts, widths = Part.smooth_path([Vector(q) for q in path], [0.045, 0.08, 0.13, 0.15, 0.115, 0.012], 5)
+    last = len(pts) - 1
 
-    def fur(first, last, count):
-        """Tufts that lie back along the tail."""
-        for i in range(count):
-            k = int(lerp(first, last, i / count))
-            d = (pts[k + 1] - pts[k]).normalized()
-            side = d.cross(Vector((math.cos(i * 2.4), math.sin(i * 1.7), math.sin(i * 2.4)))).normalized()
-            root = pts[k] + side * widths[k] * 0.6
-            tail.limb([tuple(root), tuple(root + side * widths[k] * 0.55 + d * 0.06), tuple(root + side * widths[k] * 0.75 + d * 0.17)],
-                      [widths[k] * 0.5, widths[k] * 0.34, 0.006], mat, segs=5)
+    def tufts(first, end, turns, length, back=False):
+        """Pointed locks that stand off the tail all around; `back` lays them towards its root."""
+        for i in range(turns):
+            k = round(lerp(first, end, i / max(1, turns - 1)))
+            along = (pts[min(k + 1, last)] - pts[max(k - 1, 0)]).normalized()
+            across = along.cross(Vector((1, 0, 0))).normalized()
+            angle = i * 2.4 if not back else i * 2 * math.pi / turns
+            out = across * math.cos(angle) + along.cross(across) * math.sin(angle)
+            root = pts[k] + out * widths[k] * (0.55 if not back else 0.8)
+            tip = root + (along * (-1 if back else 1) + out * (0.75 if not back else 0.06)) * length
+            tail.limb([tuple(root), tuple(tip)], [widths[k] * 0.5, 0.008], 'Snow' if back else 'Wolf', segs=6)
 
-    mat = 'Wolf'
-    tail.limb([tuple(q) for q in pts[:13]], widths[:13], mat, segs=8)
-    fur(4, 12, 20)
-    mat = 'Snow'
-    tail.limb([tuple(q) for q in pts[12:]], widths[12:], mat, segs=8)
-    fur(12, len(pts) - 1, 7)
+    split = round(last * 0.68)
+    tail.fuse(lambda: (
+        tail.limb([tuple(q) for q in pts[:split + 2]], widths[:split + 2], 'Wolf', segs=10),
+        tufts(6, split - 2, 11, 0.13),
+    ), 'Wolf', voxel=0.022, smooth=3, tris=620)
+    grown = [w * 1.09 + 0.004 for w in widths]
+    tail.limb([tuple(q) for q in pts[split:]], grown[split:], 'Snow', segs=10)
+    tufts(split, split, 8, 0.13, back=True)
     return [p.done(), tail.done(pivot=(-0.3, 0.95, 2.44))]
 
 

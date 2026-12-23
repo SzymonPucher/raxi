@@ -695,24 +695,28 @@ def fireworks_rack():
 
 
 def symbol(p, kind, size):
-    """Picture on a reel, facing +Z. The game stops the reels by these: 0 to 4."""
-    if kind == 0:  # cherries
+    """Picture on a reel, facing +Z. The game stops the reels by these, 0 to 4 (src/powers/powers/gear.ts, BANDIT_PRIZES)."""
+    if kind == 0:  # lemon
+        with p.at(rot=(0, 0, 28)):
+            p.ball((0, 0, 0), (0.44 * size, 0.31 * size, 0.1 * size), 'Yellow', segs=12, rings=6)
+            for s in (-1, 1):
+                p.ball((s * 0.42 * size, 0, 0), (0.1 * size, 0.08 * size, 0.06 * size), 'Yellow', segs=6, rings=4)
+        p.ball((0.3 * size, 0.38 * size, 0), (0.17 * size, 0.07 * size, 0.04 * size), 'Green', segs=7, rings=4)
+    elif kind == 1:  # cherries
         for x, y in ((-0.28, -0.22), (0.26, -0.3)):
             p.ball((x * size, y * size, 0), (0.24 * size, 0.24 * size, 0.1 * size), 'Red', segs=8, rings=6)
             p.limb([(x * size, (y + 0.2) * size, 0), (0.08 * size, 0.42 * size, 0)], 0.035 * size, 'DarkGreen', segs=4)
         p.ball((0.24 * size, 0.4 * size, 0), (0.18 * size, 0.08 * size, 0.04 * size), 'Green', segs=7, rings=4)
-    elif kind == 1:  # coin
-        p.cylinder((0, 0, 0), 0.42 * size, 0.12 * size, 'Gold', axis='z', segs=14)
-        p.cylinder((0, 0, 0.03 * size), 0.3 * size, 0.12 * size, 'OldGold', axis='z', segs=12)
-    elif kind == 2:  # lightning
-        p.extrude([(0.15, 0.48), (-0.3, -0.06), (-0.04, -0.06), (-0.15, -0.48), (0.3, 0.1), (0.04, 0.1)], 0.12, 'Orange', scale=(size, size, size))
-    elif kind == 3:  # clock
+    elif kind == 2:  # clock
         p.cylinder((0, 0, 0), 0.42 * size, 0.12 * size, 'Blue', axis='z', segs=14)
         p.cylinder((0, 0, 0.03 * size), 0.33 * size, 0.12 * size, 'Snow', axis='z', segs=12)
         p.box((0, 0.1 * size, 0.1 * size), (0.07 * size, 0.24 * size, 0.04 * size), 'Ink', bevel=0)
         p.box((0.08 * size, 0, 0.1 * size), (0.2 * size, 0.07 * size, 0.04 * size), 'Ink', bevel=0)
-    else:  # star
-        p.extrude(star(5, 0.48 * size, 0.2 * size), 0.12 * size, 'Purple')
+    elif kind == 3:  # spanner
+        with p.at((0.33 * size, -0.33 * size, 0), (0, 0, 45)):
+            spanner(p, 0.95 * size, 0.4 * size, 0.1 * size, 'Iron')
+    else:
+        p.letters('7', 0.8 * size, 0.12 * size, 'Red', bold=0.1)
 
 
 def one_armed_bandit():

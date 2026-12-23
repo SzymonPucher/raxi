@@ -26,6 +26,8 @@ export interface PowerWorldHost {
   nextStop(): { x: number; z: number } | null;
   /** -1 = full left, 1 = full right */
   steering(): number;
+  /** Where a piece of a part is on the taxi: metres to the right, up from the road and to the front */
+  locatePart(powerId: string, piece: string, into: THREE.Vector3): boolean;
   shake(intensity: number, seconds: number): void;
   /** Puts the camera behind the taxi again after it jumped somewhere else */
   snapCamera(): void;
@@ -104,6 +106,14 @@ export class PowerWorld implements PowerWorldActions {
       .addScaledVector(forwardDir, front);
   }
 
+  /** Where a part works from: its own place on the taxi, or the given one while it has no model. */
+  private atPart(powerId: string, piece: string, right: number, up: number, front: number): THREE.Vector3 {
+    const { other } = this;
+    return this.host.locatePart(powerId, piece, other)
+      ? this.onTaxi(other.x, other.y, other.z)
+      : this.onTaxi(right, up, front);
+  }
+
   private route(straightOn = 0): RouteLine | null {
     const { map, vehicle, powers } = this.host;
     const stop = this.host.nextStop();
@@ -172,7 +182,7 @@ export class PowerWorld implements PowerWorldActions {
     const distance = Math.hypot(car.x - from.x, car.z - from.z);
     // High enough to sail over the roof and come down well behind the taxi
     const back = (distance + 24) / 2.2;
-    const magnet = this.onTaxi(0, 1.7, 1);
+    const magnet = this.atPart('yoink_magnet', 'magnet', 0, 1.7, 1);
     this.other.set(car.x, car.y, car.z);
     for (let i = 0; i < 3; i++) {
       fx.lightning.strike(magnet, this.other, {
@@ -214,7 +224,8 @@ export class PowerWorld implements PowerWorldActions {
     const p = vehicle.currPosition;
     const car = traffic.nearestCar(p.x, p.z, radius);
     if (!car) return false;
-    fx.zap(this.onTaxi(0, 2.4, -1.15), this.other.set(car.x, car.y + car.spec.h * 0.4, car.z));
+    const coil = this.atPart('tesla_coil', 'charge', 0, 2.4, -1.15);
+    fx.zap(coil, this.other.set(car.x, car.y + car.spec.h * 0.4, car.z));
     this.throwAside(car, vehicle.speed * 0.4, 10, 5.5);
     return true;
   }
@@ -310,7 +321,7 @@ export class PowerWorld implements PowerWorldActions {
 
   bombBlast(): void {
     const { vehicle, traffic, fx } = this.host;
-    const p = this.onTaxi(0, 1.2, -2.2);
+    const p = this.atPart('ticking_bomb', 'bomb', 0, 1.2, -2.2);
     fx.blast(p.x, p.y, p.z);
     traffic.pushTrafficAround(p.x, p.z, 11, 17);
     vehicle.hop(1.6);
@@ -320,7 +331,7 @@ export class PowerWorld implements PowerWorldActions {
   /** The passenger leaves through the roof and glides to (x, z). */
   eject(x: number, z: number): void {
     const { vehicle, fx } = this.host;
-    const roof = this.onTaxi(0.3, 1.5, -0.5);
+    const roof = this.atPart('ejector_seat', 'seat', 0.3, 1.5, -0.5);
     this.ejection.launch(roof, vehicle.velocity, x, z);
     fx.glow.burst(roof.x, roof.y, roof.z, 18, 5, { life: 0.5, size: 1.1, color: 0xfff3c4, endColor: 0xff6d00, drag: 2 });
   }
@@ -459,7 +470,8 @@ export class PowerWorld implements PowerWorldActions {
     if (this.rocketTimer > 0) return;
     this.rocketTimer = ROCKET_INTERVAL;
     this.rocketsLeft--;
-    this.host.fx.launchRocket(this.onTaxi(0, 1.9, -1.3), this.host.vehicle.velocity, this.rocketsLeft);
+    const rack = this.atPart('fireworks_rack', 'rockets', 0, 1.9, -1.3);
+    this.host.fx.launchRocket(rack, this.host.vehicle.velocity, this.rocketsLeft);
   }
 
   // --- Every frame ---
@@ -473,7 +485,7 @@ export class PowerWorld implements PowerWorldActions {
     this.ball.draw(alpha);
     this.ramp.draw();
     this.ice.draw(dt, traffic);
-    this.beam.draw(dt, this.onTaxi(0, 2.1, -0.75));
+    this.beam.draw(dt, this.atPart('tractor_beam', 'ufo', 0, 2.1, -0.75));
     if (this.ejection.thrusting) {
       const seat = this.ejection.group.position;
       fx.glow.spawn(seat.x, seat.y - 0.3, seat.z, 0, -6, 0, { life: 0.4, size: 1.3, color: 0xfff3c4, endColor: 0xff3d00 });
