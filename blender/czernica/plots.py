@@ -311,6 +311,9 @@ class Plots:
 # ------------------------------------------------------------------------------------------------
 
 
+ROOM = {'thuja': 0.5, 'thuja_big': 0.92, 'shrub': 1.0, 'spruce': 0.8}      # metres to the nearest fence, times the scale
+
+
 class Greenery:
     """Trees where the satellite survey saw them, plus the woods and hedgerows of the map data."""
 
@@ -322,6 +325,18 @@ class Greenery:
         shapely.prepare(blocked)
         self.trees = []       # (kind, x, z, scale, yaw)
         taken = {}
+        fences = [LineString(pts) for style, _, pts, _ in plots.fences if style != 'hedge']
+        near_fence = shapely.STRtree(fences)
+
+        def off_the_fence(kind, x, z, scale):
+            """Whatever is leafy down to the ground stands beside a fence, not in it; of the others only the trunk has to."""
+            p, room = Point(x, z), ROOM.get(kind, 0.3) * scale
+            i = near_fence.nearest(p)
+            d = fences[i].distance(p)
+            if not 0.01 < d < room:
+                return x, z
+            q = fences[i].interpolate(fences[i].project(p))
+            return q.x + (x - q.x) * room / d, q.y + (z - q.y) * room / d
 
         def free(x, z, gap):
             cx, cz = int(x // 4), int(z // 4)
@@ -332,6 +347,7 @@ class Greenery:
             if not (X0 + 25 < x < X1 - 25 and Z0 + 25 < z < Z1 - 25) or not free(x, z, gap):
                 return
             taken.setdefault((int(x // 4), int(z // 4)), []).append((x, z))
+            x, z = off_the_fence(kind, x, z, scale)
             self.trees.append((kind, round(x, 2), round(z, 2), round(scale, 2), round(rng.random() * 6.283, 2)))
 
         spots = survey['trees']

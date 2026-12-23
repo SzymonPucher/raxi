@@ -1,6 +1,6 @@
 import cutoutsUrl from '../assets/czernica/cutouts.webp?url';
 import groundUrl from '../assets/czernica/ground.webp?url';
-import kitUrl from '../assets/czernica/kit.glb?url';
+import kitUrl from '../assets/czernica/kit.pack?url';
 import placementsUrl from '../assets/czernica/placements.pack?url';
 import signsUrl from '../assets/czernica/signs.webp?url';
 import skyUrl from '../assets/czernica/sky.webp?url';
@@ -8,6 +8,7 @@ import surfacesUrl from '../assets/czernica/surfaces.webp?url';
 import townUrl from '../assets/czernica/town.pack?url';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { CityBuildResult, buildCity } from './CityBuilder';
+import { loadGarageModels } from './garageModels';
 import { loadLandmarkModels } from './landmarkModels';
 import { loadMainSquareModel } from './MainSquare';
 import { MapDefinition, MapId } from './mapData';
@@ -21,9 +22,10 @@ let czernica: TownAssets | undefined;
 /** Downloads the models of a map. Must finish before the map is built. */
 export async function loadWorldAssets(mapId: MapId): Promise<void> {
   if (mapId === 'mikolow') {
-    await Promise.all([loadLandmarkModels(), loadMainSquareModel(), loadStreetAssets()]);
+    await Promise.all([loadGarageModels(), loadLandmarkModels(), loadMainSquareModel(), loadStreetAssets()]);
     return;
   }
+  await loadGarageModels();
   czernica ??= await loadTownAssets(
     {
       town: townUrl,

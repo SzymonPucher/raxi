@@ -399,15 +399,21 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // Garages (cyan wrench squares)
+    // Garages: hexagons, like the signs over them
     for (const g of params.map.garages) {
       const gx = (g.x - px) * scale;
       const gz = (g.z - pz) * scale;
-      ctx.fillStyle = '#00e5ff';
-      ctx.fillRect(gx - 4, gz - 4, 8, 8);
-      ctx.strokeStyle = '#002b36';
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const angle = (i * Math.PI) / 3 + Math.PI / 6;
+        ctx.lineTo(gx + Math.cos(angle) * 5.8, gz + Math.sin(angle) * 5.8);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#12c4e8';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(gx - 4, gz - 4, 8, 8);
+      ctx.stroke();
     }
 
     // Waiting passengers (colored dots by trip length)
@@ -434,12 +440,22 @@ export class Minimap {
       const maxR = half - 10;
       const cx = dist > maxR ? (dx / dist) * maxR : dx;
       const cz = dist > maxR ? (dz / dist) * maxR : dz;
-      ctx.fillStyle = '#00ff88';
+      // Chequered like the finish sign over it
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(cx, cz, 5.5, 0, Math.PI * 2);
+      ctx.arc(cx, cz, 6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
+      ctx.fillStyle = '#11161d';
+      for (const quarter of [0, Math.PI]) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cz);
+        ctx.arc(cx, cz, 6, quarter, quarter + Math.PI / 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#00d26a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cz, 6.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 

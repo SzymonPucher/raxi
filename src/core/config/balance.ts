@@ -7,7 +7,6 @@ export const BALANCE = {
   minTimeForBreak: 5,
   deliveriesPerDraft: 3,
   lowTimeWarningSeconds: 10,
-  intenseMusicSeconds: 15,
 
   // Timer & scoring formulas (§9)
   decayBase: 0.95,

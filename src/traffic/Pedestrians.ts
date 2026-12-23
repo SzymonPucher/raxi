@@ -2,15 +2,24 @@ import * as THREE from 'three';
 import { BALANCE } from '../core/config/balance';
 import { Rng } from '../core/Rng';
 import { WaitingPassenger } from '../gameplay/PassengerSpawner';
-import { getTripColorHex } from '../gameplay/Passenger';
+import { TripLengthCategory, getTripColorHex } from '../gameplay/Passenger';
 import { Crowd, GROUND_LIFT, Person } from '../people/Crowd';
 import { Look, PASSENGER_LOOKS, lookOfSitter, lookOfWalker } from '../people/cast';
+import { DROPOFF_COLOR, StopMarker } from '../fx/StopMarker';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { BenchSeat } from '../world/MainSquare';
+import { SignName } from '../world/garageModels';
 import { MapDefinition, SidewalkSpot } from '../world/mapData';
 import { OneWheelManager, OneWheelRiderSnapshot, OneWheelVariant } from './OneWheelRider';
 
 export type { OneWheelRiderSnapshot, OneWheelVariant };
+
+/** One dot for a short trip, two for a medium one, three for a long one. */
+const PICKUP_SIGNS: Record<TripLengthCategory, SignName> = {
+  short: 'Pickup1',
+  medium: 'Pickup2',
+  long: 'Pickup3',
+};
 
 interface Pedestrian {
   id: number;
@@ -134,9 +143,10 @@ export class PedestriansManager {
 
   private readonly passengerVisuals = new Map<
     string,
-    { group: THREE.Group; ring: THREE.Mesh; beacon: THREE.Mesh; person: Person | null }
+    { marker: StopMarker; person: Person | null }
   >();
-  private readonly destBeams: THREE.Group[] = [];
+  private readonly heightAt = (x: number, z: number): number => this.map.heightMap.sample(x, z);
+  private readonly destMarkers: StopMarker[] = [];
   private readonly oneWheel: OneWheelManager;
 
   constructor(private readonly map: MapDefinition) {
@@ -180,37 +190,6 @@ export class PedestriansManager {
     this.buildCrowdHotspots();
 
     this.group.add(this.crowd.group, this.oneWheel.group);
-
-    // Pre-create 2 destination light beams
-    for (let i = 0; i < 2; i++) {
-      const g = new THREE.Group();
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.6, 4.6, 150, 14, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: i === 0 ? 0x00e676 : 0xffd600,
-          transparent: true,
-          opacity: 0.34,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        })
-      );
-      beam.position.y = 75;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(6.8, 8.2, 28),
-        new THREE.MeshBasicMaterial({
-          color: i === 0 ? 0x00e676 : 0xffd600,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.75,
-        })
-      );
-      ring.rotation.x = -Math.PI * 0.5;
-      ring.position.y = 0.16;
-      g.add(beam, ring);
-      g.visible = false;
-      this.group.add(g);
-      this.destBeams.push(g);
-    }
   }
 
   /**
@@ -423,10 +402,11 @@ export class PedestriansManager {
     }
     for (const v of this.passengerVisuals.values()) {
       this.crowd.remove(v.person);
-      this.group.remove(v.group);
+      this.group.remove(v.marker.group);
+      v.marker.dispose();
     }
     this.passengerVisuals.clear();
-    for (const b of this.destBeams) b.visible = false;
+    for (const m of this.destMarkers) m.group.visible = false;
     this.oneWheel.reset();
   }
 
@@ -461,7 +441,9 @@ export class PedestriansManager {
     activeDestinations: Array<{ x: number; y: number; z: number }>,
     rng: Rng,
     timeSec: number,
-    allowSpecialSpawn = true
+    allowSpecialSpawn = true,
+    /** How close the taxi has to stop, and whether it has a free seat. */
+    pickup = { radius: 6, open: true }
   ): PedImpactResult {
     const out: PedImpactResult = { explosions: [], scares: [] };
     const px = player.currPosition.x;
@@ -664,20 +646,21 @@ export class PedestriansManager {
       }
     }
 
-    this.syncWaitingPassengerVisuals(waitingPassengers, timeSec, px, pz, dt);
+    this.syncWaitingPassengerVisuals(waitingPassengers, pickup, timeSec, px, pz, dt);
     this.crowd.update(dt, px, pz);
 
-    for (let i = 0; i < this.destBeams.length; i++) {
-      const dest = activeDestinations[i];
-      const beamGroup = this.destBeams[i];
-      if (dest) {
-        beamGroup.visible = true;
-        beamGroup.position.set(dest.x, dest.y, dest.z);
-        beamGroup.rotation.y = timeSec * 1.2;
-      } else {
-        beamGroup.visible = false;
-      }
+    while (this.destMarkers.length < activeDestinations.length) {
+      const marker = new StopMarker('dropoff', 'Dropoff', DROPOFF_COLOR, this.heightAt);
+      this.destMarkers.push(marker);
+      this.group.add(marker.group);
     }
+    this.destMarkers.forEach((marker, i) => {
+      const dest = activeDestinations[i];
+      marker.group.visible = dest !== undefined;
+      if (!dest) return;
+      marker.place(dest.x, dest.y, dest.z, BALANCE.dropoffRadius);
+      marker.update(timeSec, px, pz);
+    });
 
     return out;
   }
@@ -748,6 +731,7 @@ export class PedestriansManager {
 
   private syncWaitingPassengerVisuals(
     waiting: WaitingPassenger[],
+    pickup: { radius: number; open: boolean },
     timeSec: number,
     playerX: number,
     playerZ: number,
@@ -756,7 +740,8 @@ export class PedestriansManager {
     const liveIds = new Set(waiting.map((w) => w.id));
     for (const [id, vis] of this.passengerVisuals.entries()) {
       if (!liveIds.has(id)) {
-        this.group.remove(vis.group);
+        this.group.remove(vis.marker.group);
+        vis.marker.dispose();
         this.crowd.remove(vis.person);
         this.passengerVisuals.delete(id);
       }
@@ -765,42 +750,13 @@ export class PedestriansManager {
     for (const wp of waiting) {
       let vis = this.passengerVisuals.get(wp.id);
       if (!vis) {
-        const colorHex = getTripColorHex(wp.tripCategory);
-        const g = new THREE.Group();
-
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(4.8, 6.0, 26),
-          new THREE.MeshBasicMaterial({
-            color: colorHex,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.72,
-          })
+        const marker = new StopMarker(
+          'pickup',
+          PICKUP_SIGNS[wp.tripCategory],
+          getTripColorHex(wp.tripCategory),
+          this.heightAt
         );
-        ring.rotation.x = -Math.PI * 0.5;
-        ring.position.y = 0.16;
-
-        const beacon = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.85, 0),
-          new THREE.MeshBasicMaterial({ color: colorHex })
-        );
-        beacon.position.y = 3.5;
-
-        const pillar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.45, 0.9, 28, 8, 1, true),
-          new THREE.MeshBasicMaterial({
-            color: colorHex,
-            transparent: true,
-            opacity: 0.18,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-          })
-        );
-        pillar.position.y = 14;
-
-        g.add(ring, beacon, pillar);
-        g.position.set(wp.x, wp.y, wp.z);
-        this.group.add(g);
+        this.group.add(marker.group);
         const { wait, scale, colors } = PASSENGER_LOOKS[wp.type.id];
         const person = this.crowd.add(wp.type.id, wait, { ...colors, top: wp.type.shirtColor });
         if (person) {
@@ -808,7 +764,7 @@ export class PedestriansManager {
           person.position.set(wp.x, wp.y + GROUND_LIFT, wp.z);
           person.yaw = Math.atan2(playerX - wp.x, playerZ - wp.z);
         }
-        vis = { group: g, ring, beacon, person };
+        vis = { marker, person };
         this.passengerVisuals.set(wp.id, vis);
       }
 
@@ -825,10 +781,8 @@ export class PedestriansManager {
         );
       }
 
-      vis.beacon.position.y = 3.5 + Math.sin(timeSec * 4.5) * 0.45;
-      vis.beacon.rotation.y = timeSec * 2.4;
-      const pulse = 1 + Math.sin(timeSec * 5) * 0.05;
-      vis.ring.scale.set(pulse, pulse, 1);
+      vis.marker.place(wp.x, wp.y, wp.z, pickup.radius);
+      vis.marker.update(timeSec, playerX, playerZ, pickup.open);
     }
   }
 }

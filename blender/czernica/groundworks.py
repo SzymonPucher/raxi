@@ -19,7 +19,7 @@ DRIVES = ['a39a94', '9b8f86', 'b0a79c', '8f8681', 'a88f80']
 
 
 class Groundworks:
-    """`cell(x, z)` hands out the Model of a map square; `decal(x, z)` the one for road paint."""
+    """`town.cell(x, z)` hands out the Model for the ground there, `house` the one for what stands on it, `decal` the one for road paint."""
 
     def __init__(self, town, streets, plots, furniture, ground, buildings):
         self.town, self.streets, self.ground = town, streets, ground
@@ -236,13 +236,13 @@ class Groundworks:
     def platform(self, polygon, height=0.55):
         """Station platform: slabs with a pale edge."""
         y = float(self.ground.natural(np.array([polygon.centroid.x]), np.array([polygon.centroid.y]))[0])
-        for key, part in self.town.split(polygon):
-            m = self.town.cells[key]
+        for _, part in self.town.split(polygon):
+            m = self.town.house(part.centroid.x, part.centroid.y)
             m.paint('Slabs', 'aba79e')
             m.plan(part, y - 0.4, y + height)
         rim = polygon.difference(polygon.buffer(-0.45))
-        for key, part in self.town.split(rim):
-            m = self.town.cells[key]
+        for _, part in self.town.split(rim):
+            m = self.town.house(part.centroid.x, part.centroid.y)
             m.paint('Concrete', 'e2dfd6')
             m.flat(part, lambda x, z: (x, y + height + 0.012, z), -1)
 
@@ -265,7 +265,7 @@ class Groundworks:
                 (ax, az), (bx, bz) = pts[i], pts[i + 1]
                 if max(y1[i] - y0[i], y1[i + 1] - y0[i + 1]) < 0.06:
                     continue
-                m = self.town.cell(ax, az)
+                m = self.town.house(ax, az)
                 away = (n[i][0] - ax, 0, n[i][1] - az)
                 m.paint('Concrete', 'bcb9b2' if i % 3 else 'b3b0a9')
                 towards(m, [(ax, y0[i] - 0.3, az), (bx, y0[i + 1] - 0.3, bz), (bx, y1[i + 1] + coping, bz), (ax, y1[i] + coping, az)], away)
@@ -292,7 +292,7 @@ class Groundworks:
             if part.area < 20 or deep < 3:
                 continue
             y = float(g.natural(np.array([c.x]), np.array([c.y]))[0])
-            m = self.town.cell(c.x, c.y)
+            m = self.town.house(c.x, c.y)
             m.paint('Concrete', 'b3b0a8')
             m.plan(part, y - 0.78, y + 0.02)
             m.paint('Concrete', '8f8c85')

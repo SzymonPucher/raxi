@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { CG } from '../../physics/collisionGroups';
 import { PhysicsWorld } from '../../physics/PhysicsWorld';
 import { ROAD_SURFACE_LIFT, VehicleModelName, getVehicleModel } from '../../vehicle/VehicleModels';
-import { CityBuildResult, buildGarages, buildRamps, createRoadWorks } from '../CityBuilder';
+import { buildGarages, updateGarageVisibility } from '../Garages';
+import { CityBuildResult, buildRamps, createRoadWorks } from '../CityBuilder';
 import { WorldArea } from '../HeightMap';
 import { MapDefinition } from '../mapData';
 import { BREAKABLE_CENTRE, OwnProps, PropsManager } from '../Props';
 import { DistanceCulledObject, makeDistanceCulled, updateDistanceCulling } from '../StaticBatching';
 import { createCityTextures } from '../textures/ProceduralTextures';
 import { PartCopies, PartField, PartRule } from './PartField';
+import { Sight } from './Sight';
 import { TownHeightMap } from './TownHeightMap';
 import { PartArrays, TownAssets } from './townAssets';
 import { SKY_HAZE, TownMaterials, createTownMaterials } from './townMaterials';
@@ -56,6 +58,7 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
   root.add(sky);
 
   const culled = addFixedMeshes(root, assets, materials);
+  const houses = culled.filter(({ object }) => object.name.startsWith('house'));
   const terrain = buildTownTerrain(heightMap, scenery, materials.terrain);
   terrain.group.add(buildCaps(heightMap, assets, materials.terrain));
   root.add(terrain.group);
@@ -72,9 +75,10 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
   }
   addParkedCars(field, scenery.parked, assets, physics);
   root.add(field.group);
+  const sight = new Sight();
 
   root.add(buildRamps(map.ramps, map, textures, physics));
-  const { group: garages, beams: garageBeams } = buildGarages(map.garages, map, physics);
+  const garages = buildGarages(map.garages, map, physics);
   root.add(garages);
 
   const props = new PropsManager(map, physics, looseParts(assets, data, scenery, materials.solid));
@@ -88,18 +92,21 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
     chunks: [],
     props,
     textures,
-    garageBeams,
     roadWorksBarricades,
     fogColor: SKY_HAZE,
     // Pavements and pale walls brighten the shaded side of the houses.
     skyLight: { sky: 0xdfeffa, ground: 0x9c967f, strength: 1.0 },
     updateVisibility(x, z, drawDistance, shadowRange = 150, view) {
       updateDistanceCulling(culled, x, z, drawDistance);
+      updateGarageVisibility(garages, x, z, drawDistance, shadowRange);
       const reach = (LOOSE_RANGE * drawDistance) / 620;
       for (const prop of props.group.children) {
         prop.visible = Math.hypot(prop.position.x - x, prop.position.z - z) < reach;
       }
-      if (view) field.update({ ...view, drawDistance, shadowRange });
+      if (!view) return;
+      const changed = sight.follow(view);
+      field.update(sight, changed, drawDistance);
+      if (changed) for (const { object, x, y, z, radius } of houses) object.castShadow = sight.castsIntoView(x, y, z, radius);
     },
     setRoadWorksVisible,
     dispose() {
@@ -123,7 +130,6 @@ function addFixedMeshes(root: THREE.Group, assets: TownAssets, materials: TownMa
     const mesh = new THREE.Mesh(source.geometry, material);
     mesh.name = name;
     mesh.applyMatrix4(source.matrixWorld);
-    mesh.castShadow = name.startsWith('cell');
     mesh.receiveShadow = true;
     // The map never moves, so its matrices need computing only once.
     mesh.matrixAutoUpdate = false;
@@ -145,7 +151,7 @@ interface TerrainSurface {
 export function terrainTriangles(heightMap: TownHeightMap, tile: number, bed: number): Array<{ positions: number[]; indices: number[] }> {
   const { area, cellSize: cell, gridWidth: grid, heights } = heightMap;
   const steps = Math.round(tile / cell);
-  const block = 10;
+  const block = 5;
   const blocks = new Map<string, { positions: number[]; indices: number[] }>();
   const at = (ix: number, iz: number) => heights[iz * grid + ix];
 
@@ -353,7 +359,7 @@ function addParkedCars(field: PartField, parked: ParkedCar[], assets: TownAssets
       physics.createStaticBox(x, y + half.y, z, half.x, half.y, half.z, { kind: 'building' }, CG.STATIC_WORLD, yaw);
     });
     const far = `${name}_far`;
-    field.add(name, kit, { matrices, tints }, { range: 42, simpler: [{ part: far, range: 300 }], castShadow: true, shadowPart: far });
+    field.add(name, kit, { matrices, tints }, { range: 42, simpler: [{ part: far, range: 300 }], shadow: { range: 120, part: far } });
   }
 }
 

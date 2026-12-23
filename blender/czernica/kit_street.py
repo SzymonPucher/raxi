@@ -23,12 +23,15 @@ def turned(m, x, y0, y1, sides=6):
     steps = [(0.029, 0.0), (0.029, 0.16), (0.018, 0.21), (0.034, 0.45), (0.018, 0.8), (0.029, 0.86), (0.029, 1.0)]
     if sides > 5:
         steps[4:4] = [(0.032, 0.62)]
+    elif sides == 4:
+        steps = [(0.032, 0.0), (0.02, 0.2), (0.036, 0.46), (0.02, 0.82), (0.032, 1.0)]
     lathe(m, [(r, y0 + t * h, '%02x%02x%02x' % ((round(255 - 40 * abs(t - 0.5)),) * 3)) for r, t in steps], (x, 0, 0), sides, True)
 
 
-def baluster_slabs(m, x0, x1, far=False):
+def baluster_slabs(m, x0, x1, far=False, across=False):
     """Three precast slabs between two posts: rock-faced courses, a boat-shaped opening with small
-    balusters, and on top a row of tall ones under a rail with knobs."""
+    balusters, and on top a row of tall ones under a rail with knobs. `across` the street the turned
+    parts have fewer sides, and `far` away they are only bars."""
     low, middle, top = 0.38, 0.885, PANELS['concrete_baluster'][1]
     count = max(1, round((x1 - x0 - 0.44) / PITCH) + 1)
     c = (x0 + x1) / 2
@@ -89,22 +92,26 @@ def baluster_slabs(m, x0, x1, far=False):
                 continue
             if far:
                 m.paint('Plain', 'e4e4e4', tinted=True)
-                m.box(x - 0.024, ya, -0.024, x + 0.024, yb, 0.024, 'du')
+                m.box(x - 0.026, ya, -0.02, x + 0.026, yb, 0.02, 'dulr')
             else:
-                turned(m, x, ya, yb, 6 if ya > middle else 5)
+                turned(m, x, ya, yb, 4 if across else 6 if ya > middle else 5)
     if far:
         return
     knobs = round((x1 - x0 - 0.1) / PITCH)
     for k in range(knobs):
         x = c + (k - (knobs - 1) / 2) * PITCH
+        if across:
+            m.paint('Concrete', 'f4f4f4', tinted=True)
+            m.box(x - 0.026, top - 0.07, -0.026, x + 0.026, top - 0.01, 0.026, 'd')
+            continue
         lathe(m, [(0.02, top - 0.07, 'dedede'), (0.034, top - 0.028, 'fafafa'), (0.006, top, 'ffffff')], (x, 0, 0), 5, True)
 
 
-@asset('concrete_baluster', 'concrete_baluster_far')
+@asset('concrete_baluster', 'concrete_baluster_across', 'concrete_baluster_far')
 def concrete_baluster(m, name):
     """Fence of precast slabs with turned balusters, between plain square posts."""
     x, h = panel('concrete_baluster')
-    baluster_slabs(m, -x + 0.07, x - 0.07, name.endswith('_far'))
+    baluster_slabs(m, -x + 0.07, x - 0.07, name.endswith('_far'), name.endswith('_across'))
     m.paint('Concrete', 'dadada', tinted=True)
     m.box(-x - 0.075, -0.3, -0.075, -x + 0.075, h + 0.015, 0.075, 'd')
 

@@ -266,6 +266,7 @@ export class EffectsManager {
 
   private stepPool(pool: Particle[], mesh: THREE.InstancedMesh, dt: number, fadeScaleOut: boolean): void {
     let dirty = false;
+    // New particles take the first free place, so everything past the last one in use can be left out.
     let used = 0;
     for (let i = 0; i < pool.length; i++) {
       const p = pool[i];
@@ -287,6 +288,7 @@ export class EffectsManager {
       const sc = fadeScaleOut
         ? THREE.MathUtils.lerp(p.scale0, p.scale1, Math.sin(t * Math.PI))
         : THREE.MathUtils.lerp(p.scale0, p.scale1, t);
+      used = i + 1;
       this.dummy.position.set(p.x, p.y, p.z);
       this.dummy.rotation.set(t * 2.1, t * 2.7, 0);
       this.dummy.scale.setScalar(Math.max(0.01, sc));
@@ -294,7 +296,6 @@ export class EffectsManager {
       mesh.setMatrixAt(i, this.dummy.matrix);
       mesh.setColorAt(i, p.color);
     }
-    // Slots after the last live particle are empty: leave them out of the draw call
     mesh.count = used;
     if (dirty) {
       mesh.instanceMatrix.needsUpdate = true;

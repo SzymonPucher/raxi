@@ -11,11 +11,11 @@ const { gunzipSync } = await vi.importActual<{ gunzipSync(data: Uint8Array): Uin
 const asset = (name: string) => new Uint8Array(readFileSync(new URL(`../src/assets/czernica/${name}`, import.meta.url)));
 const gunzip = (name: string) => new Uint8Array(gunzipSync(asset(name))).buffer;
 
-/** Names of the objects in a binary glTF file. */
+/** Names of the objects in a gzipped glTF file. */
 function objectNames(name: string): Set<string> {
-  const file = asset(name);
-  const length = new DataView(file.buffer).getUint32(12, true);
-  const json = JSON.parse(new TextDecoder().decode(file.subarray(20, 20 + length))) as { nodes: Array<{ name: string }> };
+  const file = gunzip(name);
+  const length = new DataView(file).getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, length))) as { nodes: Array<{ name: string }> };
   return new Set(json.nodes.map((node) => node.name));
 }
 
@@ -188,10 +188,10 @@ describe('Czernica map', () => {
   });
 
   it('has a model for every placed part and for each of its simpler versions', () => {
-    const kit = objectNames('kit.glb');
+    const kit = objectNames('kit.pack');
     for (const part of Object.keys(CZERNICA_SCENERY.placements.assets)) {
-      const { simpler = [], shadowPart } = CZERNICA_SCENERY.rules(part);
-      for (const name of [part, ...simpler.map((level) => level.part), ...(shadowPart ? [shadowPart] : [])]) expect(kit, part).toContain(name);
+      const { simpler = [], shadow } = CZERNICA_SCENERY.rules(part);
+      for (const name of [part, ...simpler.map((level) => level.part), shadow?.part ?? part]) expect(kit, part).toContain(name);
     }
   });
 

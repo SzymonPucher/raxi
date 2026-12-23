@@ -137,6 +137,9 @@ const TREES = new Set(['maple', 'oak', 'birch', 'fruit', 'willow', 'shrub', 'spr
 const FENCES = new Set(['concrete', 'concrete_arch', 'concrete_plain', 'gabion', 'slab_wall', 'sheet', 'bars', 'stone_wall', 'rail_white', 'rail_blue', 'rail_safety', 'guardrail', 'net_green']);
 /** Wire fences, of which only the posts are left to see further off. */
 const WIRE = new Set(['mesh', 'mesh_green', 'panel_mesh']);
+/** Trees whose shadow comes from another part than their own `_shade`. */
+const SHADES: Record<string, string> = { thuja: 'thuja_far', thuja_big: 'thuja_big_far', tamarisk: 'tamarisk_blob' };
+
 /** Tall or bulky things that would leave a gap in the distance. */
 const TALL = new Set(['pole_power', 'pole_low', 'pole_lamp', 'pylon', 'rail_mast', 'lamp_street', 'lamp_modern', 'lamp_bent', 'radio_mast', 'shelter_stone', 'shelter_glass', 'flagpole', 'crossing_gate', 'crossing_signal', 'sign_town', 'sign_town_jeszkowice', 'goal']);
 const SOLID_DETAILS = new Set(['balcony', 'balcony_block', 'porch', 'canopy', 'chimney', 'chimney_brick', 'dormer', 'steps', 'planter', 'topiary', 'trampoline', 'woodpile', 'truck_sleeper', 'parcel_lockers', 'trailer_box', 'trailer_farm', 'ibc_tank', 'pallet_bricks', 'pallet_blocks']);
@@ -147,31 +150,37 @@ const POTTED = /^(pot|tray)_|^(hydrangea|fountain_grass|flower_box)$/;
 const FLAT_WINDOWS = new Set(['win_double', 'win_wide', 'win_terrace', 'win_small', 'win_tall', 'win_strip']);
 
 /** Fences and gates that lose their narrow sides further off. */
-const FRONT_ONLY = new Set(['picket_wood', 'picket_metal', 'gate_bars', 'gate_slats', 'wicket', 'slats', 'slats_upright', 'security']);
+const FRONT_ONLY = new Set(['gate_bars', 'gate_slats', 'gate_bars_open', 'gate_slats_open', 'wicket', 'slats', 'slats_upright', 'security']);
+const PICKETS = new Set(['picket_wood', 'picket_metal']);
+/** Buildings with more than 4000 triangles; build_kit.py makes a plainer model of them for a distance. */
+const DETAILED = new Set(['lm_wroclawska_96', 'lm_plac_jana_pawla_3', 'lm_centrum_ogrodnicze', 'lm_dzialka_z_tunelem', 'lm_brick_barn']);
 
 function partRule(part: string): PartRule {
-  if (part === 'tuft' || part === 'litter' || part === 'dandelions') return { range: 62 };
-  if (part === 'crop_row' || part === 'tyre') return { range: 95 };
+  const far = `${part}_far`;
+  if (part === 'tuft' || part === 'litter' || part === 'dandelions') return { range: 72 };
+  if (part === 'crop_row' || part === 'tyre') return { range: 105 };
   if (part === 'corn') return { range: 210 };
-  if (part.startsWith('lm_')) return { range: Infinity, castShadow: true, large: true };
+  if (DETAILED.has(part)) return { range: 130, simpler: [{ part: far, range: Infinity }], shadow: { range: Infinity, part: far }, large: true };
+  if (part.startsWith('lm_')) return { range: Infinity, shadow: { range: Infinity }, large: true };
   if (TREES.has(part)) {
-    const simpler = [{ part: `${part}_far`, range: 260 }, { part: `${part}_blob`, range: Infinity }];
-    return { range: 100, simpler, castShadow: true };
+    const simpler = [{ part: far, range: 270 }, { part: `${part}_blob`, range: Infinity }];
+    return { range: 100, simpler, shadow: { range: 200, part: SHADES[part] ?? `${part}_shade` }, crown: true };
   }
-  if (WIRE.has(part)) return { range: 75, simpler: [{ part: `${part}_far`, range: 270 }] };
-  if (part === 'hedge') return { range: 75, simpler: [{ part: 'hedge_far', range: 270 }], castShadow: true, shadowPart: 'hedge_far' };
+  if (WIRE.has(part)) return { range: 85, simpler: [{ part: far, range: 200 }] };
+  if (part === 'hedge') return { range: 85, simpler: [{ part: far, range: 270 }], shadow: { range: 130, part: far } };
   if (part === 'concrete_baluster') {
-    return { range: 45, simpler: [{ part: 'concrete_baluster_far', range: 270 }], castShadow: true, shadowPart: 'concrete_baluster_far' };
+    return { range: 20, simpler: [{ part: `${part}_across`, range: 60 }, { part: far, range: 270 }], shadow: { range: 100, part: far } };
   }
-  if (POTTED.test(part)) return { range: 130, castShadow: true };
-  if (FRONT_ONLY.has(part)) return { range: 60, simpler: [{ part: `${part}_far`, range: 270 }], castShadow: part !== 'security' };
-  if (FENCES.has(part)) return { range: 270, castShadow: true };
-  if (part.startsWith('gate') || part === 'wicket') return { range: 230, castShadow: true };
-  if (TALL.has(part)) return { range: 480, castShadow: true };
-  if (SOLID_DETAILS.has(part)) return { range: 330, castShadow: true };
-  if (FLAT_WINDOWS.has(part)) return { range: 80, simpler: [{ part: `${part}_far`, range: 260 }] };
-  if (part.startsWith('win_') || part.startsWith('door') || part.startsWith('garage')) return { range: 260 };
-  if (part.startsWith('sign_')) return { range: 220, castShadow: true };
+  if (POTTED.test(part)) return { range: 130, shadow: { range: 50 } };
+  if (PICKETS.has(part)) return { range: 60, simpler: [{ part: far, range: 130 }, { part: `${part}_afar`, range: 270 }], shadow: { range: 70, part: far } };
+  if (FRONT_ONLY.has(part)) return { range: 60, simpler: [{ part: far, range: 270 }], shadow: part === 'security' ? undefined : { range: 70, part: far } };
+  if (FENCES.has(part)) return { range: 270, shadow: { range: 110 } };
+  if (part.startsWith('gate')) return { range: 230, shadow: { range: 80 } };
+  if (TALL.has(part)) return { range: 480, shadow: { range: 200 } };
+  if (SOLID_DETAILS.has(part)) return { range: 330, shadow: { range: 130 } };
+  if (FLAT_WINDOWS.has(part)) return { range: 85, simpler: [{ part: far, range: 270 }], front: true };
+  if (part.startsWith('win_') || part.startsWith('door') || part.startsWith('garage')) return { range: 270, front: true };
+  if (part.startsWith('sign_')) return { range: 220, shadow: { range: 60 } };
   return { range: 170 };
 }
 

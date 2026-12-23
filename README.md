@@ -9,7 +9,7 @@
 - **7 Passenger Types**: Regular, Businessman, Thrill-Seeker, **Grandma** (rule-abiding fare with red lights, Z/X blinkers, speed limits, and Perfect Drive bonuses), Tourist, Celebrity, and Late Groom.
 - **34 Roguelike Powers**: Stat upgrades, triggers, 5 active abilities (Nitro Tank, Hydraulics, Ghost Cab, Shockwave, Flux Capacitor bullet time), and 3 Devil's Deal cursed powers whose downsides can be cleansed at garages.
 - **Shop Break & Car Condition**: Freeze the shift clock when empty (`B`), drive into any of 4 Raxi Garages to repair damage (including cartoon pedestrian explosions), cleanse curses, or buy seeded stock powers.
-- **Sound**: a four-cylinder taxi engine simulated from its physics, with start-up, six gears, rev limiter and misfires when damaged; tire screech, upbeat arcade music with low-timer intensity layer, and full SFX.
+- **Sound**: a four-cylinder taxi engine simulated from its physics, with start-up, six gears, rev limiter and misfires when damaged; tire screech, and full SFX. There is no background music.
 
 ## Controls
 | Action | Key |
@@ -52,6 +52,14 @@ blender -b blender/people.blend -P blender/export_people.py  # export after edit
 ```
 All people share two skeletons, `man` and `woman`, with the same movements. Parts with the material `Skin`, `Hair`, `Top` or `Bottom` get their colours in the game; who wears what is in `src/people/cast.ts`. `src/people/Crowd.ts` moves and draws everyone. `scripts/people-shots.mjs` takes pictures of the models and of each movement.
 
+### Garages and markers
+`blender/build_garage.py` builds the garage and the signs that float over passengers, destinations and garages. It writes `blender/garage.blend` and `src/assets/models/garage.glb`:
+```bash
+python blender/build_garage.py                                 # rebuild from the script (pip install bpy; overwrites garage.blend)
+blender -b blender/garage.blend -P blender/export_garage.py    # export after editing garage.blend by hand
+```
+`src/world/Garages.ts` puts the garages on the map, lays their floors on the terrain and holds the wall colours. `src/fx/StopMarker.ts` draws the markers: the sign, the light on the ground (as wide as the area where stopping counts) and the beam. The garages are called GARAGE; authorized accounts can switch the name to TANI ARMANI in the Restricted settings.
+
 ### Main square (Mikołów)
 Rynek, ul. Jana Pawła II and ul. Krakowska are car-free, as in the real town. `blender/build_main_square.py` builds their paving, fountain, lamps, benches, trees, cafés and shopfronts. It writes `blender/main_square.blend`, `src/assets/models/main_square.glb` and the pictures in `src/assets/textures`:
 ```bash
@@ -65,7 +73,7 @@ Czernica (powiat wrocławski), with the neighbouring Jeszkowice as far as ul. Tr
 ```bash
 cd blender/czernica
 python textures.py      # ground, wall, leaf and sign textures
-python build_kit.py     # the kit: kit.blend and src/assets/czernica/kit.glb
+python build_kit.py     # the kit: kit.blend and src/assets/czernica/kit.pack
 python build_town.py    # streets, houses, placements and the driving graph (about 90 s)
 ```
 - `map_data.json` holds the streets, buildings, addresses and terrain (`fetch_map_data.py` downloads them again); `corrections.py` adds what has been built or pulled down since.

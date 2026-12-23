@@ -322,6 +322,10 @@ export function buildRestrictedSettingsHtml(
         <label>Special Fare Sounds</label>
         <button type="button" class="raxi-btn" id="s-special-sounds" style="padding:6px 14px;font-size:14px">${settings.specialFareSounds ? 'ON' : 'OFF'}</button>
       </div>
+      <div class="settings-row restricted-setting-row">
+        <label>Tani Armani Garage Sign</label>
+        <button type="button" class="raxi-btn" id="s-tani-armani" style="padding:6px 14px;font-size:14px">${settings.taniArmaniSign ? 'ON' : 'OFF'}</button>
+      </div>
     `;
   } else if (authState.status === 'unauthorized') {
     const emailHtml = escapeHtml(authState.email ?? '');
@@ -373,10 +377,6 @@ export function buildSettingsPanelHtml(
         <input id="s-master" type="range" min="0" max="100" value="${Math.round(settings.masterVolume * 100)}" />
       </div>
       <div class="settings-row">
-        <label>Music Volume (<span id="v-music">${Math.round(settings.musicVolume * 100)}%</span>)</label>
-        <input id="s-music" type="range" min="0" max="100" value="${Math.round(settings.musicVolume * 100)}" />
-      </div>
-      <div class="settings-row">
         <label>SFX Volume (<span id="v-sfx">${Math.round(settings.sfxVolume * 100)}%</span>)</label>
         <input id="s-sfx" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" />
       </div>
@@ -423,7 +423,7 @@ export function renderSettings(
 ): HTMLElement[] {
   container.innerHTML = buildSettingsPanelHtml(settings, authState, fullscreenState);
 
-  const bindRange = (id: string, lbl: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'resolutionScale') => {
+  const bindRange = (id: string, lbl: string, key: 'masterVolume' | 'sfxVolume' | 'resolutionScale') => {
     const inp = container.querySelector<HTMLInputElement>(id)!;
     const sp = container.querySelector<HTMLSpanElement>(lbl)!;
     inp.oninput = () => {
@@ -433,7 +433,6 @@ export function renderSettings(
     };
   };
   bindRange('#s-master', '#v-master', 'masterVolume');
-  bindRange('#s-music', '#v-music', 'musicVolume');
   bindRange('#s-sfx', '#v-sfx', 'sfxVolume');
   bindRange('#s-res', '#v-res', 'resolutionScale');
 
@@ -482,6 +481,16 @@ export function renderSettings(
       cb.onUpdateSettings({ specialFareSounds: next });
     };
     focusables.push(specialSoundsBtn);
+  }
+
+  const taniArmaniBtn = container.querySelector<HTMLButtonElement>('#s-tani-armani');
+  if (taniArmaniBtn && authState.status === 'authorized') {
+    taniArmaniBtn.onclick = () => {
+      const next = !settings.taniArmaniSign;
+      taniArmaniBtn.textContent = next ? 'ON' : 'OFF';
+      cb.onUpdateSettings({ taniArmaniSign: next });
+    };
+    focusables.push(taniArmaniBtn);
   }
 
   const signOutBtn = container.querySelector<HTMLButtonElement>('#s-restricted-signout');

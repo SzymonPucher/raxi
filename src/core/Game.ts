@@ -10,6 +10,7 @@ import { Loop } from './Loop';
 import { Rng } from './Rng';
 import { DebugPanel } from '../debug/DebugPanel';
 import { applyShaderTweaks } from './ShaderTweaks';
+import { GARAGE_COLOR, StopMarker } from '../fx/StopMarker';
 import { EffectsManager } from '../fx/EffectsManager';
 import {
   ActiveFare,
@@ -41,6 +42,7 @@ import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { VehicleStats } from '../vehicle/VehicleStats';
 import { VehicleVisual } from '../vehicle/VehicleVisual';
 import { buildWorld, loadWorldAssets } from '../world/buildWorld';
+import { setGarageName } from '../world/Garages';
 import { CityBuildResult, SkyLight } from '../world/CityBuilder';
 import { MapDefinition } from '../world/mapData';
 import { MapId, createMapById } from '../world/MapRegistry';
@@ -76,6 +78,8 @@ function disposeObject3D(root: THREE.Object3D): void {
 }
 
 /** Unless the map brings a sky of its own. */
+/** Fits between the walls; stopping counts a little further out as well (BALANCE.garageRadius). */
+const GARAGE_MARKER_RADIUS = 3.7;
 const DEFAULT_FOG_COLOR = 0x9bd4f8;
 const DEFAULT_SKY_LIGHT: SkyLight = { sky: 0xd9f2ff, ground: 0x5c6b4d, strength: 0.85 };
 
@@ -126,6 +130,7 @@ export class Game {
   private rng = new Rng(1);
   private specialFareRng = new Rng(1);
   private timeSec = 0;
+  private garageMarkers: StopMarker[] = [];
   private stateTimer = 0;
   private lowTimeTickAccum = 0;
   private blinkerTickAccum = 0;
@@ -315,6 +320,7 @@ export class Game {
     this.applySettings(this.storage.settings);
     this.restrictedAuth.subscribe((authState) => {
       this.audio.setSpecialSoundsEnabled(this.isSpecialFareSoundsActive());
+      this.updateGarageName();
       if (this.ui.activeScreen === 'settings') {
         this.ui.showSettings(this.storage.settings, authState);
       }
@@ -407,6 +413,14 @@ export class Game {
     this.physics = new PhysicsWorld();
     this.map = createMapById(mapId);
     this.city = buildWorld(this.map, this.physics);
+    this.updateGarageName();
+    this.garageMarkers = this.map.garages.map((g) => {
+      const { heightMap } = this.map;
+      const marker = new StopMarker('garage', 'Repair', GARAGE_COLOR, (x, z) => heightMap.sample(x, z));
+      marker.place(g.x, heightMap.sample(g.x, g.z), g.z, GARAGE_MARKER_RADIUS);
+      this.city.root.add(marker.group);
+      return marker;
+    });
     this.scene.add(this.city.root);
     this.fog.color.set(this.city.fogColor ?? DEFAULT_FOG_COLOR);
     const light = this.city.skyLight ?? DEFAULT_SKY_LIGHT;
@@ -497,17 +511,28 @@ export class Game {
     return this.restrictedAuth.isAuthorized() && this.storage.settings.specialFareSounds;
   }
 
+  private updateGarageName(): void {
+    setGarageName(
+      this.city.root,
+      this.restrictedAuth.isAuthorized() && this.storage.settings.taniArmaniSign
+    );
+  }
+
   private applySettings(patch: Partial<GameSettings>): void {
     const safePatch: Partial<GameSettings> = { ...patch };
     if ('specialFareSounds' in safePatch && !this.restrictedAuth.isAuthorized()) {
       delete safePatch.specialFareSounds;
     }
+    if ('taniArmaniSign' in safePatch && !this.restrictedAuth.isAuthorized()) {
+      delete safePatch.taniArmaniSign;
+    }
     this.storage.updateSettings(safePatch);
     const s = this.storage.settings;
     const preset = GRAPHICS_PRESETS[s.graphicsPreset];
 
-    this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
+    this.audio.setVolumes(s.masterVolume, s.sfxVolume);
     this.audio.setSpecialSoundsEnabled(this.isSpecialFareSoundsActive());
+    this.updateGarageName();
     this.chaseCam.shakeEnabled = s.cameraShake;
     this.ui.hud.setVignette(preset.vignette);
     this.fx.setMaxParticles(preset.maxParticles);
@@ -559,10 +584,6 @@ export class Game {
 
     this.fullscreen.setWakeLockActive(drivingHud);
 
-    // Music state
-    const musicOn = next === 'Driving' || next === 'Break' || next === 'BreakEnding';
-    const intense = next === 'Driving' && this.shift.timer.remaining <= BALANCE.intenseMusicSeconds;
-    this.audio.setMusicState(musicOn, intense);
   }
 
   public returnToMainMenu(): void {
@@ -924,7 +945,11 @@ export class Game {
           })),
       this.rng,
       this.timeSec,
-      !inBreak
+      !inBreak,
+      {
+        radius: this.stats.get('pickup.radius'),
+        open: this.shift.activeFares.length < this.maxFares(),
+      }
     );
     this.processPedestrianImpacts(pedRes, inBreak);
 
@@ -1298,7 +1323,7 @@ export class Game {
     this.stopProgress = 0;
     this.stopLabel = '';
     const maxStopSpd = this.stats.get('pickup.maxSpeed');
-    const maxFares = this.powerManager.has('double_booking') ? 2 : 1;
+    const maxFares = this.maxFares();
 
     // Check pickups if cab has room
     if (this.shift.activeFares.length < maxFares) {
@@ -1376,8 +1401,7 @@ export class Game {
     // 8. Shift Timer tick (§8.1, §9) — scaled by timeScale (Flux Capacitor bullet time!)
     const hitZero = this.shift.timer.tick(dt, this.stats.get('timer.drainRate'));
 
-    // Intense music & low timer warning tick
-    this.audio.setMusicState(true, this.shift.timer.remaining <= BALANCE.intenseMusicSeconds);
+    // Low timer warning tick
     if (this.shift.timer.remaining <= BALANCE.lowTimeWarningSeconds && this.shift.timer.remaining > 0) {
       this.lowTimeTickAccum += realDt;
       if (this.lowTimeTickAccum >= 1.0) {
@@ -1905,6 +1929,10 @@ export class Game {
     this.ui.showShiftOver(summary, isNewBest, this.storage.highScores, this.activeMapId);
   }
 
+  private maxFares(): number {
+    return this.powerManager.has('double_booking') ? 2 : 1;
+  }
+
   private debugSpawnPassenger(type: PassengerTypeId): void {
     const wp = this.spawner.spawnForcedType(
       type,
@@ -1990,7 +2018,7 @@ export class Game {
       this.camera.position.z,
       preset.drawDistance,
       preset.shadows ? preset.shadowRange : 0,
-      { camera: this.camera, focusX: lightFocusX, focusZ: lightFocusZ }
+      { camera: this.camera, sun: this.sunLight }
     );
 
     // Props, FX, Garage beams animation
@@ -1999,9 +2027,10 @@ export class Game {
       this.fx.update(realDt, this.vehicle, this.shift.condition.condition);
     }
     this.city.update?.(this.timeSec);
-    for (const beam of this.city.garageBeams) {
-      beam.visible = this.state === 'Break' || this.state === 'Driving' || this.state === 'MainMenu';
-      beam.rotation.y = this.timeSec * 0.8;
+    // Garages only open during a break; until then their markers stay in the background
+    const inBreakMode = this.state === 'Break';
+    for (const marker of this.garageMarkers) {
+      marker.update(this.timeSec, vp.x, vp.z, inBreakMode || !inWorld, inWorld ? 1 : 0);
     }
 
     // Audio engine update

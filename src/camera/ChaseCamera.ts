@@ -3,6 +3,27 @@ import { CAMERA_RAY_FILTER } from '../physics/collisionGroups';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 
+// How quickly the camera closes in on its target, per second
+const TURN_RATE = 8.0;
+const POSITION_RATE = 15.1;
+const LOOK_RATE = 18.3;
+
+/**
+ * Eases `current` toward a moving target that went from `from` to `to` during this frame.
+ *
+ * Easing toward `to` alone would treat the target as if it had stood there for the whole frame,
+ * so the distance the camera trails behind would depend on the frame's length. At top speed
+ * that made the taxi jump toward and away from the camera whenever frame times were uneven.
+ * This is the exact solution for a target moving evenly through the frame: the trailing
+ * distance is speed / rate, whatever the frame rate.
+ */
+function follow(current: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, rate: number, dt: number): void {
+  if (dt <= 0) return;
+  const keep = Math.exp(-rate * dt);
+  const trail = (1 - keep) / (rate * dt);
+  current.sub(from).multiplyScalar(keep).add(to).addScaledVector(to, -trail).addScaledVector(from, trail);
+}
+
 /**
  * Spring-damped chase camera (§5.5):
  * - ~6.5m back, ~2.5m up, looks ahead along velocity
@@ -15,6 +36,12 @@ export class ChaseCamera {
   private readonly currentPos = new THREE.Vector3(0, 6, 12);
   private readonly currentLook = new THREE.Vector3(0, 1, 0);
   private readonly smoothedDir = new THREE.Vector3(0, 0, -1);
+
+  // Where the targets were in the previous frame; unset after a snap
+  private readonly prevDir = new THREE.Vector3();
+  private readonly prevIdealPos = new THREE.Vector3();
+  private readonly prevLookTarget = new THREE.Vector3();
+  private hasPrevTargets = false;
 
   private shakeIntensity = 0;
   private shakeTimer = 0;
@@ -93,6 +120,7 @@ export class ChaseCamera {
       .addScaledVector(back, 6.8)
       .add(new THREE.Vector3(0, 2.7, 0));
     this.currentLook.copy(vehicle.currPosition).addScaledVector(vehicle.forwardDir, 4);
+    this.hasPrevTargets = false;
     this.camera.position.copy(this.currentPos);
     this.camera.lookAt(this.currentLook);
   }
@@ -135,7 +163,10 @@ export class ChaseCamera {
       desiredDir.negate();
     }
 
-    this.smoothedDir.lerp(desiredDir, 1 - Math.exp(-7.5 * dt)).normalize();
+    if (!this.hasPrevTargets) this.prevDir.copy(desiredDir);
+    follow(this.smoothedDir, this.prevDir, desiredDir, TURN_RATE, dt);
+    this.smoothedDir.normalize();
+    this.prevDir.copy(desiredDir);
 
     // Two-button camera rotation + auto-reset shortly after continuing to ride
     const rotInput = (cameraRight ? 1 : 0) - (cameraLeft ? 1 : 0);
@@ -203,8 +234,10 @@ export class ChaseCamera {
     if (lookBack) {
       this.currentPos.copy(idealPos);
     } else {
-      this.currentPos.lerp(idealPos, 1 - Math.exp(-13.5 * dt));
+      if (!this.hasPrevTargets) this.prevIdealPos.copy(idealPos);
+      follow(this.currentPos, this.prevIdealPos, idealPos, POSITION_RATE, dt);
     }
+    this.prevIdealPos.copy(idealPos);
 
     // Look ahead of car along velocity
     const lookTarget = this.lookTarget.set(this.tmpPos.x, this.tmpPos.y + 1.15, this.tmpPos.z);
@@ -213,8 +246,11 @@ export class ChaseCamera {
     if (lookBack) {
       this.currentLook.copy(lookTarget);
     } else {
-      this.currentLook.lerp(lookTarget, 1 - Math.exp(-16 * dt));
+      if (!this.hasPrevTargets) this.prevLookTarget.copy(lookTarget);
+      follow(this.currentLook, this.prevLookTarget, lookTarget, LOOK_RATE, dt);
     }
+    this.prevLookTarget.copy(lookTarget);
+    this.hasPrevTargets = true;
 
     // Camera shake
     const shakeOffset = this.shakeOffset.set(0, 0, 0);

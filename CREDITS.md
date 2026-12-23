@@ -1,7 +1,7 @@
 # Credits & Licenses
 
 ## Game & Procedural Assets
-- **RAXI** — Original game code, procedural 3D low-poly city geometry, Blender-modelled vehicles, landmarks and main square, procedural canvas textures, and Web Audio API procedural SFX & music synthesizer created for this project.
+- **RAXI** — Original game code, procedural 3D low-poly city geometry, Blender-modelled vehicles, landmarks and main square, procedural canvas textures, and Web Audio API procedural SFX & engine synthesizer created for this project.
 
 ## Map Data
 - **Czernica** — streets, buildings and addresses © OpenStreetMap contributors, available under the Open Database License (ODbL, https://www.openstreetmap.org/copyright), taken from the Overture Maps release of 2026-12-16 (overturemaps.org). Ground heights: Terrain Tiles on AWS (Mapzen, with data from SRTM and EU-DEM, produced using Copernicus data). Models, textures and colours were made for this project.
@@ -15,6 +15,6 @@
 - **Tauri v2** — MIT / Apache-2.0 License (Windows `.exe` desktop wrapper configuration)
 
 ## Audio & Fonts
-- Sound effects and upbeat arcade music loops are generated procedurally via the Web Audio API (no third-party copyrighted audio files).
+- Sound effects and the engine sound are generated procedurally via the Web Audio API (no third-party copyrighted audio files).
 - The taxi's engine and starter motor are simulated by the scripts in `audio/engine/`. No recordings of real cars are used.
 - UI uses local system geometric/arcade font stacks (no external network requests required).

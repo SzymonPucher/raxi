@@ -4,7 +4,6 @@ import { MapId, isMapId } from '../world/MapRegistry';
 
 export interface GameSettings {
   masterVolume: number; // 0..1
-  musicVolume: number; // 0..1
   sfxVolume: number; // 0..1
   graphicsPreset: QualityPresetName;
   resolutionScale: number; // 0.5..1.0
@@ -13,6 +12,7 @@ export interface GameSettings {
   showControls: boolean;
   navPointNearestPassenger: boolean;
   specialFareSounds: boolean;
+  taniArmaniSign: boolean;
   selectedMap: MapId;
 }
 
@@ -43,7 +43,6 @@ const STORAGE_KEY = 'raxi.v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   masterVolume: 0.8,
-  musicVolume: 0.45,
   sfxVolume: 0.85,
   graphicsPreset: 'medium',
   resolutionScale: 1.0,
@@ -52,6 +51,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showControls: true,
   navPointNearestPassenger: true,
   specialFareSounds: false,
+  taniArmaniSign: false,
   selectedMap: 'mikolow',
 };
 
@@ -94,9 +94,9 @@ export class Storage {
       }
       settings.selectedMap = sanitizeMapId(settings.selectedMap);
       settings.masterVolume = clamp01(settings.masterVolume);
-      settings.musicVolume = clamp01(settings.musicVolume);
       settings.sfxVolume = clamp01(settings.sfxVolume);
       settings.specialFareSounds = Boolean(settings.specialFareSounds);
+      settings.taniArmaniSign = Boolean(settings.taniArmaniSign);
       settings.resolutionScale = Math.max(0.5, Math.min(1.0, Number(settings.resolutionScale) || 1));
 
       const highScores = Array.isArray(parsed.highScores)

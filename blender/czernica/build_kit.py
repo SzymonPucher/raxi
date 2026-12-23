@@ -4,13 +4,16 @@
     /path/to/venv/bin/python blender/czernica/build_kit.py  (with `pip install bpy shapely`)
     ... build_kit.py --export-only                          (after editing kit.blend by hand)
 
-Writes blender/czernica/kit.blend, laid out in rows to look at, and src/assets/czernica/kit.glb.
+Writes blender/czernica/kit.blend, laid out in rows to look at, and src/assets/czernica/kit.pack, a gzipped glTF.
 The game finds a part by its object name and its surfaces by material name. A material ending in
 `.tint` takes the colour of each placed copy, so one window or fence serves every house. Where the
 copies stand comes from build_town.py.
 """
+import gzip
 import os
+import shutil
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -24,9 +27,17 @@ from places import PLACES, all_places
 from textures import OUT
 
 BLEND = os.path.join(HERE, 'kit.blend')
+DETAILED = 4000           # models with more triangles than this get a plainer one for a distance
 
 
 def landmark_models():
+    for model in unique_models():
+        yield model
+        if len(model.arrays()['tris']) > DETAILED:
+            yield model.from_afar(0.12)
+
+
+def unique_models():
     from corrections import load
     from ground import Ground
     from houses import plan_buildings
@@ -62,9 +73,13 @@ lay_out.y = 0.0
 
 
 def export():
-    bpy.ops.export_scene.gltf(
-        filepath=os.path.join(OUT, 'kit.glb'), export_format='GLB', export_yup=True, export_materials='EXPORT', export_image_format='NONE',
-        export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False, export_tangents=False)
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'kit.glb')
+        bpy.ops.export_scene.gltf(
+            filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_image_format='NONE',
+            export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False, export_tangents=False)
+        with open(path, 'rb') as model, open(os.path.join(OUT, 'kit.pack'), 'wb') as raw, gzip.GzipFile('', 'wb', 9, raw, mtime=0) as packed:
+            shutil.copyfileobj(model, packed)
 
 
 def main():

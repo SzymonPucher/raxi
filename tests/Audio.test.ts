@@ -507,13 +507,12 @@ describe('EngineLoops', () => {
   });
 });
 
-describe('AudioManager playGrunt & 8-bit chiptune breakbeat music', () => {
+describe('AudioManager playGrunt', () => {
   it('safely no-ops in headless Node when AudioContext is absent or uninitialized', () => {
     const audio = new AudioManager();
     expect(() => audio.unlock()).not.toThrow();
     expect(() => audio.playGrunt()).not.toThrow();
-    expect(() => audio.setMusicState(true, false)).not.toThrow();
-    expect(() => audio.setVolumes(0.7, 0.5, 0.9)).not.toThrow();
+    expect(() => audio.setVolumes(0.7, 0.9)).not.toThrow();
     expect(() =>
       audio.update(0.2, {
         speed: 20,
@@ -576,72 +575,4 @@ describe('AudioManager playGrunt & 8-bit chiptune breakbeat music', () => {
     }
   });
 
-  it('steps the 8-bit Prodigy Omen-style breakbeat sequencer at 140/152 BPM across all 128 steps', () => {
-    const fake = createFakeAudioContext();
-    const audio = new AudioManager();
-    const musicGain = fake.ctx.createGain() as unknown as FakeGainNode;
-    const sfxGain = fake.ctx.createGain() as unknown as FakeGainNode;
-
-    const priv = audio as any;
-    priv.ctx = fake.ctx;
-    priv.musicGain = musicGain;
-    priv.sfxGain = sfxGain;
-    priv.noiseBuffer = fake.ctx.createBuffer(1, 44100, 44100);
-
-    const idleEngine = {
-      speed: 0,
-      throttle: 0,
-      slip: 0,
-      boosting: false,
-      condition: 100,
-      active: false,
-    };
-
-    // Music stopped -> should not step or create nodes
-    audio.setMusicState(false, false);
-    audio.update(0.15, idleEngine);
-    expect(priv.musicStep).toBe(0);
-    expect(fake.oscillators.length).toBe(0);
-
-    // Normal tempo: 140 BPM -> stepDur = 60 / 140 / 4 ~= 0.10714s
-    audio.setMusicState(true, false);
-    audio.update(0.1, idleEngine);
-    expect(priv.musicStep).toBe(0); // 0.10s < 0.10714s
-    audio.update(0.01, idleEngine);
-    expect(priv.musicStep).toBe(1); // 0.11s >= 0.10714s
-
-    // Intense tempo: 152 BPM -> stepDur = 60 / 152 / 4 ~= 0.09868s
-    priv.musicTimer = 0;
-    audio.setMusicState(true, true);
-    audio.update(0.1, idleEngine);
-    expect(priv.musicStep).toBe(2); // 0.10s >= 0.09868s
-
-    // Step through the remaining 126 steps to cover the full 128-step (8-bar) cycle and wrap to 0
-    for (let i = 0; i < 126; i++) {
-      fake.rawCtx.currentTime += 0.1;
-      audio.update(0.1, idleEngine);
-    }
-    expect(priv.musicStep).toBe(0);
-
-    // Verify 8-bit chiptune & breakbeat characteristics were synthesized
-    const squareOscs = fake.oscillators.filter((o) => o.type === 'square');
-    const sawOscs = fake.oscillators.filter((o) => o.type === 'sawtooth');
-    const sineOscs = fake.oscillators.filter((o) => o.type === 'sine');
-    expect(squareOscs.length).toBeGreaterThan(60); // 8-bit lead + bass + kick clicks + sirens
-    expect(sawOscs.length).toBeGreaterThan(40); // bass grit + rave stabs
-    expect(sineOscs.length).toBeGreaterThan(15); // breakbeat kicks
-
-    // Verify bandpass (snare + rave sirens) and highpass (hi-hats) filters were used
-    const bandpassFilters = fake.filters.filter((f) => f.type === 'bandpass');
-    const highpassFilters = fake.filters.filter((f) => f.type === 'highpass');
-    expect(bandpassFilters.length).toBeGreaterThan(15);
-    expect(highpassFilters.length).toBeGreaterThan(40);
-
-    // Every created oscillator must be started and stopped cleanly
-    for (const osc of fake.oscillators) {
-      expect(osc.startedAt).not.toBeNull();
-      expect(osc.stoppedAt).not.toBeNull();
-      expect(osc.stoppedAt!).toBeGreaterThan(osc.startedAt!);
-    }
-  });
 });
