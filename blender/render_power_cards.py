@@ -62,7 +62,7 @@ RED_FIRE = ('FFE9A8', 'FF4A12')
 
 # Parts of the bodywork, and the few things that say more when they are drawn differently
 SHOTS = {
-    'turbocharger': Shot(148, 20, (0, 1.02, -1.55), 1.35),
+    'turbocharger': Shot(148, 20, alone=True),
     'bulldozer_bumper': Shot(146, 16, (0, 0.6, -2.0), 3.5),
     'blast_shield': Shot(146, 16, (0, 0.6, -2.0), 3.5),
     'bison_horns': Shot(158, 13, (0, 0.88, -2.1), 3.1),
@@ -628,13 +628,14 @@ def pixels_of(path):
 
 
 def soften_edges(picture):
-    """Where the taxi runs out of the picture it fades away instead of ending at a cut."""
+    """Nothing ends at a cut: shadows fade at the very edge, a taxi too long for the picture further in."""
     rim = np.concatenate([picture[0, :, 3], picture[-1, :, 3], picture[:, 0, 3], picture[:, -1, 3]])
-    if rim.max() < 0.35:
-        return picture
     x = np.abs(np.linspace(-1, 1, SIZE))
-    r = (x[None, :] ** 4 + x[:, None] ** 4) ** 0.25
-    t = np.clip((1.0 - r) / 0.3, 0, 1)
+    if rim.max() < 0.35:
+        t = (1 - np.maximum(x[None, :], x[:, None])) / 0.13
+    else:
+        t = (1 - (x[None, :] ** 4 + x[:, None] ** 4) ** 0.25) / 0.3
+    t = np.clip(t, 0, 1)
     out = picture.copy()
     out[..., 3] *= t * t * (3 - 2 * t)
     return out

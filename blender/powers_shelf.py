@@ -174,7 +174,7 @@ def mechanics_discount():
     p.torus((0, 0.225, 0), 0.075, 0.014, 'Chrome', axis='z', segs=10, sides=6, a0=0, a1=180, squash=1)
     for x in (-0.13, 0.13):
         p.box((x, 0.18, 0.106), (0.04, 0.06, 0.02), 'Chrome', bevel=0.005)
-    p.letters('-50%', 0.075, 0.012, 'Yellow', (0, 0.095, 0.105))
+    p.letters('SALE', 0.075, 0.012, 'Yellow', (0, 0.095, 0.105))
     with p.at((0.17, 0.02, -0.12), (0, 0, -14)):
         spanner(p, 0.42, 0.13, 0.024, 'Chrome')
     second = Part('mechanics_discount__2')
