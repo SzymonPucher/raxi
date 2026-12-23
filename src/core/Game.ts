@@ -501,7 +501,7 @@ export class Game {
     const s = this.storage.settings;
     const preset = GRAPHICS_PRESETS[s.graphicsPreset];
 
-    this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
+    this.audio.setVolumes(s.masterVolume, s.sfxVolume);
     this.audio.setSpecialSoundsEnabled(this.isSpecialFareSoundsActive());
     this.chaseCam.shakeEnabled = s.cameraShake;
     this.ui.hud.setVignette(preset.vignette);
@@ -554,10 +554,6 @@ export class Game {
 
     this.fullscreen.setWakeLockActive(drivingHud);
 
-    // Music state
-    const musicOn = next === 'Driving' || next === 'Break' || next === 'BreakEnding';
-    const intense = next === 'Driving' && this.shift.timer.remaining <= BALANCE.intenseMusicSeconds;
-    this.audio.setMusicState(musicOn, intense);
   }
 
   public returnToMainMenu(): void {
@@ -1371,8 +1367,7 @@ export class Game {
     // 8. Shift Timer tick (§8.1, §9) — scaled by timeScale (Flux Capacitor bullet time!)
     const hitZero = this.shift.timer.tick(dt, this.stats.get('timer.drainRate'));
 
-    // Intense music & low timer warning tick
-    this.audio.setMusicState(true, this.shift.timer.remaining <= BALANCE.intenseMusicSeconds);
+    // Low timer warning tick
     if (this.shift.timer.remaining <= BALANCE.lowTimeWarningSeconds && this.shift.timer.remaining > 0) {
       this.lowTimeTickAccum += realDt;
       if (this.lowTimeTickAccum >= 1.0) {
