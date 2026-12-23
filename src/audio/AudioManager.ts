@@ -1,4 +1,4 @@
-import { EngineSound } from './EngineSound';
+import { EngineSound, type EngineSoundParams } from './EngineSound';
 import accident1Url from '../../audio/accident_1.mp3';
 import accident2Url from '../../audio/accident_2.mp3';
 import clientExitUrl from '../../audio/client_exit.mp3';
@@ -15,8 +15,7 @@ const SPECIAL_CLIP_URLS: Record<SpecialClipKey, string> = {
 };
 
 /**
- * Pure Web Audio API sound & arcade music manager (§12).
- * Zero external files needed — instant startup and zero 404 errors.
+ * Web Audio API sound & arcade music manager (§12). Effects and music are generated, a few sounds are files.
  */
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -74,6 +73,12 @@ export class AudioManager {
       this.masterGain.connect(this.ctx.destination);
       this.applyVolumes();
       this.engine.start(this.ctx, this.sfxGain);
+
+      // The frame loop stops in a hidden tab, and the engine would drone on at its last speed
+      document.addEventListener('visibilitychange', () => {
+        const done = document.hidden ? this.ctx?.suspend() : this.ctx?.resume();
+        done?.catch(() => {});
+      });
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -205,18 +210,11 @@ export class AudioManager {
     this.musicIntense = intense;
   }
 
-  update(
-    dt: number,
-    engineParams: {
-      speed: number;
-      throttle: number;
-      slip: number;
-      boosting: boolean;
-      drifting?: boolean;
-      condition: number;
-      active: boolean;
-    }
-  ): void {
+  startEngine(): void {
+    this.engine.startEngine();
+  }
+
+  update(dt: number, engineParams: EngineSoundParams): void {
     if (this.hornCooldown > 0) this.hornCooldown -= dt;
     if (this.specialAccidentCooldown > 0) {
       this.specialAccidentCooldown = Math.max(0, this.specialAccidentCooldown - dt);
