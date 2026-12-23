@@ -12,7 +12,7 @@ from shapely.ops import unary_union
 from houses import lettering, patch
 from land import Street
 from mesh import Model
-from roadside import HALL, Roadside, canopy, plain
+from roadside import HALL, Roadside, canopy, plain, stairs
 
 CUSHIONS = 'panel=Cushions:3a4644 high=4.0 post=Plain:4f9a6a step=5 wide=0.18 tall=4.12 base=Concrete:8d8f8c low=0.3'
 CREEPER = ('a8402c', 'c2583a', '8f3a2c', '6d7a3a', '7c8a40')
@@ -209,8 +209,9 @@ def footbridge(scene, road):
     m.box(-1.2, -0.85, 0, 1.2, -0.34, n, 'u')
     m.box(-1.42, 0.06, 0, 1.42, 0.08, n, 'dlrbf')
     m.paint('Railing', '9fb0ba')
-    for x in (-1.5, 1.5):
-        m.pane((x, 0.06, n), (x, 0.06, 0), (x, 1.16, 0), (x, 1.16, n), n / 1.2)
+    # The stairs at the south end leave the deck sideways, because ul. Skrajna ends right behind it.
+    for x, z0, x1, z1 in ((-1.5, 0, -1.5, n - 2.9), (1.5, 0, 1.5, n), (-1.5, n, 1.5, n)):
+        m.pane((x, 0.06, z0), (x1, 0.06, z1), (x1, 1.16, z1), (x, 1.16, z0), max(abs(x1 - x), z1 - z0) / 1.2)
     # Legs where they stand clear of the asphalt.
     legs = []
     for t in (5.5, n - 5.0):
@@ -222,26 +223,11 @@ def footbridge(scene, road):
         m.paint('Concrete', '3f5a4c')
         m.box(-0.75, foot - 0.3, t - 0.5, 0.75, foot + 0.55, t + 0.5)
         legs.append((x - 0.7, z, x + 0.7, z, 6.0))
-    # A flight of stairs with a landing at either end, turned beside the bridge.
-    for t, away in ((0, -1), (n, 1)):
-        x, z = a[0] + ux * t, a[1] + uz * t
-        foot = land.height(x, z) - top
-        count = 9
-        for k in range(count):
-            y0, y1 = foot * (k + 1) / count, foot * k / count
-            z0, z1 = t + away * (k * 1.05), t + away * ((k + 1) * 1.05)
-            m.paint('Concrete', 'b3b1aa')
-            m.box(-1.3, foot - 0.4, min(z0, z1), 1.3, y0 + 0.25, max(z0, z1))
-        m.paint('Railing', '9fb0ba')
-        for x0 in (-1.3, 1.3):
-            low = t + away * count * 1.05
-            m.pane((x0, 0.1, t), (x0, foot + 0.3, low), (x0, foot + 1.4, low), (x0, 1.2, t), 8)
-        cx, cz = x + ux * away * 4.7, z + uz * away * 4.7
-        legs.append((cx - uz * 1.3 - ux * 4.7, cz + ux * 1.3 - uz * 4.7, cx - uz * 1.3 + ux * 4.7, cz + ux * 1.3 + uz * 4.7, 4.0))
-        legs.append((cx + uz * 1.3 - ux * 4.7, cz - ux * 1.3 - uz * 4.7, cx + uz * 1.3 + ux * 4.7, cz - ux * 1.3 + uz * 4.7, 4.0))
-        scene.taken.add(LineString([(x, z), (x + ux * away * 9.5, z + uz * away * 9.5)]).buffer(1.8))
     m.place()
     scene.fences.boxes += legs
+    stairs(scene, m, *a, -ux, -uz, top)
+    _, _, ex, ez = road.back.at(road.back.locate(*b)[0])
+    stairs(scene, m, b[0] - ux * 1.45 - ex * 1.5, b[1] - uz * 1.45 - ez * 1.5, -ex, -ez, top)
 
 
 def plants(scene, road, west, east):

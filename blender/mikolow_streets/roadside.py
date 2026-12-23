@@ -49,6 +49,7 @@ class Roadside(Quarter):
         self.walks = self.land.street_area.intersection(near).difference(self.asphalt).difference(self.median)
         spots = [p.buffer(9) for p in self.land.spots if near.contains(p)]          # somebody waits here: no rail in the way
         self.open = unary_union([self.walks.buffer(0.3), self.land.keep_clear.intersection(near), *spots, *(line.buffer(width / 2 + 0.6) for line, width, _ in self.lanes)])
+        self.lanes_area = unary_union([line.buffer(width / 2) for line, width, _ in self.lanes])
         self.edges = {}
         self.rng = random.Random('roadside' + name)
 
@@ -76,13 +77,14 @@ class Roadside(Quarter):
                         self.scene.fence(m, part, style)
 
     def screen(self, street, s0, s1, gap, style, creeper=(), share=0.5):
-        """A noise barrier. `creeper` are the colours of the leaves that cover `share` of it."""
+        """A noise barrier; two styles stand one above the other. `creeper` are the colours of the leaves that cover `share` of it."""
         m = self.model('barrier')
         for line in self.beside(street, s0, s1, gap):
             for part in lines_in(line.difference(self.open)):
                 if part.length < 6:
                     continue
-                self.scene.fence(m, part, style)
+                for text in (style,) if isinstance(style, str) else style:
+                    self.scene.fence(m, part, text)
                 (ax, az), (bx, bz) = part.coords[0], part.coords[1]
                 right = Point(ax - (bz - az), az + (bx - ax)).distance(self.asphalt) < Point(ax + (bz - az), az - (bx - ax)).distance(self.asphalt)
                 at = self.rng.uniform(0, 6)
@@ -96,7 +98,7 @@ class Roadside(Quarter):
         rails, ground = self.model('median rails'), self.model('median openings', 'ground')
         between = self.median.difference(self.asphalt)
         for s in gaps:
-            self.scene.pave(ground, self.out.strip(s - 7, s + 7, -14, 0).intersection(between.buffer(0.1)), 'Asphalt:8d8f90', 0.045)
+            self.scene.pave(ground, self.out.strip(s - 7, s + 7, -14, 0).intersection(between.buffer(0.1)), ROAD, 0.045)
         runs = {'near': [], 'far': [], 'one': []}
         lines, since = [], every / 2
         self.lit = []          # where the lamps of the median light the road
@@ -261,18 +263,25 @@ class Roadside(Quarter):
     def signs(self, *wanted):
         """Signs and billboards that face the traffic: (kind, carriageway, metres along it, metres off its axis, turn in degrees)."""
         for kind, street, s, off, *turn in wanted:
-            x, z, ux, uz = street.at(s, off)
+            room = 3.0 if kind.startswith('billboard') else 0.7
+            for shift in (0, -6, 6, -12, 12, -18, 18, -24, 24):          # another road may be in the way
+                x, z, ux, uz = street.at(s + shift, off)
+                if self.asphalt.distance(Point(x, z)) > room:
+                    break
             self.scene.put(kind, x, z, math.atan2(-ux, -uz) + math.radians(turn[0] if turn else 0))
             self.scene.taken.add(Point(x, z).buffer(0.5))
 
     def gantry(self, street, s, boards, near=-5.9, far=6.9):
-        """A steel gantry over one carriageway with boards: (picture, metres off the axis, width, height)."""
+        """A steel gantry over one carriageway with boards: (picture, metres off the axis, width, height).
+
+        Where the median has no room for a post, the gantry only stands on its outer one."""
         m = self.model('gantry')
         x, z, ux, uz = street.at(s)
         y = self.land.height(x, z)
         m.place(x, y, z, math.atan2(-ux, -uz))
         m.paint('Plain', 'a3a9ac')
-        for off in (near, far):
+        posts = [off for off in (near, far) if self.asphalt.distance(Point(street.at(s, off)[:2])) > 0.35]
+        for off in posts:
             foot = self.land.height(*street.at(s, off)[:2]) - y
             m.box(off - 0.16, foot - 0.3, -0.16, off + 0.16, 7.5, 0.16)
         for height in (6.45, 7.45):
@@ -287,7 +296,7 @@ class Roadside(Quarter):
             m.pane((off - wide / 2, y0, 0.5), (off + wide / 2, y0, 0.5), (off + wide / 2, y0 + high, 0.5), (off - wide / 2, y0 + high, 0.5))
             m.paint('Plain', '868c8f')
             m.box(off - wide / 2, y0, 0.42, off + wide / 2, y0 + high, 0.49, 'f')
-        for off in (near, far):
+        for off in posts:
             px, pz, *_ = street.at(s, off)
             self.scene.fences.boxes.append((px - 0.2, pz, px + 0.2, pz, 7.0))
 
@@ -316,6 +325,29 @@ def canopy(m, land, outline, high, fascia, stripe, pillars):
         m.box(-0.45, 0.0, 0.5, 0.45, 1.65, 1.1)
         m.box(-0.45, 0.0, -1.1, 0.45, 1.65, -0.5)
         m.place()
+
+
+def stairs(scene, m, x, z, ux, uz, top, wide=2.6, rail='9fb0ba'):
+    """A flight of stairs that begins at x, z at the height `top` and leads down to the ground in the direction ux, uz."""
+    land, long = scene.land, 1.0
+    for _ in range(4):
+        foot = land.height(x + ux * long, z + uz * long)
+        long = (top - foot) * 1.75
+    count = max(3, round(long / 0.7))
+    m.place(x, foot, z, math.atan2(ux, uz))          # +z leads down
+    rise, half = top - foot, wide / 2
+    for k in range(count):
+        m.paint('Concrete', 'b5b3ac' if k % 2 else 'a9a7a0')
+        m.box(-half, -0.5, long * k / count, half, rise * (1 - k / count), long * (k + 1) / count, 'db')
+    m.paint('Railing', rail)
+    for off in (-half, half):
+        m.pane((off, rise + 0.05, 0), (off, 0.05, long), (off, 1.15, long), (off, rise + 1.15, 0), long / 1.2)
+    m.place()
+    for off in (-half, half):
+        scene.fences.boxes.append((x - uz * off, z + ux * off, x - uz * off + ux * long, z + ux * off + uz * long, 3.0))
+    ex, ez = x + ux * long * 0.8, z + uz * long * 0.8
+    scene.fences.boxes.append((ex - uz * half, ez + ux * half, ex + uz * half, ez - ux * half, 2.0))
+    scene.taken.add(LineString([(x, z), (x + ux * long, z + uz * long)]).buffer(half + 0.5))
 
 
 def fits(scene, shape, gap=0.0):

@@ -42,7 +42,7 @@ SURFACES = {
 CUTOUTS = {
     'Pickets': 1.0, 'PicketsArch': 2.4, 'Bars': 1.0, 'BarsSpear': 1.2, 'BarsOrnate': 2.4, 'Slatted': 1.0, 'Mesh': 1.0,
     'Diamond': 0.6, 'Openwork': 1.2, 'Lattice': 1.0, 'Railing': 1.2, 'RailingOrnate': 1.2, 'Tubes': 1.5, 'Truss': 1.6,
-    'Screen': 1.0,
+    'Screen': 1.6,
     'Thicket': 1.0,
     'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0, 'FruitLeaves': 1.0, 'Thuja': 1.0, 'Skirt': 1.0,
     'PineTuft': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
@@ -543,8 +543,10 @@ def fences():
     c['Truss'] = img
     img = blank()
     d = ImageDraw.Draw(img)
-    for k in range(10):
-        d.rectangle(((k + 0.5) / 10 * BIG - 9, 0, (k + 0.5) / 10 * BIG + 9, BIG), fill=(40, 46, 50, 255))
+    for k in range(1, 13):
+        d.rectangle((k / 13 * BIG - 5, 0, k / 13 * BIG + 5, BIG), fill=(46, 52, 56, 255))
+    d.rectangle((0, 0, BIG, 34), fill=(176, 184, 188, 255))
+    d.rectangle((0, 0, 24, BIG), fill=(168, 176, 180, 255))
     c['Screen'] = img
     return c
 

@@ -164,7 +164,7 @@ class Land:
         self.on_road = self.carriageway.buffer(0.2)
         shapely.prepare(self.on_road)
         self.landmarks = unary_union([Polygon(p).buffer(0) for m in self.game['landmarks'] for p in [*m['outlines'], *m['lots']] if len(p) > 2])
-        self.keep_clear = unary_union([*(p.buffer(1.7) for p in self.spots),
+        self.keep_clear = unary_union([*(p.buffer(1.7) for p in self.spots), *(LineString(r).buffer(3.2) for r in self.game['railLines']),
                                        *(Point(g['x'], g['z']).buffer(17) for g in self.game['garages']),
                                        *(Point(r['x'], r['z']).buffer(max(r['length'], r['width'])) for r in self.game['ramps'])])
 

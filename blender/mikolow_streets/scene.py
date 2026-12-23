@@ -50,9 +50,10 @@ class Scene:
         self.crowns = Places()    # trees
         self.street = ''
         self.fences = Fence(land)
-        road = land.carriageway.buffer(0.3)
-        shapely.prepare(road)
-        self.road = road
+        self.road = land.carriageway.buffer(0.3)
+        self.open = unary_union([land.on_road, *(p.buffer(0.8) for p in land.spots)])
+        shapely.prepare(self.road)
+        shapely.prepare(self.open)
 
     def claim(self, area):
         """Ground for one street, without what the streets before it took."""
@@ -115,10 +116,12 @@ class Scene:
             m.towards([(x, self.land.height(x, z) + lift, z) for x, z in ring], (0, 1, 0), None, [shade(x, z) for x, z in ring] if shade else None)
 
     def fence(self, m, line, style, seed=0):
+        """A fence, left open where it would stand on a road and where somebody waits for the taxi."""
         if style in ('none', '', None):
             return
-        self.fences.run(m, line, style, seed)
-        self.taken.add(line.buffer(0.25, cap_style='flat'))
+        for part in shapely.get_parts(line.difference(self.open)) if self.open.intersects(line) else [line]:
+            self.fences.run(m, part, style, seed)
+            self.taken.add(part.buffer(0.25, cap_style='flat'))
 
     # -- Blender ------------------------------------------------------------------------------------
 
