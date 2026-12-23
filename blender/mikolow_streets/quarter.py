@@ -47,7 +47,7 @@ class Quarter:
 
     def __init__(self, scene, name, streets, looks, reach=60, verge=1.7, without=(), area=None, lanes=(), forecourts=(), extra=()):
         """`verge` is the width of the grass beside roads without a sidewalk, or a function of road and line. `forecourts` are
-        paved areas that no garden may take: (outline, look). `lanes` are paths of (points, width, look). `extra` are houses
+        areas that no garden may take: (outline, look), None standing for grass. `lanes` are paths of (points, width, look). `extra` are houses
         that the map does not show."""
         self.scene, self.land, self.name, self.streets, self.looks = scene, scene.land, name, streets, looks
         scene.street = name
@@ -128,7 +128,7 @@ class Quarter:
             scene.pave(m, shape, text, 0.04)
             scene.taken.add(shape)
             paved = paved.union(shape)
-        self.plots = gardens.divide(scene, self.houses, self.area, self.corridor, reach)
+        self.plots = gardens.divide(scene, self.houses, self.area.difference(self.land.landmarks), self.corridor, reach)
         for plot in self.plots:
             gardens.access(scene, plot, self.streets)
         gardens.furnish(scene, self.plots, self.corridor, side_styles, defaults)
@@ -158,7 +158,10 @@ class Quarter:
         open_yards = [(line.buffer(2.5, cap_style='flat'), p.house.spec['yard']) for p in self.plots if p.house.spec.get('yard') and p.house.spec.get('fence', 'none') == 'none' for line in p.fronts]
         for shape, text in [*self.forecourts, *open_yards, *side_looks]:
             part = left.intersection(shape)
-            self.scene.pave(m, part, text, 0.035)
+            if text:
+                self.scene.pave(m, part, text, 0.035)
+            else:
+                self.scene.pave(m, part, 'Grass:ffffff', 0.025, self.land.turf)
             left = left.difference(shape)
         self.scene.pave(m, left, 'Grass:ffffff', 0.025, self.land.turf)
 
@@ -177,6 +180,14 @@ class Quarter:
             for piece in pieces(self.land, line.simplify(0.05)):
                 m.paint('Concrete', colour)
                 bar(m, piece, -0.05, high, 0.15, shades=[0.75, 0.75, 1, 1])
+
+    def grass_verge(self, street, s0, s1, near, far):
+        """Grass instead of the sidewalk that the game draws, left open where drives, paths and lanes cross it."""
+        shape = street.strip(s0, s1, near, far)
+        gaps = [g for p in self.plots for g in (p.drive, p.path) if g is not None and g.intersects(shape)]
+        gaps += [line.buffer(w / 2, cap_style='square') for line, w, _ in self.lanes] + [p.buffer(1.6) for p in self.land.spots if p.distance(shape) < 1]
+        shape = shape.difference(unary_union(gaps)) if gaps else shape
+        self.scene.pave(self.scene.model(f'{self.name} grass verge', 'paint'), shape, 'Grass:ffffff', 0.075, self.land.turf)
 
     def bays(self, street, s0, s1, near, far, wide=2.5, line='8f4a3e', fill=0.5, blue=(), seed=''):
         """Parking bays across a street: the lines between them and some cars. The paving under them is a forecourt."""

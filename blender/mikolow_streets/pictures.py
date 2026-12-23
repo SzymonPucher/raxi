@@ -50,8 +50,8 @@ CUTOUTS = {
 # Shop signs, one below the other in their picture: word, background and letters.
 WORDS = {
     'Letters': (('APTEKA', (232, 233, 231), (200, 30, 34)), ('KWIATY', (226, 232, 214), (42, 110, 52)), ('SKLEP', (236, 226, 200), (150, 40, 30)), ('WARSZTAT', (214, 218, 220), (30, 50, 90))),
-    'LettersB': (('BARBER', (34, 36, 40), (244, 244, 240)), ('TATTOO', (34, 36, 40), (226, 190, 90)), ('MARKET', (24, 60, 110), (246, 246, 244)), ('MEBLE', (90, 30, 34), (244, 240, 230))),
-    'LettersC': (('HOTEL', (30, 62, 48), (236, 226, 190)), ('HURTOWNIA', (236, 238, 238), (176, 32, 36)), ('PALIWA', (22, 110, 66), (250, 240, 120)), ('BUDOWA', (238, 180, 40), (40, 40, 44))),
+    'LettersB': (('BARBER', (34, 36, 40), (244, 244, 240)), ('FRYZJER', (52, 60, 72), (240, 236, 224)), ('MARKET', (24, 60, 110), (246, 246, 244)), ('APARATY SŁUCHOWE', (188, 36, 40), (250, 250, 248))),
+    'LettersC': (('USŁUGI POGRZEBOWE', (240, 204, 40), (30, 30, 30)), ('HURTOWNIA', (236, 238, 238), (176, 32, 36)), ('PALIWA', (22, 110, 66), (250, 240, 120)), ('BUDOWA', (238, 180, 40), (40, 40, 44))),
 }
 LAYER = {name: i for i, name in enumerate(SURFACES)}
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}

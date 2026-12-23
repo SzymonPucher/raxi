@@ -392,8 +392,11 @@ class House:
         if kind in 'gG':
             self._garage(w, kind, s0, s1, y0, y1)
             return
+        arch = spec.get('arches') if kind in 'wnahHdD' and floor in spec.get('arch_floors', range(9)) else None
+        if arch and y1 + 0.5 < roof:
+            y1 = self._arch(w, s, width, y1, arch)
         if kind in 'dDH':
-            self._door(w, kind, s, width, y0, height, floor)
+            self._door(w, kind, s, width, y0, y1 - y0, floor)
             return
         if kind in 'bfl':
             self._balcony(w, kind, s, width, y0, y1, cell, span, floor, family)
@@ -427,6 +430,16 @@ class House:
             self.paint(head)
             w.plate(m, s0 - 0.16, y1 + 0.01, s1 + 0.16, y1 + 0.24, 0.03)
 
+    def _arch(self, w, s, width, top, text):
+        """A curved lintel of bricks. It hides the upper corners of the opening, which has to reach up to the height returned."""
+        half, rise = width / 2 + 0.12, min(0.36, 0.12 + width * 0.1)
+        with self.m.seen('mid'):
+            self.paint(text)
+            rim = [(s + half * t, top - 0.1 + rise * (1 - t * t)) for t in (-1, -0.62, -0.22, 0.22, 0.62, 1)]
+            for (a, y), (b, z) in zip(rim, rim[1:]):
+                self.m.quad(w.at(a, y, 0.05), w.at(b, z, 0.05), w.at(b, z + 0.32, 0.05), w.at(a, y + 0.32, 0.05))
+        return top + rise - 0.1
+
     def _garage(self, w, kind, s0, s1, y0, y1):
         spec, m = self.spec, self.m
         m.paint('GarageBoards' if spec.get('garage_boards') else 'Garage', self._doubled(spec.get('garage', '8a8d8f')))
@@ -453,7 +466,7 @@ class House:
         x, _, z = w.at(s, 0, 1.2)
         ground = self.land.height(x, z)
         climb = y0 - ground
-        if climb > 0.1:
+        if climb > 0.1 and spec.get('steps') != 'none':
             self._steps(w, s, width + 0.7, y0, climb)
         roof = spec.get('canopy', '8b8d8e')
         if roof:
@@ -839,10 +852,10 @@ def main_wall(h, side):
 
 
 def patch(side, text, start, end, low=0.0, high=None):
-    """Part of a wall in another colour, from `start` to `end` as shares of its length."""
+    """Part of a wall in another colour, from `start` to `end` as shares of its length; from 0 to 1 it covers all walls of that side."""
     def build(h):
         w = main_wall(h, side)
-        if w:
+        for w in [q for q in h.walls if q.side == side] if (start, end) == (0, 1) else [w] if w else []:
             h.paint(text)
             top = min(h.roof.top(*w.at(w.length * q, 0, -0.05)[::2]) for q in (start, end)) - 0.02
             w.plate(h.m, w.length * start, h.level + low, w.length * end, min(top, h.level + high) if high else top, 0.018)
@@ -949,6 +962,98 @@ def front_gable(at=0.5, half=1.8, out=0.7, rise=0.9, balcony=None, frame='5a3d2c
                 m.paint('Plaster', 'dcd4c4')
                 m.tube(p(s + k * (half - 0.2), h.low - 0.2, 1.3), p(s + k * (half - 0.2), y - 0.15, 1.3), 0.13, 6)
                 m.paint('RailingOrnate', balcony)
+    return build
+
+
+def section(k, text):
+    """One wall of a stepped front in another colour; `k` counts from the wall that stands furthest forward."""
+    def build(h):
+        w = h.steps[k]
+        h.paint(text)
+        w.plate(h.m, 0.0, h.low - 0.3, w.length, min(h.roof.top(*w.at(s, 0, -0.05)[::2]) for s in (0, w.length)) - 0.02, 0.018)
+    return build
+
+
+def nearest_wall(h, x, z):
+    return min(h.walls, key=lambda w: LineString([w.a, w.b]).distance(Point(x, z)))
+
+
+def panes(picture, wide, tall, places, sills):
+    """Windows in the short walls of a round building: one above the other at every place (x, z), `sills` metres above the ground floor."""
+    def build(h):
+        h.m.paint(picture, 'ffffff')
+        for x, z in places:
+            w = nearest_wall(h, x, z)
+            for sill in sills:
+                w.pane(h.m, w.length / 2 - wide / 2, h.level + sill, w.length / 2 + wide / 2, h.level + sill + tall, 0.035)
+    return build
+
+
+def bay(side, start, end, low, high, out, text, picture='WinB2', count=2):
+    """A box that juts out of an upper floor, with windows in its face."""
+    def build(h):
+        w, m = main_wall(h, side), h.m
+        a, b, y0, y1 = w.length * start, w.length * end, h.level + low, h.level + high
+        h.paint(text)
+        w.block(m, a, y0, b, y1, 0, out, 'b')
+        m.paint(picture, 'ffffff')
+        for k in range(count):
+            s = a + (k + 0.5) * (b - a) / count
+            w.pane(m, s - 0.75, y0 + 0.95, s + 0.75, y0 + 2.35, out + 0.03)
+    return build
+
+
+def side_steps(at=0.5, to=1, deep=0.95, rail='1f2124', side='front'):
+    """A door high above the ground, reached by steps along the wall: `to` is 1 when they lead down to the right."""
+    def build(h):
+        w, m = main_wall(h, side), h.m
+        s, y = w.length * at, h.level
+        ground = h.land.height(*w.at(s, 0, 0.6)[::2])
+        count = max(2, math.ceil((y - ground) / 0.18))
+        m.paint('Concrete', 'a9a69f')
+        w.block(m, s - 0.7, ground - 0.3, s + 0.7, y - 0.02, 0, deep, 'b')
+        for k in range(1, count):
+            a, b = sorted(s + to * (0.7 + (k - q) * 0.28) for q in (0, 1))
+            w.block(m, a, ground - 0.3, b, y - 0.02 - k * (y - ground) / count, 0, deep, 'b' + ('l' if to > 0 else 'r'))
+        foot = s + to * (0.7 + (count - 1) * 0.28)
+        m.paint('Railing', rail)
+        for a, b, ya, yb in ((s - to * 0.7, s + to * 0.7, y, y), (s + to * 0.7, foot, y, ground)):
+            p, q, r, t = w.at(a, ya, deep), w.at(b, yb, deep), w.at(b, yb + 0.95, deep), w.at(a, ya + 0.95, deep)
+            m.pane(*((p, q, r, t) if to > 0 else (q, p, t, r)), round(abs(b - a) / 1.2) or 1)
+    return build
+
+
+def round_balconies(x, z, floors, radius=1.7, colour='eeeeea'):
+    """Half-round balconies with solid parapets, one above the other on the wall nearest to a point."""
+    def build(h):
+        w, m = nearest_wall(h, x, z), h.m
+        s = LineString([w.a, w.b]).project(Point(x, z))
+        rim = [(s - math.cos(a) * radius, math.sin(a) * radius) for a in (k * math.pi / 7 for k in range(8))]
+        h.paint(colour)
+        for f in floors:
+            y = h.level + f * h.storey
+            m.towards([w.at(a, y, b) for a, b in rim], (0, 1, 0))
+            m.towards([w.at(a, y - 0.18, b) for a, b in rim], (0, -1, 0))
+            for (a, b), (c, d) in zip(rim, rim[1:]):
+                m.quad(w.at(a, y - 0.18, b), w.at(c, y - 0.18, d), w.at(c, y + 0.95, d), w.at(a, y + 0.95, b))
+                m.quad(w.at(c, y, d), w.at(a, y, b), w.at(a, y + 0.95, b), w.at(c, y + 0.95, d))
+            m.paint(PICTURES[h.spec.get('win', 'W')][3], 'ffffff')
+            w.pane(m, s - 0.75, y + 0.03, s + 0.75, y + 2.15, 0.04)
+            h.paint(colour)
+    return build
+
+
+def side_fins(rise=0.55, out=0.45, wide=0.32):
+    """The side walls of a flat-roofed house run on above the roof and in front of the facade."""
+    def build(h):
+        m = h.m
+        h.paint(':'.join(h.wall_look))
+        w = main_wall(h, 'front')
+        top, foot = h.roof.eaves + rise, h.low - 0.3
+        depth = max(q.length for q in h.walls if q.side in ('left', 'right'))
+        for a in (0.0, w.length - wide):
+            w.block(m, a - 0.01, foot, a + wide + 0.01, top, 0, out, 'b')
+            w.block(m, a - 0.01, h.roof.eaves - 0.1, a + wide + 0.01, top, -depth, 0, 'fb')
     return build
 
 

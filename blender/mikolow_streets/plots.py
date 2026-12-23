@@ -10,6 +10,8 @@ description of a house decides the rest:
     yard      look of the ground in front of the house if it is not a lawn
     row       plants in a row behind the front fence: 'thuja:1.1:0.9' (kind, metres apart, size)
     border    how densely shrubs and flowers grow along the fences, 0 to 1
+    drive_to  where the drive ends, for a drive that leads past the house
+    patches   parts of the garden that are paved: [('Pavers:a9a396', outline), ...]
     plants    'spruce@1.2 fruit*3 bush*4': what else grows in the garden, with size and number
 """
 import math
@@ -127,9 +129,11 @@ def access(scene, plot, streets):
     d = h.facing
     front = max(plot.fronts, key=lambda g: min(g.length, 14) * (0.35 + max(0, dot(outward(g, h), d))))
     plot.front = front
-    want = None
+    want = facing = None
     garages = [w for w in h.walls if w.main and any(c in 'gG' for c in ''.join(h.pattern(w)[:1]))]
-    if garages:
+    if 'drive_to' in h.spec:
+        want, width = h.spec['drive_to'], h.spec.get('drive_wide', 3.0)
+    elif garages:
         w = garages[0]
         row = h.pattern(w)[0]
         i = next(k for k, c in enumerate(row) if c in 'gG')
@@ -218,6 +222,11 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
                 paved.append(shape)
                 scene.taken.add(shape)
                 lawn = lawn.difference(shape)
+        for text, outline in spec.get('patches', ()):
+            part = lawn.intersection(Polygon(outline))
+            scene.pave(ground, part, text, 0.04)
+            scene.taken.add(part)
+            lawn = lawn.difference(part)
         yard = spec.get('yard')
         if yard:
             part = lawn.intersection(before(h, spec.get('yard_wide', 40)))
@@ -231,6 +240,7 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
             scene.pave(ground, lawn, 'Grass:ffffff', 0.03, lambda x, z, tone=tone: tuple(c * t for c, t in zip(scene.land.turf(x, z), tone)))
         fences = scene.model(f'{h.name} fence')
         style = spec.get('fence', (defaults or (lambda _: 'none'))(h))
+        aside = spec.get('fence_side', style)
         plot.fenced = bool(style) and style != 'none'
         if plot.front is not None and style and style != 'none':
             front(scene, plot, fences, style, rng)
@@ -246,10 +256,10 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
                         scene.fence(fences, g, text, h.id)
                     done.append(strip)
         for line in plot.fronts:
-            if line is not plot.front and style and style != 'none':
+            if line is not plot.front and aside and aside != 'none':
                 for part in lines_in(line.difference(h.poly.buffer(spec['fence_clear'])) if 'fence_clear' in spec else line):
                     if part.length > 1.5:
-                        scene.fence(fences, part, spec.get('fence_side', style), h.id)
+                        scene.fence(fences, part, hedge_inside(aside, part, plot.shape), h.id)
         if spec.get('carport') and plot.lane is not None and plot.lane.length > 5.4:
             scene.carport(plot.lane, spec['carport'])
     for plot in plots:
@@ -264,9 +274,20 @@ def before(h, wide, start=0.0):
     return Polygon([(h.x + d[0] * a - d[1] * b, h.z + d[1] * a + d[0] * b) for a, b in ((start, -wide), (60, -wide), (60, wide), (start, wide))])
 
 
+def hedge_inside(style, line, shape):
+    """A hedge grows behind the fence, on the side of the garden."""
+    if 'hedge=' not in style or 'hedge_side=' in style:
+        return style
+    p, q = line.interpolate(0.48, normalized=True), line.interpolate(0.52, normalized=True)
+    n = max(1e-6, p.distance(q))
+    left = Point(p.x - (q.y - p.y) / n * 0.8, p.y + (q.x - p.x) / n * 0.8)
+    return style + (' hedge_side=left' if shape.contains(left) else ' hedge_side=right')
+
+
 def front(scene, plot, fences, style, rng):
     """The front fence with its gates."""
     line, at = plot.front, 0.0
+    style = hedge_inside(style, line, plot.shape)
     height = None
     for a, b, kind in [*plot.gates, (line.length, line.length, 'end')]:
         a = max(a, at)
