@@ -12,6 +12,7 @@ export interface GameSettings {
   showControls: boolean;
   navPointNearestPassenger: boolean;
   specialFareSounds: boolean;
+  taniArmaniSign: boolean;
   selectedMap: MapId;
 }
 
@@ -50,6 +51,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showControls: true,
   navPointNearestPassenger: true,
   specialFareSounds: false,
+  taniArmaniSign: false,
   selectedMap: 'mikolow',
 };
 
@@ -94,6 +96,7 @@ export class Storage {
       settings.masterVolume = clamp01(settings.masterVolume);
       settings.sfxVolume = clamp01(settings.sfxVolume);
       settings.specialFareSounds = Boolean(settings.specialFareSounds);
+      settings.taniArmaniSign = Boolean(settings.taniArmaniSign);
       settings.resolutionScale = Math.max(0.5, Math.min(1.0, Number(settings.resolutionScale) || 1));
 
       const highScores = Array.isArray(parsed.highScores)

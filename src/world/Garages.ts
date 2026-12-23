@@ -76,6 +76,8 @@ export function buildGarages(
     add(paintedModel('Garage', WALL_COLORS[index % WALL_COLORS.length]), solid, 'Garage');
     add(paintedModel('GarageInside'), lamplit, 'GarageInside');
     add(paintedModel('GarageGlow'), lamplit);
+    add(paintedModel('NameGarage'), lamplit, 'NameGarage');
+    add(paintedModel('NameTaniArmani'), lamplit, 'NameTaniArmani');
     const floor = paintedModel('GarageFloor');
     const lines = paintedModel('GarageLines');
     if (floor) add(drape(floor, FLOOR_LIFT), ground);
@@ -104,7 +106,16 @@ export function buildGarages(
     }
   });
 
+  setGarageName(group, false);
   return group;
+}
+
+/** Which name stands over the entrances of every garage below `root`: TANI ARMANI or GARAGE. */
+export function setGarageName(root: THREE.Object3D, taniArmani: boolean): void {
+  root.traverse((part) => {
+    if (part.name === 'NameGarage') part.visible = !taniArmani;
+    if (part.name === 'NameTaniArmani') part.visible = taniArmani;
+  });
 }
 
 /** Leaves out what is too far away to be seen: whole garages, and sooner what is inside them. */

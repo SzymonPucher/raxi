@@ -11,6 +11,8 @@ export type GaragePart =
   | 'Garage'
   | 'GarageInside'
   | 'GarageGlow'
+  | 'NameGarage'
+  | 'NameTaniArmani'
   | 'GarageFloor'
   | 'GarageLines';
 export type SignName = 'Pickup1' | 'Pickup2' | 'Pickup3' | 'Dropoff' | 'Repair';
