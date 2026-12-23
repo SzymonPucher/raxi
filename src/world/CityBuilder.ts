@@ -9,11 +9,11 @@ import {
   updateDistanceCulling,
 } from './StaticBatching';
 import { ChunkBuilder, SpatialChunk, updateChunkVisibility } from './Chunks';
+import { buildGarages, updateGarageVisibility } from './Garages';
 import { getLandmarkModels } from './landmarkModels';
 import { BenchSeat, buildMainSquare } from './MainSquare';
 import {
   CustomBuildingDef,
-  GarageDef,
   LandmarkDef,
   LandmarkFootprintPart,
   MapDefinition,
@@ -24,21 +24,13 @@ import { PropsManager } from './Props';
 import { buildTerrain } from './Terrain';
 import { CityTextures, createCityTextures } from './textures/ProceduralTextures';
 
-export interface GarageMarker {
-  pad: THREE.Mesh;
-  beacon: THREE.Mesh;
-  baseY: number;
-}
-
 export interface CityBuildResult {
   root: THREE.Group;
   chunks: SpatialChunk[];
   props: PropsManager;
   textures: CityTextures;
-  garageBeams: THREE.Mesh[];
   /** Places on benches where someone sits. */
   benchSeats?: BenchSeat[];
-  garageMarkers: GarageMarker[];
   roadWorksBarricades: THREE.Group;
   /** Colour that distant things fade into, for maps with a sky of their own. */
   fogColor?: number;
@@ -173,7 +165,7 @@ function setSolidUVs(geo: THREE.BufferGeometry): void {
  * - Unified terrain + vector roads + optional railway
  * - Raxi City district grid blocks OR custom Silesian/Polish architecture merged into 200m chunks
  * - Bespoke sculpted Landmarks (16 Raxi City + Mikołów Silesian landmarks)
- * - 4 Raxi Garages with beams & drivable bays
+ * - 4 Raxi Garages with drivable bays
  * - Jump ramps with hazard stripes
  */
 export interface RoadSegment2D {
@@ -576,13 +568,9 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   const rampsGroup = buildRamps(map.ramps, map, textures, physics);
   root.add(rampsGroup);
 
-  // 8. 4 Raxi Garages with drivable bays & beams
-  const { group: garagesGroup, beams: garageBeams, markers: garageMarkers } = buildGarages(
-    map.garages,
-    map,
-    physics
-  );
-  root.add(garagesGroup);
+  // 8. 4 Raxi Garages with drivable bays
+  const garages = buildGarages(map.garages, map, physics);
+  root.add(garages);
 
   // 9. Props (instanced trees, lamps + dynamic breakables)
   const props = new PropsManager(map, physics);
@@ -606,12 +594,11 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     chunks,
     props,
     textures,
-    garageBeams,
     benchSeats: mainSquare?.seats,
-    garageMarkers,
     roadWorksBarricades,
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
+      updateGarageVisibility(garages, playerX, playerZ, drawDistance, shadowRange);
       // Same reach as a building chunk (centre within drawDistance + 180 m).
       updateDistanceCulling(culled, playerX, playerZ, drawDistance + 180);
       mainSquare?.updateVisibility(playerX, playerZ, drawDistance);
@@ -2577,159 +2564,6 @@ export function buildRamps(
   }
 
   return group;
-}
-
-export const GARAGE_SIGN_TEXT = 'TANI ARMANI';
-
-function createGarageSignTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#11161d';
-  ctx.fillRect(0, 0, 512, 96);
-  ctx.strokeStyle = '#ffc400';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(4, 4, 504, 88);
-
-  ctx.fillStyle = '#ffc400';
-  ctx.font = '900 54px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(GARAGE_SIGN_TEXT, 256, 50);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export function buildGarages(
-  garages: GarageDef[],
-  map: MapDefinition,
-  physics: PhysicsWorld
-): { group: THREE.Group; beams: THREE.Mesh[]; markers: GarageMarker[] } {
-  const group = new THREE.Group();
-  const beams: THREE.Mesh[] = [];
-  const markers: GarageMarker[] = [];
-  // Yellow like the roof, so the beacon stands out from the cyan garage beam it floats in
-  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffc400 });
-  // Translucent green floor across the open bay, so the drive-in spot reads from the street
-  const bayMat = new THREE.MeshBasicMaterial({
-    color: 0x00e676,
-    transparent: true,
-    opacity: 0.22,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const padCoreMat = new THREE.MeshBasicMaterial({
-    color: 0x00e676,
-    transparent: true,
-    opacity: 0.16,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const isHillyMap = map.id === 'mikolow';
-
-  const wallMat = new THREE.MeshLambertMaterial({ color: 0x607d8b });
-  const roofMat = new THREE.MeshLambertMaterial({ color: 0xffc400 });
-  const signTex = createGarageSignTexture();
-  const signMat = signTex
-    ? new THREE.MeshBasicMaterial({ map: signTex })
-    : new THREE.MeshBasicMaterial({ color: 0x11161d });
-  const signFrontBackGeo = new THREE.PlaneGeometry(13.8, 1.5);
-  const signSideGeo = new THREE.PlaneGeometry(11.6, 1.5);
-  const padMat = new THREE.MeshBasicMaterial({ color: 0x00e676, transparent: true, opacity: 0.45 });
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0x00e5ff,
-    transparent: true,
-    opacity: 0.28,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-
-  for (const g of garages) {
-    const baseY = map.heightMap.sample(g.x, g.z);
-    const gGroup = new THREE.Group();
-    gGroup.position.set(g.x, baseY, g.z);
-    gGroup.rotation.y = g.yaw;
-
-    // Extend visual pillar depth slightly below baseY on hilly terrain so garage walls never float
-    const wallExtra = isHillyMap ? 1.5 : 0;
-    const wallH = 5.5 + wallExtra;
-    const wallCenterY = 2.75 - wallExtra * 0.5;
-
-    // Open-front canopy with 2 side pillars + yellow roof so the player can drive straight into the bay!
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, wallH, 11), wallMat);
-    leftWall.position.set(-6.5, wallCenterY, 0);
-    gGroup.add(leftWall);
-
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, wallH, 11), wallMat);
-    rightWall.position.set(6.5, wallCenterY, 0);
-    gGroup.add(rightWall);
-
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(15, 1.3, 12.5), roofMat);
-    roof.position.set(0, 6.1, 0);
-    gGroup.add(roof);
-
-    // "TANI ARMANI" signs on all 4 sides of the garage roof fascia
-    const frontSign = new THREE.Mesh(signFrontBackGeo, signMat);
-    frontSign.position.set(0, 6.12, 6.28);
-    gGroup.add(frontSign);
-
-    const backSign = new THREE.Mesh(signFrontBackGeo, signMat);
-    backSign.position.set(0, 6.12, -6.28);
-    backSign.rotation.y = Math.PI;
-    gGroup.add(backSign);
-
-    const leftSign = new THREE.Mesh(signSideGeo, signMat);
-    leftSign.position.set(-7.53, 6.12, 0);
-    leftSign.rotation.y = -Math.PI * 0.5;
-    gGroup.add(leftSign);
-
-    const rightSign = new THREE.Mesh(signSideGeo, signMat);
-    rightSign.position.set(7.53, 6.12, 0);
-    rightSign.rotation.y = Math.PI * 0.5;
-    gGroup.add(rightSign);
-
-    // Glowing floor pad (pulses in Game) with a faint inner disc, plus a floating cyan beacon
-    // above the roof so the garage reads from across the street, like the fare markers do.
-    const pad = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.8, 24), padMat);
-    pad.rotation.x = -Math.PI * 0.5;
-    pad.position.y = 0.14;
-    const bay = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 11), bayMat);
-    bay.rotation.x = -Math.PI * 0.5;
-    bay.position.y = 0.1;
-    gGroup.add(bay);
-    const padCore = new THREE.Mesh(new THREE.CircleGeometry(4.2, 24), padCoreMat);
-    padCore.rotation.x = -Math.PI * 0.5;
-    padCore.position.y = 0.12;
-    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), beaconMat);
-    beacon.position.set(0, 9.4, 0);
-    gGroup.add(pad, padCore, beacon);
-    markers.push({ pad, beacon, baseY: 9.4 });
-
-    // Tall garage beam visible from across the city (§8.5)
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.8, 120, 12, 1, true), beamMat);
-    beam.position.y = 60;
-    gGroup.add(beam);
-    beams.push(beam);
-
-    group.add(gGroup);
-
-    // Side wall colliders (bay center stays open & drivable!)
-    const cos = Math.cos(g.yaw);
-    const sin = Math.sin(g.yaw);
-    for (const sx of [-6.5, 6.5]) {
-      const wx = g.x + sx * cos;
-      const wz = g.z - sx * sin;
-      physics.createStaticBox(wx, baseY + wallCenterY, wz, 0.6, wallH * 0.5, 5.5, { kind: 'building' }, CG.STATIC_WORLD, g.yaw);
-    }
-  }
-
-  return { group, beams, markers };
 }
 
 function scaleUVs(geo: THREE.BufferGeometry, su: number, sv: number): void {

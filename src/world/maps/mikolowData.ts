@@ -2883,6 +2883,47 @@ const MIKOLOW_LANDMARKS: readonly LandmarkDef[] = [
   { id: "zaklady_yazaki_industrial", name: "Strefa Przemysłowa (Yazaki / FPM)", district: "docks", x: -795, z: -310, footprintW: 58, footprintD: 64, height: 13, color: 0xb9c0c7, accentColor: 0x3b5978, style: "mall", curbX: -797.6, curbZ: -234.5 },
 ];
 
+/** How far the way into each garage runs, from its middle to the edge of the street. */
+const GARAGE_WAYS: Record<string, number> = {
+  garage_rybnicka_mader: 18,
+  garage_reymonta_adamus: 18,
+  garage_plebiscytowa_blajer: 11,
+  garage_wspolna_slaski: 21,
+};
+
+/**
+ * The part of the segment a-b (as 0..1 along it) that lies on the 13 m wide way into a garage. Null
+ * if it does not cross that.
+ */
+function garageGateGap(
+  g: GarageDef,
+  a: [number, number],
+  b: [number, number]
+): [number, number] | null {
+  const cos = Math.cos(g.yaw);
+  const sin = Math.sin(g.yaw);
+  const local = ([x, z]: [number, number]): [number, number] => [
+    (x - g.x) * cos - (z - g.z) * sin,
+    (x - g.x) * sin + (z - g.z) * cos,
+  ];
+  const p = local(a);
+  const q = local(b);
+  let from = 0;
+  let to = 1;
+  for (const [axis, low, high] of [[0, -6.5, 6.5], [1, 0, GARAGE_WAYS[g.id] ?? 0]] as const) {
+    const d = q[axis] - p[axis];
+    if (Math.abs(d) < 1e-6) {
+      if (p[axis] < low || p[axis] > high) return null;
+      continue;
+    }
+    const t0 = (low - p[axis]) / d;
+    const t1 = (high - p[axis]) / d;
+    from = Math.max(from, Math.min(t0, t1));
+    to = Math.min(to, Math.max(t0, t1));
+  }
+  return from < to ? [from, to] : null;
+}
+
 const MIKOLOW_GARAGES: readonly GarageDef[] = [
   { id: "garage_rybnicka_mader", name: "Auto Serwis Mader (ul. Rybnicka 4)", district: "downtown", x: -532.9, z: -239.5, yaw: -0.03 },
   { id: "garage_reymonta_adamus", name: "Mitsubishi-Serwis Adamus (ul. Reymonta)", district: "docks", x: -955.3, z: -508.4, yaw: 1.54 },
@@ -6744,6 +6785,36 @@ export function createMikolowMapDefinition(): MapDefinition {
     return runs;
   };
 
+  // Leave a gate where a fence would stand across the way from the street into a garage
+  const openGarageGates = (f: FenceDef): FenceDef[] => {
+    const runs: FenceDef[] = [];
+    let run: Array<[number, number]> = [];
+    const flush = (): void => {
+      if (run.length >= 2) runs.push({ ...f, points: run });
+      run = [];
+    };
+    f.points.forEach((b, i) => {
+      if (i === 0) {
+        run.push(b);
+        return;
+      }
+      const a = f.points[i - 1];
+      const gap = garages.map((g) => garageGateGap(g, a, b)).find((span) => span !== null);
+      if (gap) {
+        const at = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        if (gap[0] > 0.02) run.push(at(gap[0]));
+        else run = [];
+        flush();
+        if (gap[1] < 0.98) run.push(at(gap[1]), b);
+        else run.push(b);
+      } else {
+        run.push(b);
+      }
+    });
+    flush();
+    return runs;
+  };
+
   // The fences that lined the carriageways of the pedestrian streets would stand in people's way
   const isInPedestrianZone = (f: FenceDef): boolean =>
     f.points.some(([bx, bz], i) => {
@@ -6758,6 +6829,7 @@ export function createMikolowMapDefinition(): MapDefinition {
 
   const fences: FenceDef[] = [...baseFences, ...filteredBarriers]
     .flatMap(filterFenceAroundGarages)
+    .flatMap(openGarageGates)
     .filter((f) => !isInPedestrianZone(f));
 
   // Sidewalk pickup/dropoff spots: all 16 landmarks + real Polish street addresses
