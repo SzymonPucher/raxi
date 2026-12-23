@@ -11,6 +11,8 @@ import { Shop } from '../../shop/Shop';
 import { CarCondition } from '../../gameplay/CarCondition';
 import { Wallet } from '../../gameplay/Wallet';
 import { AVAILABLE_MAPS, MapId, getMapMeta } from '../../world/MapRegistry';
+import { powerPicture } from '../PowerPicture';
+import { powerCardFace } from './PowerCard';
 
 const MAP_ICONS: Record<MapId, string> = { mikolow: '⛪', czernica: '🌾' };
 
@@ -73,16 +75,12 @@ export interface ScreenCallbacks {
   onShopBackToWork(): void;
 }
 
-function formatStatPreview(power: PowerDef, pm: PowerManager): string {
-  if (!power.statMods || power.statMods.length === 0) return '';
-  const preview = pm.stats.previewWith(power.statMods);
-  const parts: string[] = [];
-  for (const [k, v] of Object.entries(preview)) {
-    if (!v) continue;
-    const shortKey = k.split('.')[1] ?? k;
-    parts.push(`${shortKey}: ${v.before.toFixed(2)} → ${v.after.toFixed(2)}`);
-  }
-  return parts.length > 0 ? `<div class="stat-preview">${parts.join(' • ')}</div>` : '';
+function powerPill(power: { id: string; name: string; icon: string }, stacks: number, note = ''): string {
+  return `<span class="power-pill">${powerPicture(power)}${power.name}${stacks > 1 ? ` ×${stacks}` : ''}${note}</span>`;
+}
+
+function slotButton(key: string, power: PowerDef | undefined): string {
+  return `<button class="raxi-btn slot-swap">${power ? powerPicture(power) : ''}Replace ${key}: ${power?.name ?? 'Empty'}</button>`;
 }
 
 const DEFAULT_FULLSCREEN_STATE: FullscreenState = {
@@ -526,10 +524,11 @@ export function renderDraftScreen(
       <div class="screen-panel narrow">
         <h2 style="font-family:var(--font-display);font-size:30px;color:var(--taxi-yellow);margin:0">REPLACE ACTIVE SLOT</h2>
         <div class="raxi-checker"></div>
-        <p class="screen-subtitle">Both active slots are full! Pick which ability to replace with <b>${pendingReplacePower.icon} ${pendingReplacePower.name}</b>:</p>
+        <p class="screen-subtitle">Both active slots are full! Pick which ability to replace with <b>${pendingReplacePower.name}</b>:</p>
+        <div class="slot-swap-new">${powerPicture(pendingReplacePower)}</div>
         <div class="btn-stack">
-          <button class="raxi-btn">Replace Slot Q: ${slot0?.def.icon ?? ''} ${slot0?.def.name ?? 'Empty'}</button>
-          <button class="raxi-btn">Replace Slot E: ${slot1?.def.icon ?? ''} ${slot1?.def.name ?? 'Empty'}</button>
+          ${slotButton('Q', slot0?.def)}
+          ${slotButton('E', slot1?.def)}
           <button class="raxi-btn danger">Cancel</button>
         </div>
       </div>
@@ -546,23 +545,11 @@ export function renderDraftScreen(
 
   const cardsHtml = allCards
     .map((p, idx) => {
-      const ownedStacks = powerManager.getStacks(p.id);
-      const stackTxt =
-        p.maxStacks > 1 ? `Stack ${ownedStacks}/${p.maxStacks}` : p.active ? 'ACTIVE ABILITY' : 'UNIQUE';
-      const tagsHtml = p.tags.map((t) => `<span class="tag-pill">${t}</span>`).join('');
-      const curseHtml = p.curse ? `<div class="power-card-curse">${p.curse.description}</div>` : '';
-      const preview = formatStatPreview(p, powerManager);
-
+      const label = p.rarity === 'cursed' ? "😈 DEVIL'S DEAL" : p.rarity;
       return `
-        <button class="power-card rarity-${p.rarity}" data-power-id="${p.id}">
+        <button class="power-card rarity-${p.rarity}" data-power-id="${p.id}" style="--deal:${idx}">
+          ${powerCardFace(p, powerManager, label)}
           <span class="power-card-key">${idx + 1}</span>
-          <div class="power-card-icon">${p.icon}</div>
-          <div class="power-card-rarity">${p.rarity === 'cursed' ? "😈 DEVIL'S DEAL" : p.rarity} • ${stackTxt}</div>
-          <div class="power-card-name">${p.name}</div>
-          <div class="power-card-desc">${p.description}</div>
-          ${curseHtml}
-          ${preview}
-          <div class="power-card-tags">${tagsHtml}</div>
         </button>
       `;
     })
@@ -573,7 +560,7 @@ export function renderDraftScreen(
       <h2 style="font-family:var(--font-display);font-size:36px;color:var(--taxi-yellow);margin:0;text-align:center">⚡ POWER DRAFT #${offer.draftNumber}</h2>
       <div class="raxi-checker"></div>
       <p class="screen-subtitle" style="text-align:center">Choose 1 power (Keys 1–${allCards.length} or ←/→ + Enter)</p>
-      <div class="draft-grid">${cardsHtml}</div>
+      <div class="draft-grid deal">${cardsHtml}</div>
       <div class="btn-row">
         <button class="raxi-btn" id="draft-reroll" ${rerollsRemaining <= 0 ? 'disabled' : ''}>🎲 REROLL (${rerollsRemaining} left)</button>
         <button class="raxi-btn" id="draft-skip">⏭️ SKIP (+${BALANCE.draftSkipTimeBonus}s TIME)</button>
@@ -618,10 +605,11 @@ export function renderShopScreen(
       <div class="screen-panel narrow">
         <h2 style="font-family:var(--font-display);font-size:30px;color:var(--taxi-yellow);margin:0">REPLACE ACTIVE SLOT</h2>
         <div class="raxi-checker"></div>
-        <p class="screen-subtitle">Replace which slot with <b>${params.pendingReplacePower.icon} ${params.pendingReplacePower.name}</b>?</p>
+        <p class="screen-subtitle">Replace which slot with <b>${params.pendingReplacePower.name}</b>?</p>
+        <div class="slot-swap-new">${powerPicture(params.pendingReplacePower)}</div>
         <div class="btn-stack">
-          <button class="raxi-btn">Replace Q: ${slot0?.def.icon ?? ''} ${slot0?.def.name ?? ''}</button>
-          <button class="raxi-btn">Replace E: ${slot1?.def.icon ?? ''} ${slot1?.def.name ?? ''}</button>
+          ${slotButton('Q', slot0?.def)}
+          ${slotButton('E', slot1?.def)}
           <button class="raxi-btn danger">Cancel</button>
         </div>
       </div>
@@ -650,18 +638,12 @@ export function renderShopScreen(
     .map((o) => {
       const price = shop.getEffectiveOfferPrice(o);
       const disabled = o.purchased || !wallet.canAfford(price) || powerManager.isMaxed(o.power.id);
-      const preview = formatStatPreview(o.power, powerManager);
-      const bmBadge = o.isBlackMarket ? '🕶️ BLACK MARKET • ' : '';
+      const label = `${o.isBlackMarket ? '🕶️ BLACK MARKET • ' : ''}${o.power.rarity}`;
+      const mood = o.purchased ? 'sold' : shop.specialPriceActive ? 'raised' : '';
       return `
         <button class="power-card rarity-${o.power.rarity}" data-offer="${o.offerId}" ${disabled ? 'disabled' : ''}>
-          <div class="power-card-icon">${o.power.icon}</div>
-          <div class="power-card-rarity">${bmBadge}${o.power.rarity}</div>
-          <div class="power-card-name">${o.power.name}</div>
-          <div class="power-card-desc">${o.power.description}</div>
-          ${preview}
-          <div style="font-family:var(--font-display);font-size:20px;color:${o.purchased ? '#888' : shop.specialPriceActive ? '#ff9100' : '#00e676'};margin-top:4px">
-            ${o.purchased ? 'SOLD' : `$${price}`}
-          </div>
+          ${powerCardFace(o.power, powerManager, label)}
+          <div class="power-card-price ${mood}">${o.purchased ? 'SOLD' : `$${price}`}</div>
         </button>
       `;
     })
@@ -674,10 +656,10 @@ export function renderShopScreen(
     )
     .join('');
 
-  const ownedIcons = powerManager
+  const ownedHtml = powerManager
     .getOwnedList()
-    .map((o) => `${o.def.icon} ${o.def.name}${o.stacks > 1 ? ` ×${o.stacks}` : ''}${o.cleansed ? ' (Cleansed)' : ''}`)
-    .join(' • ');
+    .map((o) => powerPill(o.def, o.stacks, o.cleansed ? ' (Cleansed)' : ''))
+    .join('');
 
   const specialPriceBanner = buildSpecialPriceBannerHtml(shop);
 
@@ -707,7 +689,7 @@ export function renderShopScreen(
         ${cleanseHtml}
       </div>
 
-      ${ownedIcons ? `<div style="margin-top:14px;font-size:12px;color:var(--text-muted)"><b>Owned:</b> ${ownedIcons}</div>` : ''}
+      ${ownedHtml ? `<div class="shop-section-title">ON YOUR TAXI</div><div class="power-pills">${ownedHtml}</div>` : ''}
 
       <div class="btn-row">
         <button class="raxi-btn" id="shop-leave">🚗 LEAVE GARAGE (STAY IN BREAK)</button>
@@ -754,11 +736,8 @@ export function renderShiftOver(
 ): HTMLElement[] {
   const activeMeta = getMapMeta(activeMapId);
   const powersHtml =
-    summary.powersTaken.length > 0
-      ? summary.powersTaken
-          .map((p) => `<span class="tag-pill" style="font-size:12px">${p.icon} ${p.name}${p.stacks > 1 ? ` ×${p.stacks}` : ''}</span>`)
-          .join(' ')
-      : '<span style="color:var(--text-muted)">None</span>';
+    summary.powersTaken.map((p) => powerPill(p, p.stacks)).join('') ||
+    '<span style="color:var(--text-muted)">None</span>';
 
   const top5 = highScores
     .slice(0, 5)
@@ -791,7 +770,8 @@ export function renderShiftOver(
         <div class="stat-box"><div class="stat-box-val">${summary.pedestriansExploded} / ${summary.ruleViolations}</div><div class="stat-box-label">Peds Boom / Rule Hits</div></div>
       </div>
 
-      <div style="margin:10px 0;font-size:13px"><b>Powers Taken:</b> ${powersHtml}</div>
+      <div class="shop-section-title">POWERS TAKEN</div>
+      <div class="power-pills">${powersHtml}</div>
 
       <table class="raxi-table">
         <thead><tr><th>Top Shifts</th><th>Map</th><th>Score</th><th>Deliveries</th><th>Seed</th></tr></thead>

@@ -9,7 +9,9 @@ import { PowerManager } from '../../powers/PowerManager';
 import { GameSettings } from '../../save/Storage';
 import { BlinkerSide } from '../../vehicle/ArcadeVehicle';
 import { findPedestrianArea, MapDefinition } from '../../world/mapData';
+import { powerPicture } from '../PowerPicture';
 import { Minimap } from './Minimap';
+import { Veils } from './Veils';
 
 export interface HUDUpdateData {
   shift: Shift;
@@ -91,6 +93,7 @@ export class HUD {
   private readonly vignetteEl: HTMLDivElement;
   private readonly speedlinesEl: HTMLDivElement;
   private readonly rainEl: HTMLDivElement;
+  private readonly veils: Veils;
 
   private readonly timerBox: HTMLDivElement;
   private readonly timerLabel: HTMLDivElement;
@@ -157,6 +160,7 @@ export class HUD {
     this.rainEl = document.createElement('div');
     this.rainEl.className = 'fx-rain';
     parent.append(this.vignetteEl, this.speedlinesEl, this.rainEl);
+    this.veils = new Veils(parent);
 
     this.root = document.createElement('div');
     this.root.className = 'hud-layer';
@@ -387,6 +391,7 @@ export class HUD {
   setVisible(visible: boolean): void {
     this.root.classList.toggle('visible', visible);
     if (!visible) {
+      this.veils.update(null);
       this.hideMobileFullscreenPrompt();
     }
   }
@@ -429,13 +434,19 @@ export class HUD {
     // Speedlines & Rain overlays
     this.speedlinesEl.classList.toggle('on', data.boosting || data.speedMs > 38);
     this.rainEl.classList.toggle('on', data.activeEvent?.kind === 'rain');
+    this.veils.update(powerManager);
 
     // Timer
     const rem = shift.timer.remaining;
     this.timerValue.textContent = rem.toFixed(1);
     this.timerBox.classList.toggle('low', !data.inBreakMode && rem <= BALANCE.lowTimeWarningSeconds);
-    this.timerBox.classList.toggle('frozen', data.inBreakMode);
-    this.timerLabel.textContent = data.inBreakMode ? 'FROZEN (BREAK)' : `TIER ${shift.tier} • SHIFT TIME`;
+    const snoozing = powerManager.getSlot('snooze_button')?.isActive === true;
+    this.timerBox.classList.toggle('frozen', data.inBreakMode || snoozing);
+    this.timerLabel.textContent = data.inBreakMode
+      ? 'FROZEN (BREAK)'
+      : snoozing
+        ? '😴 SNOOZING…'
+        : `TIER ${shift.tier} • SHIFT TIME`;
 
     // Banners
     if (data.activeEvent) {
@@ -479,17 +490,21 @@ export class HUD {
       this.draftProgressEl.innerHTML = `${dotsHtml} <span>next power</span>`;
     }
 
-    // Owned powers icons
+    // Owned powers: picture, stacks, and the counter of those that count something
     const owned = powerManager.getOwnedList();
     const powersHtml = owned
-      .map(
-        (o) =>
-          `<span class="hud-power-chip" title="${o.def.name}">${o.def.icon}${o.stacks > 1 ? `×${o.stacks}` : ''}</span>`
-      )
+      .map(({ def, stacks }) => {
+        const badge = def.badge?.(powerManager.getCounter(def.id));
+        return (
+          `<span class="hud-power-chip rarity-${def.rarity}" title="${def.name}">${powerPicture(def)}` +
+          `${stacks > 1 ? `<i class="stacks">×${stacks}</i>` : ''}${badge ? `<i class="badge">${badge}</i>` : ''}</span>`
+        );
+      })
       .join('');
     if (powersHtml !== this.lastPowersHtml) {
       this.lastPowersHtml = powersHtml;
       this.ownedPowersEl.innerHTML = powersHtml;
+      this.ownedPowersEl.classList.toggle('many', owned.length > 14);
     }
 
     // Fare panel(s)
@@ -736,19 +751,19 @@ export class HUD {
           return `<div class="hud-ability-slot"><span class="hud-ability-key">${keys[idx]}</span><span class="hud-ability-icon" style="opacity:0.25">—</span><span class="hud-ability-name">Empty</span></div>`;
         }
         const totalCd = Math.max(0.1, (slot.def.active?.cooldown ?? 1) * pm.stats.get('ability.cooldownMult'));
-        const cdFrac = slot.isActive ? 0 : Math.min(1, slot.cooldownRemaining / totalCd);
-        const cls = slot.isActive ? 'active' : slot.cooldownRemaining <= 0 ? 'ready' : '';
+        const wait = slot.isActive ? 0 : Math.min(1, slot.cooldownRemaining / totalCd);
+        const cls = slot.isActive ? 'active' : wait <= 0 ? 'ready' : 'waiting';
         const keyLabel = slot.powerId === 'nitro_tank' ? `${keys[idx]}/SHFT` : keys[idx];
         const statusTxt = slot.isActive
           ? `${slot.activeRemaining.toFixed(1)}s`
-          : slot.cooldownRemaining > 0
+          : wait > 0
             ? `${Math.ceil(slot.cooldownRemaining)}s`
             : slot.def.name;
         return `
-          <div class="hud-ability-slot ${cls}">
-            <div class="hud-ability-cd-fill" style="height:${Math.round(cdFrac * 100)}%"></div>
+          <div class="hud-ability-slot ${cls} rarity-${slot.def.rarity}">
+            ${powerPicture(slot.def)}
+            <div class="hud-ability-cd-fill" style="--wait:${Math.round(wait * 100)}%"></div>
             <span class="hud-ability-key">${keyLabel}</span>
-            <span class="hud-ability-icon">${slot.def.icon}</span>
             <span class="hud-ability-name">${statusTxt}</span>
           </div>
         `;
