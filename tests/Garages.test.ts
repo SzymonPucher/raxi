@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { setGarageName } from '../src/world/Garages';
 import { createMapById } from '../src/world/MapRegistry';
 
 const { readFileSync } = await vi.importActual<{ readFileSync(path: URL): Uint8Array }>('node:fs');
@@ -28,7 +30,7 @@ describe('Garages', () => {
   };
 
   it('has every part of the garage and every sign, with the colours the game reads', () => {
-    for (const name of ['Garage', 'GarageInside', 'GarageGlow', 'GarageFloor', 'GarageLines']) {
+    for (const name of ['Garage', 'GarageInside', 'GarageGlow', 'NameGarage', 'NameTaniArmani', 'GarageFloor', 'GarageLines']) {
       for (const part of partsOf(name)) expect(part.attributes.COLOR_0).toBeDefined();
     }
     for (const name of ['Pickup1', 'Pickup2', 'Pickup3', 'Dropoff', 'Repair']) {
@@ -39,6 +41,20 @@ describe('Garages', () => {
       expect(Math.abs(lowest)).toBeLessThan(0.05);
     }
     expect(partsOf('Garage').map((p) => gltf.materials[p.material].name)).toContain('Paint');
+  });
+
+  it('shows one name at a time', () => {
+    const root = new THREE.Group();
+    const [garage, taniArmani] = ['NameGarage', 'NameTaniArmani'].map((name) => {
+      const part = new THREE.Object3D();
+      part.name = name;
+      root.add(part);
+      return part;
+    });
+    setGarageName(root, false);
+    expect([garage.visible, taniArmani.visible]).toEqual([true, false]);
+    setGarageName(root, true);
+    expect([garage.visible, taniArmani.visible]).toEqual([false, true]);
   });
 
   it('keeps fences off the way from the street into every garage in Mikołów', () => {

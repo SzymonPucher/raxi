@@ -58,7 +58,7 @@ All people share two skeletons, `man` and `woman`, with the same movements. Part
 python blender/build_garage.py                                 # rebuild from the script (pip install bpy; overwrites garage.blend)
 blender -b blender/garage.blend -P blender/export_garage.py    # export after editing garage.blend by hand
 ```
-`src/world/Garages.ts` puts the garages on the map, lays their floors on the terrain and holds the wall colours. `src/fx/StopMarker.ts` draws the markers: the sign, the light on the ground (as wide as the area where stopping counts) and the beam.
+`src/world/Garages.ts` puts the garages on the map, lays their floors on the terrain and holds the wall colours. `src/fx/StopMarker.ts` draws the markers: the sign, the light on the ground (as wide as the area where stopping counts) and the beam. The garages are called GARAGE; authorized accounts can switch the name to TANI ARMANI in the Restricted settings.
 
 ### Main square (Mikołów)
 Rynek, ul. Jana Pawła II and ul. Krakowska are car-free, as in the real town. `blender/build_main_square.py` builds their paving, fountain, lamps, benches, trees, cafés and shopfronts. It writes `blender/main_square.blend`, `src/assets/models/main_square.glb` and the pictures in `src/assets/textures`:

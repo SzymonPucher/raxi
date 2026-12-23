@@ -42,6 +42,7 @@ import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { VehicleStats } from '../vehicle/VehicleStats';
 import { VehicleVisual } from '../vehicle/VehicleVisual';
 import { buildWorld, loadWorldAssets } from '../world/buildWorld';
+import { setGarageName } from '../world/Garages';
 import { CityBuildResult, SkyLight } from '../world/CityBuilder';
 import { MapDefinition } from '../world/mapData';
 import { MapId, createMapById } from '../world/MapRegistry';
@@ -319,6 +320,7 @@ export class Game {
     this.applySettings(this.storage.settings);
     this.restrictedAuth.subscribe((authState) => {
       this.audio.setSpecialSoundsEnabled(this.isSpecialFareSoundsActive());
+      this.updateGarageName();
       if (this.ui.activeScreen === 'settings') {
         this.ui.showSettings(this.storage.settings, authState);
       }
@@ -411,6 +413,7 @@ export class Game {
     this.physics = new PhysicsWorld();
     this.map = createMapById(mapId);
     this.city = buildWorld(this.map, this.physics);
+    this.updateGarageName();
     this.garageMarkers = this.map.garages.map((g) => {
       const { heightMap } = this.map;
       const marker = new StopMarker('garage', 'Repair', GARAGE_COLOR, (x, z) => heightMap.sample(x, z));
@@ -508,10 +511,20 @@ export class Game {
     return this.restrictedAuth.isAuthorized() && this.storage.settings.specialFareSounds;
   }
 
+  private updateGarageName(): void {
+    setGarageName(
+      this.city.root,
+      this.restrictedAuth.isAuthorized() && this.storage.settings.taniArmaniSign
+    );
+  }
+
   private applySettings(patch: Partial<GameSettings>): void {
     const safePatch: Partial<GameSettings> = { ...patch };
     if ('specialFareSounds' in safePatch && !this.restrictedAuth.isAuthorized()) {
       delete safePatch.specialFareSounds;
+    }
+    if ('taniArmaniSign' in safePatch && !this.restrictedAuth.isAuthorized()) {
+      delete safePatch.taniArmaniSign;
     }
     this.storage.updateSettings(safePatch);
     const s = this.storage.settings;
@@ -519,6 +532,7 @@ export class Game {
 
     this.audio.setVolumes(s.masterVolume, s.sfxVolume);
     this.audio.setSpecialSoundsEnabled(this.isSpecialFareSoundsActive());
+    this.updateGarageName();
     this.chaseCam.shakeEnabled = s.cameraShake;
     this.ui.hud.setVignette(preset.vignette);
     this.fx.setMaxParticles(preset.maxParticles);

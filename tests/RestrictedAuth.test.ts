@@ -285,4 +285,21 @@ describe('Settings Restricted section HTML gating', () => {
     expect(restrictedIdx).toBeGreaterThan(-1);
     expect(specialIdx).toBeGreaterThan(restrictedIdx);
   });
+
+  it('offers the Tani Armani garage sign only when authorized, off by default', () => {
+    const state = (status: RestrictedAuthState['status']): RestrictedAuthState => ({
+      status,
+      email: status === 'signed_out' ? null : 'someone@example.com',
+      name: null,
+      expiresAt: null,
+      configured: true,
+      error: null,
+    });
+    expect(DEFAULT_SETTINGS.taniArmaniSign).toBe(false);
+    const on = { ...DEFAULT_SETTINGS, taniArmaniSign: true };
+    expect(buildSettingsPanelHtml(on, state('authorized'))).toMatch(/id="s-tani-armani"[^>]*>ON</);
+    for (const status of ['signed_out', 'unauthorized'] as const) {
+      expect(buildSettingsPanelHtml(on, state(status))).not.toContain('s-tani-armani');
+    }
+  });
 });

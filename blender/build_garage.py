@@ -12,6 +12,8 @@ in and out at both ends. Its objects:
   Garage        walls, roof and everything outside. The material Paint gets a colour per garage
   GarageInside  the workshop, which the game shows lit by its lamps
   GarageGlow    lamps and lettering that shine by themselves
+  NameGarage    the name over both entrances. NameTaniArmani replaces it when a player turns that
+                on in the restricted settings
   GarageFloor   concrete, laid on the terrain by the game; GarageLines is the paint on it
 
 The signs Pickup1..3 (one to three dots: short, medium or long trip), Dropoff and Repair stand with
@@ -507,7 +509,6 @@ def glow():
     v = Vehicle('GarageGlow')
     for facing in ('front', 'back'):
         side = Side(v, facing, D)
-        side.text(0, EAVES + 0.11, 0.74, 'TANI ARMANI', 'GlowYellow', w=0.23, depth=0.07, bold=0.022, spacing=1.06)
         for u in (-3, -1, 1, 3):
             v.lathe([(0, -0.05), (0.08, -0.03), (0.09, 0.02), (0, 0.03)], 'Glow', centre=side.p(u, EAVES + 1.31, 0.64), axis='y', segs=10)
     front = Side(v, 'front', D)
@@ -518,6 +519,13 @@ def glow():
     for z in (-3, 0, 3):
         for x in (-2.4, 2.4):
             block(v, x - 1.1, x + 1.1, EAVES - 0.2, EAVES - 0.08, z - 0.09, z + 0.09, 'Glow', bevel=0.02)
+    return v.bake(own_materials=(), ao_strength=0.0, samples=1)
+
+
+def name_sign(part, words, spacing):
+    v = Vehicle(part)
+    for facing in ('front', 'back'):
+        Side(v, facing, D).text(0, EAVES + 0.11, 0.74, words, 'GlowYellow', w=0.23, depth=0.07, bold=0.022, spacing=spacing)
     return v.bake(own_materials=(), ao_strength=0.0, samples=1)
 
 
@@ -678,6 +686,8 @@ def finish_flag(side):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     outside(), inside(), glow(), floor(), lines()
+    name_sign('NameGarage', 'GARAGE', 1.3)
+    name_sign('NameTaniArmani', 'TANI ARMANI', 1.06).hide_set(True)
     signs = [pin(f'Pickup{n}', False, hailing, dots=n) for n in (1, 2, 3)]
     signs.append(pin('Dropoff', False, finish_flag))
     signs.append(pin('Repair', True, lambda s: spanner(s, 0, HEAD, 1.5, 'Ink', 0.28, 0.36)))
