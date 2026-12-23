@@ -64,14 +64,17 @@ const FORGET_DISTANCE = 170;
 /** Changes of speed in m/s: below the first a blow is not worth a mention, above the second it bleeds. */
 const HARMLESS = 2.2;
 const BLEEDS = 4;
-/** A blow like this tears off a lower arm or leg: once in four hits at 100 km/h, hardly ever below 90. */
-const TEARS = 38;
+/** A blow like this tears off a lower arm or leg: once in eight hits at 100 km/h, in every second at 120. */
+const TEARS = 42;
 const LIMBS = [PARTS.indexOf('shinL'), PARTS.indexOf('shinR'), PARTS.indexOf('foreArmL'), PARTS.indexOf('foreArmR')];
 const GRAVITY = 9.81;
 /** Air holds a falling body back by this much times its speed squared. */
 const AIR_DRAG = 0.0045;
 /** Bodies go over the roof but never sky-high: about a metre above where they were hit. */
 const MAX_RISE = 4.4;
+/** A part of a body gets this many times as fast as the taxi that hits it at most, or this fast in m/s. */
+const MAX_WHIP = 1.7;
+const SLOW = 8;
 /** Half the length and width of the taxi, and how close it has to come to disturb a body. */
 const TAXI_LENGTH = 2.43;
 const TAXI_WIDTH = 0.93;
@@ -96,6 +99,8 @@ export class Casualties {
   readonly lying: Array<{ x: number; z: number }> = [];
   private readonly shell: TaxiShell;
   private readonly blows: Blow[] = [];
+  /** How fast the taxi went into the current step. */
+  private taxiPace = 0;
 
   constructor(
     private readonly physics: PhysicsWorld,
@@ -139,6 +144,7 @@ export class Casualties {
   /** Call right before a physics step. */
   beforeStep(vehicle: ArcadeVehicle, dt: number): void {
     const { x, z } = vehicle.currPosition;
+    this.taxiPace = vehicle.speed;
     let near = false;
     for (const casualty of this.all) {
       const { limp } = casualty;
@@ -191,7 +197,7 @@ export class Casualties {
       casualty.age += dt;
       if (casualty.doll) {
         this.rollOver(casualty, casualty.doll, vehicle);
-        this.follow(casualty, casualty.doll, dt);
+        this.follow(casualty, casualty.doll, vehicle, dt);
       }
       this.soak(casualty, dt);
     }
@@ -256,8 +262,12 @@ export class Casualties {
     for (const p of [person, ...torn.values()]) this.crowd.paintWounds(p, soaked);
   }
 
-  private follow(casualty: Casualty, doll: Ragdoll, dt: number): void {
+  private follow(casualty: Casualty, doll: Ragdoll, vehicle: ArcadeVehicle, dt: number): void {
     const { limp, speeds, sore, crushed } = casualty;
+    const { x, z } = vehicle.currPosition;
+    const near = Math.hypot(limp.now[0] - x, limp.now[2] - z) < 6;
+    const whip = near ? this.taxiPace * MAX_WHIP : 0;
+    doll.calm(Math.max(SLOW, casualty.pace + GRAVITY * dt, whip), limp.now, dt);
     const rise = doll.rise();
     if (rise > MAX_RISE) doll.holdDown(rise - MAX_RISE);
     doll.read(limp.now);

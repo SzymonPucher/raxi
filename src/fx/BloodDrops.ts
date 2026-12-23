@@ -95,10 +95,11 @@ export class BloodDrops {
       speed.fromArray(state, o + 3);
       const fast = speed.length();
       const radius = state[o + 6];
-      // Fast drops are drawn out into threads
+      // Fast drops are drawn out into threads, which makes them thinner
       const stretch = 1 + Math.min(6, fast * 0.42);
+      const thin = radius * stretch ** -0.35;
       turn.setFromUnitVectors(UP, speed.divideScalar(fast || 1));
-      matrix.compose(place.fromArray(state, o), turn, size.set(radius, radius * stretch, radius));
+      matrix.compose(place.fromArray(state, o), turn, size.set(thin, radius * stretch, thin));
       drops.setMatrixAt(i, matrix);
     }
     if (drops.count > 0 || this.count > 0) drops.instanceMatrix.needsUpdate = true;

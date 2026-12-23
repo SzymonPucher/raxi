@@ -165,14 +165,17 @@ function createStainMaterial(shapes: THREE.Texture): THREE.MeshPhongMaterial {
         /* glsl */ `#include <color_fragment>
         float height = texture2D(bloodShapes, vCell).r;
         float rim = 1.0 - vLook.x;
-        float blur = fwidth(height) * 0.8 + 0.01;
+        float detail = fwidth(height);
+        float blur = detail * 0.8 + 0.01;
         float cover = smoothstep(rim - blur, rim + blur, height);
         if (cover * vLook.y < 0.02) discard;
         float thick = clamp((height - rim) * 4.5, 0.0, 1.0) * vLook.y;
         diffuseColor.rgb = mix(vec3(0.17, 0.009, 0.007), vec3(0.05, 0.0014, 0.0016), thick);
         diffuseColor.a = cover * vLook.y;
         // What was wiped or rolled out thin is dull
-        float wet = smoothstep(0.8, 0.95, vLook.y);`
+        float wet = smoothstep(0.8, 0.95, vLook.y);
+        // Drops of a few pixels are too small to show how they bulge
+        float relief = wet * (1.0 - smoothstep(0.025, 0.09, detail));`
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -181,20 +184,21 @@ function createStainMaterial(shapes: THREE.Texture): THREE.MeshPhongMaterial {
           // The rim of a pool is rounded, which is where wet blood catches the light
           vec3 px = dFdx(-vViewPosition);
           vec3 py = dFdy(-vViewPosition);
-          vec2 slope = vec2(dFdx(thick), dFdy(thick)) * 0.03 * wet;
+          vec2 slope = vec2(dFdx(thick), dFdy(thick)) * 0.03 * relief;
           vec3 r1 = cross(py, normal);
           vec3 r2 = cross(normal, px);
           float det = dot(px, r1);
           vec3 grad = sign(det) * (slope.x * r1 + slope.y * r2);
+          grad *= min(1.0, 0.7 * abs(det) / max(length(grad), 1e-12));
           normal = normalize(abs(det) * normal - grad);
         }`
       )
-      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength = wet * thick;')
+      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength = relief * thick;')
       .replace(
         '#include <opaque_fragment>',
         /* glsl */ `// A thin film of sky on what is wet
         float glance = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
-        outgoingLight += vec3(0.30, 0.36, 0.42) * glance * thick * wet * 0.32;
+        outgoingLight += vec3(0.30, 0.36, 0.42) * glance * thick * relief * 0.32;
         #include <opaque_fragment>`
       );
   };

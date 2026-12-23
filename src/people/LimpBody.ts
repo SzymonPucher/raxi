@@ -31,6 +31,8 @@ export class LimpBody {
   private readonly before: Float32Array;
   private readonly drawn = new Float32Array(COUNT * PART_NUMBERS);
   private readonly cuts: Cut[] = [];
+  /** Parts that do not hang on their parent any more. */
+  private readonly loose: Set<number>;
   /** Limbs that came off. They go by the numbers of this body and are drawn as bodies of their own. */
   private readonly pieces: LimpBody[] = [];
   private changed = true;
@@ -44,6 +46,7 @@ export class LimpBody {
   ) {
     this.now = whole?.now ?? new Float32Array(COUNT * PART_NUMBERS);
     this.before = whole?.before ?? new Float32Array(COUNT * PART_NUMBERS);
+    this.loose = whole?.loose ?? new Set();
   }
 
   /** Call with the pose in `now` before the next step changes it. */
@@ -62,6 +65,7 @@ export class LimpBody {
   /** Takes a lower arm or leg off at its joint, and returns it. */
   split(part: number, rig: Rig): LimpBody {
     const { parent } = this.figure.parts[part];
+    this.loose.add(part);
     const gone = bonesFrom(this.figure, rig, part);
     this.cuts.push({ bones: gone, part: parent, at: this.stumpOf(parent, part) });
     const piece = new LimpBody(this.figure, this.scale, part, this);
@@ -140,11 +144,11 @@ export class LimpBody {
     figure.parts.forEach((part, i) => {
       const o = i * PART_NUMBERS;
       turns[i].fromArray(drawn, o + 3).normalize().multiply(part.neutral);
-      shifts[i]
-        .fromArray(drawn, o)
-        .sub(root)
-        .divideScalar(scale)
-        .sub(point.copy(part.pivot).applyQuaternion(turns[i]));
+      // A hard blow pulls the joints apart for a moment. Skin would stretch, so parts are drawn where
+      // they hang on their parent, which comes earlier in the list
+      if (part.parent < 0 || this.loose.has(i)) shifts[i].fromArray(drawn, o).sub(root).divideScalar(scale);
+      else shifts[i].copy(part.pivot).applyQuaternion(turns[part.parent]).add(shifts[part.parent]);
+      shifts[i].sub(point.copy(part.pivot).applyQuaternion(turns[i]));
     });
     for (let i = 0; i < rig.names.length; i++) {
       const { part, other, bend, about } = figure.followers[i];

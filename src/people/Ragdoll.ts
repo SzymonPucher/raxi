@@ -39,6 +39,8 @@ const STIFFNESS = 9;
 const TENSE = 90;
 const LIMP = 3;
 const TENSE_SECONDS = 1;
+/** Limbs do not whirl faster than this, in rad/s. */
+const MAX_SPIN = 60;
 
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -477,6 +479,26 @@ export class Ragdoll {
       const v = body.linvel();
       body.setLinvel({ x: v.x, y: v.y - speed, z: v.z }, true);
     }
+  }
+
+  /**
+   * Holds parts back that got faster than `fastest`. A body that is squeezed between the taxi and a wall
+   * would otherwise shoot out like a bar of soap.
+   * @param before place and turn of every part before the last step of `dt` seconds
+   */
+  calm(fastest: number, before: Float32Array, dt: number): void {
+    this.bodies.forEach((body, i) => {
+      const w = body.angvel();
+      const spin = Math.hypot(w.x, w.y, w.z) / MAX_SPIN;
+      if (spin > 1) body.setAngvel({ x: w.x / spin, y: w.y / spin, z: w.z / spin }, true);
+      const v = body.linvel();
+      const over = Math.hypot(v.x, v.y, v.z) / fastest;
+      if (over <= 1) return;
+      const [x, y, z] = [v.x / over, v.y / over, v.z / over];
+      const o = i * PART_NUMBERS;
+      body.setLinvel({ x, y, z }, true);
+      body.setTranslation({ x: before[o] + x * dt, y: before[o + 1] + y * dt, z: before[o + 2] + z * dt }, true);
+    });
   }
 
   /** Copies place and turn of every part. */
