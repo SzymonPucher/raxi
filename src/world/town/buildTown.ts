@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CG } from '../../physics/collisionGroups';
 import { PhysicsWorld } from '../../physics/PhysicsWorld';
 import { ROAD_SURFACE_LIFT, VehicleModelName, getVehicleModel } from '../../vehicle/VehicleModels';
-import { CityBuildResult, buildGarages, buildRamps, createRoadWorks } from '../CityBuilder';
+import { buildGarages, updateGarageVisibility } from '../Garages';
+import { CityBuildResult, buildRamps, createRoadWorks } from '../CityBuilder';
 import { WorldArea } from '../HeightMap';
 import { MapDefinition } from '../mapData';
 import { BREAKABLE_CENTRE, OwnProps, PropsManager } from '../Props';
@@ -77,7 +78,7 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
   const sight = new Sight();
 
   root.add(buildRamps(map.ramps, map, textures, physics));
-  const { group: garages, beams: garageBeams } = buildGarages(map.garages, map, physics);
+  const garages = buildGarages(map.garages, map, physics);
   root.add(garages);
 
   const props = new PropsManager(map, physics, looseParts(assets, data, scenery, materials.solid));
@@ -91,13 +92,13 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
     chunks: [],
     props,
     textures,
-    garageBeams,
     roadWorksBarricades,
     fogColor: SKY_HAZE,
     // Pavements and pale walls brighten the shaded side of the houses.
     skyLight: { sky: 0xdfeffa, ground: 0x9c967f, strength: 1.0 },
     updateVisibility(x, z, drawDistance, _shadowRange, view) {
       updateDistanceCulling(culled, x, z, drawDistance);
+      updateGarageVisibility(garages, x, z, drawDistance, shadowRange);
       const reach = (LOOSE_RANGE * drawDistance) / 620;
       for (const prop of props.group.children) {
         prop.visible = Math.hypot(prop.position.x - x, prop.position.z - z) < reach;

@@ -52,6 +52,14 @@ blender -b blender/people.blend -P blender/export_people.py  # export after edit
 ```
 All people share two skeletons, `man` and `woman`, with the same movements. Parts with the material `Skin`, `Hair`, `Top` or `Bottom` get their colours in the game; who wears what is in `src/people/cast.ts`. `src/people/Crowd.ts` moves and draws everyone. `scripts/people-shots.mjs` takes pictures of the models and of each movement.
 
+### Garages and markers
+`blender/build_garage.py` builds the garage and the signs that float over passengers, destinations and garages. It writes `blender/garage.blend` and `src/assets/models/garage.glb`:
+```bash
+python blender/build_garage.py                                 # rebuild from the script (pip install bpy; overwrites garage.blend)
+blender -b blender/garage.blend -P blender/export_garage.py    # export after editing garage.blend by hand
+```
+`src/world/Garages.ts` puts the garages on the map, lays their floors on the terrain and holds the wall colours. `src/fx/StopMarker.ts` draws the markers: the sign, the light on the ground (as wide as the area where stopping counts) and the beam.
+
 ### Main square (Mikołów)
 Rynek, ul. Jana Pawła II and ul. Krakowska are car-free, as in the real town. `blender/build_main_square.py` builds their paving, fountain, lamps, benches, trees, cafés and shopfronts. It writes `blender/main_square.blend`, `src/assets/models/main_square.glb` and the pictures in `src/assets/textures`:
 ```bash

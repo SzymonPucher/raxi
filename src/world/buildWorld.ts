@@ -8,6 +8,7 @@ import surfacesUrl from '../assets/czernica/surfaces.webp?url';
 import townUrl from '../assets/czernica/town.pack?url';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { CityBuildResult, buildCity } from './CityBuilder';
+import { loadGarageModels } from './garageModels';
 import { loadLandmarkModels } from './landmarkModels';
 import { loadMainSquareModel } from './MainSquare';
 import { MapDefinition, MapId } from './mapData';
@@ -20,9 +21,10 @@ let czernica: TownAssets | undefined;
 /** Downloads the models of a map. Must finish before the map is built. */
 export async function loadWorldAssets(mapId: MapId): Promise<void> {
   if (mapId === 'mikolow') {
-    await Promise.all([loadLandmarkModels(), loadMainSquareModel()]);
+    await Promise.all([loadGarageModels(), loadLandmarkModels(), loadMainSquareModel()]);
     return;
   }
+  await loadGarageModels();
   czernica ??= await loadTownAssets(
     {
       town: townUrl,

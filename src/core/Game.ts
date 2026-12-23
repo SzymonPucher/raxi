@@ -10,6 +10,7 @@ import { Loop } from './Loop';
 import { Rng } from './Rng';
 import { DebugPanel } from '../debug/DebugPanel';
 import { applyShaderTweaks } from './ShaderTweaks';
+import { GARAGE_COLOR, StopMarker } from '../fx/StopMarker';
 import { EffectsManager } from '../fx/EffectsManager';
 import {
   ActiveFare,
@@ -76,6 +77,8 @@ function disposeObject3D(root: THREE.Object3D): void {
 }
 
 /** Unless the map brings a sky of its own. */
+/** Fits between the walls; stopping counts a little further out as well (BALANCE.garageRadius). */
+const GARAGE_MARKER_RADIUS = 3.7;
 const DEFAULT_FOG_COLOR = 0x9bd4f8;
 const DEFAULT_SKY_LIGHT: SkyLight = { sky: 0xd9f2ff, ground: 0x5c6b4d, strength: 0.85 };
 
@@ -126,6 +129,7 @@ export class Game {
   private rng = new Rng(1);
   private specialFareRng = new Rng(1);
   private timeSec = 0;
+  private garageMarkers: StopMarker[] = [];
   private stateTimer = 0;
   private lowTimeTickAccum = 0;
   private blinkerTickAccum = 0;
@@ -407,6 +411,13 @@ export class Game {
     this.physics = new PhysicsWorld();
     this.map = createMapById(mapId);
     this.city = buildWorld(this.map, this.physics);
+    this.garageMarkers = this.map.garages.map((g) => {
+      const { heightMap } = this.map;
+      const marker = new StopMarker('garage', 'Repair', GARAGE_COLOR, (x, z) => heightMap.sample(x, z));
+      marker.place(g.x, heightMap.sample(g.x, g.z), g.z, GARAGE_MARKER_RADIUS);
+      this.city.root.add(marker.group);
+      return marker;
+    });
     this.scene.add(this.city.root);
     this.fog.color.set(this.city.fogColor ?? DEFAULT_FOG_COLOR);
     const light = this.city.skyLight ?? DEFAULT_SKY_LIGHT;
@@ -924,7 +935,11 @@ export class Game {
           })),
       this.rng,
       this.timeSec,
-      !inBreak
+      !inBreak,
+      {
+        radius: this.stats.get('pickup.radius'),
+        open: this.shift.activeFares.length < this.maxFares(),
+      }
     );
     this.processPedestrianImpacts(pedRes, inBreak);
 
@@ -1298,7 +1313,7 @@ export class Game {
     this.stopProgress = 0;
     this.stopLabel = '';
     const maxStopSpd = this.stats.get('pickup.maxSpeed');
-    const maxFares = this.powerManager.has('double_booking') ? 2 : 1;
+    const maxFares = this.maxFares();
 
     // Check pickups if cab has room
     if (this.shift.activeFares.length < maxFares) {
@@ -1905,6 +1920,10 @@ export class Game {
     this.ui.showShiftOver(summary, isNewBest, this.storage.highScores, this.activeMapId);
   }
 
+  private maxFares(): number {
+    return this.powerManager.has('double_booking') ? 2 : 1;
+  }
+
   private debugSpawnPassenger(type: PassengerTypeId): void {
     const wp = this.spawner.spawnForcedType(
       type,
@@ -1999,9 +2018,10 @@ export class Game {
       this.fx.update(realDt, this.vehicle, this.shift.condition.condition);
     }
     this.city.update?.(this.timeSec);
-    for (const beam of this.city.garageBeams) {
-      beam.visible = this.state === 'Break' || this.state === 'Driving' || this.state === 'MainMenu';
-      beam.rotation.y = this.timeSec * 0.8;
+    // Garages only open during a break; until then their markers stay in the background
+    const inBreakMode = this.state === 'Break';
+    for (const marker of this.garageMarkers) {
+      marker.update(this.timeSec, vp.x, vp.z, inBreakMode || !inWorld, inWorld ? 1 : 0);
     }
 
     // Audio engine update
