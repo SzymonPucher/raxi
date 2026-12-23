@@ -138,7 +138,7 @@ const FENCES = new Set(['concrete', 'concrete_arch', 'concrete_plain', 'gabion',
 /** Wire fences, of which only the posts are left to see further off. */
 const WIRE = new Set(['mesh', 'mesh_green', 'panel_mesh']);
 /** Tall or bulky things that would leave a gap in the distance. */
-const TALL = new Set(['pole_power', 'pole_low', 'pole_lamp', 'pylon', 'rail_mast', 'lamp_street', 'lamp_modern', 'radio_mast', 'shelter_stone', 'shelter_glass', 'flagpole', 'crossing_gate', 'crossing_signal', 'sign_town', 'sign_town_jeszkowice', 'goal']);
+const TALL = new Set(['pole_power', 'pole_low', 'pole_lamp', 'pylon', 'rail_mast', 'lamp_street', 'lamp_modern', 'lamp_bent', 'radio_mast', 'shelter_stone', 'shelter_glass', 'flagpole', 'crossing_gate', 'crossing_signal', 'sign_town', 'sign_town_jeszkowice', 'goal']);
 const SOLID_DETAILS = new Set(['balcony', 'balcony_block', 'porch', 'canopy', 'chimney', 'chimney_brick', 'dormer', 'steps', 'planter', 'topiary', 'trampoline', 'woodpile', 'truck_sleeper', 'parcel_lockers', 'trailer_box', 'trailer_farm', 'ibc_tank', 'pallet_bricks', 'pallet_blocks']);
 /** Pots and trays of the garden centre: they stand close together, so they cast shadows only nearby. */
 const POTTED = /^(pot|tray)_|^(hydrangea|fountain_grass|flower_box)$/;
@@ -147,10 +147,10 @@ const POTTED = /^(pot|tray)_|^(hydrangea|fountain_grass|flower_box)$/;
 const FLAT_WINDOWS = new Set(['win_double', 'win_wide', 'win_terrace', 'win_small', 'win_tall', 'win_strip']);
 
 /** Fences and gates that lose their narrow sides further off. */
-const FRONT_ONLY = new Set(['picket_wood', 'picket_metal', 'gate_bars', 'gate_slats', 'wicket', 'slats', 'security']);
+const FRONT_ONLY = new Set(['picket_wood', 'picket_metal', 'gate_bars', 'gate_slats', 'wicket', 'slats', 'slats_upright', 'security']);
 
 function partRule(part: string): PartRule {
-  if (part === 'tuft' || part === 'litter') return { range: 62 };
+  if (part === 'tuft' || part === 'litter' || part === 'dandelions') return { range: 62 };
   if (part === 'crop_row' || part === 'tyre') return { range: 95 };
   if (part === 'corn') return { range: 210 };
   if (part.startsWith('lm_')) return { range: Infinity, castShadow: true, large: true };
@@ -160,6 +160,9 @@ function partRule(part: string): PartRule {
   }
   if (WIRE.has(part)) return { range: 75, simpler: [{ part: `${part}_far`, range: 270 }] };
   if (part === 'hedge') return { range: 75, simpler: [{ part: 'hedge_far', range: 270 }], castShadow: true, shadowPart: 'hedge_far' };
+  if (part === 'concrete_baluster') {
+    return { range: 45, simpler: [{ part: 'concrete_baluster_far', range: 270 }], castShadow: true, shadowPart: 'concrete_baluster_far' };
+  }
   if (POTTED.test(part)) return { range: 130, castShadow: true };
   if (FRONT_ONLY.has(part)) return { range: 60, simpler: [{ part: `${part}_far`, range: 270 }], castShadow: part !== 'security' };
   if (FENCES.has(part)) return { range: 270, castShadow: true };

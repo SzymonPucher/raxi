@@ -290,43 +290,47 @@ def bus_shelter_centre(k):
 
 @model
 def brick_barn(k):
-    """Old brick barn with patches of plaster, arched twin windows and a brown tile roof."""
-    m = k.m
-    top = 4.4
-
-    def openings(wall):
-        if abs(wall.nz) > 0.9:
-            c = wall.length / 2
-            for d in (-0.62, 0.62):
-                k.window(wall, c + d, 5.0, 'win_arch')
-            if wall.nz > 0:
-                k.window(wall, c, -0.4, 'gate_hall', '5b4634')
-        else:
-            k.row(wall, 1.6, 3.4, 'win_small', '4c3a2c')
+    """Old brick barn, gable to the street: patches of plaster, an arched twin window, a brown tile roof."""
+    m, top = k.m, 3.3
     x0, z0, x1, z1 = k.shape.bounds
-    slope = math.tan(math.radians(31))
     for w in walls_of(k.shape):
         wall = Wall(*w[:4])
-        openings(wall)
+        c = wall.length / 2
         outline = [(0, -DOWN), (wall.length, -DOWN), (wall.length, top), (0, top)]
-        if abs(wall.nz) > 0.9:
-            outline = [*outline[:3], (wall.length / 2, top + wall.length / 2 * slope), (0, top)]
+        if abs(wall.nx) > 0.9:
+            k.window(wall, c, top + 0.45, 'win_arch')
+            outline.insert(3, (c, top + c))
+        else:
+            east = k.frame.cos * wall.nx - k.frame.sin * wall.nz > 0
+            k.row(wall, 1.5, 3.4, 'win_small', '4c3a2c', skip=(4,) if east else (2,))
+            if not east:
+                k.window(wall, c, -0.1, 'garage_door', '5b4634')
+        holes = unary_union(wall.holes).buffer(0.12)
         wall.draw(m, outline, [(99, 'Brick', '9d5a43')])
         # What is left of the plaster: ragged islands, more of them low on the wall.
         noise = np.random.default_rng(int(wall.length * 10) + int(wall.nx * 3 + wall.nz * 5) + 20)
-        cell, cols, rows = 0.2, int(wall.length / 0.2), int(top / 0.2)
+        cell, cols, rows = 0.2, int(wall.length / 0.2), int((top + 2.4 * (abs(wall.nx) > 0.9)) / 0.2)
         field = gaussian_filter(noise.random((rows, cols)), 3.2) + 0.35 * gaussian_filter(noise.random((rows, cols)), 1.0)
         field = (field - field.mean()) / field.std() - np.linspace(-0.35, 0.75, rows)[:, None]
-        left = [box(c * cell, j * cell - 0.3, (c + 1) * cell + 0.01, (j + 1) * cell - 0.29) for j, c in zip(*np.nonzero(field > 0.62))]
-        island = unary_union(left).buffer(0.13).buffer(-0.2).buffer(0.07).simplify(0.04)
-        if abs(wall.nz) > 0.9:
-            island = island.difference(box(wall.length / 2 - 2.2, -1, wall.length / 2 + 2.2, 3.8))
+        left = [box(i * cell, j * cell - 0.3, (i + 1) * cell + 0.01, (j + 1) * cell - 0.29) for j, i in zip(*np.nonzero(field > 0.5))]
+        island = unary_union(left).buffer(0.13).buffer(-0.2).buffer(0.07).simplify(0.04).difference(holes)
+        inside = shapely.Polygon(outline).buffer(-0.06)
         for inset, colour, out in ((0.0, '9b8872', 0.02), (0.07, 'aa9a85', 0.032)):
             m.paint('Plaster', colour)
-            for part in shapely.get_parts(island.buffer(-inset).intersection(box(0.05, -0.5, wall.length - 0.05, top - 0.1))):
+            for part in shapely.get_parts(island.buffer(-inset).intersection(inside)):
                 if part.geom_type == 'Polygon' and part.area > 0.05:
                     m.flat(part, lambda a, b, wall=wall, out=out: wall.at(a, b, out), 1)
-    k.gable((x0, z0, x1, z1), False, top, 31, ('RoofTile', '6e4636'), '5a4030', walls=('Brick', '9d5a43'), overhang=0.35)
+        # A course of bricks stands out at the height of the loft floor.
+        m.place(*wall.at(c, 2.5), wall.yaw)
+        m.paint('Brick', '7d4635')
+        m.box(-c, 0.0, 0.0, c, 0.15, 0.045, 'b')
+        if abs(wall.nz) > 0.9 and east:           # the opening next to the street is boarded up
+            m.paint('Boards', 'cfd1ce', turn=True)
+            m.box(c - 4.6, -1.5, 0.03, c - 1.8, -0.2, 0.07, 'b')
+            m.paint('Boards', '7a5648', turn=True)
+            m.box(c - 4.6, -2.6, 0.03, c - 1.8, -1.5, 0.06, 'b')
+        m.place()
+    k.gable((x0, z0, x1, z1), True, top, 45, ('RoofTile', '84594a'), '4c3a30', walls=('Brick', '9d5a43'), overhang=0.25)
     k.solids = [(x0, z0, x1, z1, 5)]
 
 

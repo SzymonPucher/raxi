@@ -27,6 +27,12 @@ import { getStreetAssets } from './streets/streetAssets';
 import { buildTerrain } from './Terrain';
 import { CityTextures, createCityTextures } from './textures/ProceduralTextures';
 
+export interface SkyLight {
+  sky: number;
+  ground: number;
+  strength: number;
+}
+
 export interface CityBuildResult {
   root: THREE.Group;
   chunks: SpatialChunk[];
@@ -38,6 +44,8 @@ export interface CityBuildResult {
   roadWorksBarricades: THREE.Group;
   /** Colour that distant things fade into, for maps with a sky of their own. */
   fogColor?: number;
+  /** Light from the sky and what the ground throws back, where the usual one does not suit. */
+  skyLight?: SkyLight;
   updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange?: number, view?: WorldView): void;
   setRoadWorksVisible(edgeIds: string[]): void;
   /** Moves what the map animates, e.g. the water of a fountain. */

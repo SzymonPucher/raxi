@@ -43,6 +43,7 @@ class Place:
     ids = ()                  # beginnings of the ids of the buildings it replaces
     centre, angle = (0.0, 0.0), 0.0
     area = Polygon()
+    bare_edges = False        # True where the place lists every fence around it, its neighbours' too
 
     def __init__(self, ground):
         self.ground = ground
@@ -52,8 +53,10 @@ class Place:
         self.parts = [('lm_' + self.name, self.centre[0], self.floor, self.centre[1], -self.angle, 0.0, 1, 1, 1, 'ffffff')]
         self.fences = []          # (style, tint, [points], height)
         self.paving = []          # (area, (surface, colour), lift, angle, decal)
+        self.lawns = []           # (area, colour) of open ground
         self.boxes = []           # collision boxes, as in build_town.py
         self.wires = []
+        self.hooks = []           # (x, height, z) of brackets that the nearest pole sends a wire to
         self.cars = []            # (x, z, yaw, model, colour), parked for good
         self.build()
 

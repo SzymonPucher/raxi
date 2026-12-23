@@ -245,9 +245,6 @@ export function createTownMaterials(assets: TownAssets, layerOf: (surface: strin
         vec3 ray = normalize( vRay );
         float height = asin( clamp( ray.y, -1.0, 1.0 ) ) / 1.5707963;
         float turn = atan( ray.z, ray.x ) / 6.2831853;
-        // Either way round has a seam where the angle jumps; take the one that is smooth here.
-        float other = fract( turn + 0.5 ) - 0.5;
-        turn = fwidth( turn ) < fwidth( other ) + 0.001 ? turn : other;
         gl_FragColor = vec4( height > 0.0 ? texture2D( clouds, vec2( turn, 1.0 - height ) ).rgb : haze, 1.0 );
         #include <colorspace_fragment>
       }

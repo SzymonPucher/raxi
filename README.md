@@ -9,7 +9,7 @@
 - **7 Passenger Types**: Regular, Businessman, Thrill-Seeker, **Grandma** (rule-abiding fare with red lights, Z/X blinkers, speed limits, and Perfect Drive bonuses), Tourist, Celebrity, and Late Groom.
 - **34 Roguelike Powers**: Stat upgrades, triggers, 5 active abilities (Nitro Tank, Hydraulics, Ghost Cab, Shockwave, Flux Capacitor bullet time), and 3 Devil's Deal cursed powers whose downsides can be cleansed at garages.
 - **Shop Break & Car Condition**: Freeze the shift clock when empty (`B`), drive into any of 4 Raxi Garages to repair damage (including cartoon pedestrian explosions), cleanse curses, or buy seeded stock powers.
-- **Procedural Web Audio Engine**: 5-gear RPM engine synth, tire screech, damage sputter, upbeat arcade music with low-timer intensity layer, and full SFX.
+- **Sound**: a four-cylinder taxi engine simulated from its physics, with start-up, six gears, rev limiter and misfires when damaged; tire screech, upbeat arcade music with low-timer intensity layer, and full SFX.
 
 ## Controls
 | Action | Key |
@@ -70,8 +70,18 @@ python build_town.py    # streets, houses, placements and the driving graph (abo
 ```
 - `map_data.json` holds the streets, buildings, addresses and terrain (`fetch_map_data.py` downloads them again); `corrections.py` adds what has been built or pulled down since.
 - `survey.json` and the tables in `houses.py` hold what was seen in the streets: wall and roof colours, storeys, roof shapes and trees.
-- Two addresses are modelled whole, down to fences, paving and plants: Jana Pawła II 3 (`place_house.py`) and Centrum Ogrodnicze at Główna 2 (`place_garden_centre.py`). To add another, write a `place_*.py` with the tools in `placekit.py` and import it in `places.py`.
+- Three addresses are modelled whole, down to fences, paving and plants: Jana Pawła II 3 (`place_house.py`), Wrocławska 96 (`place_wroclawska.py`) and Centrum Ogrodnicze at Główna 2 (`place_garden_centre.py`). To add another, write a `place_*.py` with the tools in `placekit.py` and import it in `places.py`.
 - `node scripts/town-shots.mjs http://localhost:4173/ shots all` takes pictures from fixed viewpoints, to compare with the real streets.
+
+### Taxi engine sound
+The engine is not a recording of a car. `audio/engine/` simulates the gas flowing through a 2.5 l four-cylinder engine (the taxi is shaped like a Mazda 6), its intake and its exhaust. It writes short loops at a row of engine speeds, for pulling, coasting and misfiring, plus the starter motor:
+```bash
+pip install numpy scipy numba soundfile
+python audio/engine/build_engine_sounds.py   # writes audio/taxi_engine.flac and src/audio/engineLoops.json (about 90 s)
+```
+- `engine.py` holds the engine: bore, stroke, valve timing, pipe lengths and silencers. `gas.py` solves the flow. `sound.py` turns the flow into what is heard behind the car, and mixes in valves, injectors and belts.
+- In the game, `src/audio/Drivetrain.ts` works out engine speed, load and gear from how the taxi moves. `src/audio/EngineLoops.ts` cross-fades the loops and keeps them in step with the crankshaft.
+- `ENGINE_VOLUME` in `src/audio/EngineSound.ts` sets how loud the engine is next to the other sounds.
 
 ### Performance benchmarks
 Both scripts drive a seeded shift with scripted input in headless Chromium (Playwright) against a running `npm run preview` (default `http://localhost:4173/`):
