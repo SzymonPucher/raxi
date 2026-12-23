@@ -4,6 +4,7 @@ import { PhysicsWorld } from '../../physics/PhysicsWorld';
 import { TrafficManager } from '../../traffic/TrafficManager';
 import { buildPowerModel } from '../../vehicle/PowerModels';
 import { MapDefinition } from '../../world/mapData';
+import { RoadProjection } from '../../world/RoadGraph';
 
 export const BALL_RADIUS = 1.15;
 const LIFETIME = 5;
@@ -20,6 +21,8 @@ export class BowlingBall {
   private dirX = 0;
   private dirZ = -1;
   private speed = 0;
+  /** How far to the right of the middle of the street it was thrown */
+  private lane = 0;
   private age = -1;
   private readonly before = new THREE.Vector3();
   private readonly spin = new THREE.Quaternion();
@@ -45,6 +48,8 @@ export class BowlingBall {
     this.dirX = dirX;
     this.dirZ = dirZ;
     this.speed = Math.max(27, carSpeed + 13);
+    const road = this.street();
+    this.lane = road ? road.signedLateral * Math.sign(road.headingDot) : 0;
     this.pins = 0;
     this.age = 0;
     this.place(0);
@@ -102,16 +107,24 @@ export class BowlingBall {
     return { hits, ended: false };
   }
 
-  /** Bends its way gently along the street it is on. */
-  private followStreet(dt: number): void {
+  /** The street it rolls along, or null in the open or at a crossing. */
+  private street(): RoadProjection | null {
     const road = this.map.graph.projectPoint(this.x, this.z, this.dirX, this.dirZ, 10);
-    if (!road || Math.abs(road.headingDot) < 0.6) return;
+    return road && Math.abs(road.headingDot) >= 0.6 ? road : null;
+  }
+
+  /** Bends its way gently along the street, in the lane it was thrown into. */
+  private followStreet(dt: number): void {
+    const road = this.street();
+    if (!road) return;
     const along = Math.sign(road.headingDot);
-    // Heads for the middle of the street a little further on
-    const aimX = road.dirX * along * 14 - road.rightX * road.signedLateral;
-    const aimZ = road.dirZ * along * 14 - road.rightZ * road.signedLateral;
-    const off = Math.atan2(this.dirX * aimZ - this.dirZ * aimX, this.dirX * aimX + this.dirZ * aimZ);
-    const a = Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, off));
+    const room = Math.max(0, road.halfWidth - BALL_RADIUS);
+    const off = road.signedLateral - along * Math.max(-room, Math.min(room, this.lane));
+    // Heads for its lane a little further on
+    const aimX = road.dirX * along * 14 - road.rightX * off;
+    const aimZ = road.dirZ * along * 14 - road.rightZ * off;
+    const bend = Math.atan2(this.dirX * aimZ - this.dirZ * aimX, this.dirX * aimX + this.dirZ * aimZ);
+    const a = Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, bend));
     const dirX = this.dirX * Math.cos(a) - this.dirZ * Math.sin(a);
     this.dirZ = this.dirX * Math.sin(a) + this.dirZ * Math.cos(a);
     this.dirX = dirX;
