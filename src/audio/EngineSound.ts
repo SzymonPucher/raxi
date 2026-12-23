@@ -1,55 +1,67 @@
-/**
- * Procedural 5-gear RPM engine synthesizer + big-exhaust nitro rumble + tire screech + damage sputter (§12).
- */
+import recordingUrl from '../../audio/taxi_engine.flac';
+import { Drivetrain, IDLE_RPM, LIMITER_RPM } from './Drivetrain';
+import { EngineLoops } from './EngineLoops';
+
+export const ENGINE_RECORDING_URL = recordingUrl;
+
+const ENGINE_VOLUME = 0.165;
+const STREET_ECHO_SECONDS = 0.3;
+/** Below this condition the engine starts to miss (§8.6), at the lower one it runs on three cylinders for good. */
+const MISFIRE_FROM_CONDITION = 45;
+const MISFIRE_ALWAYS_CONDITION = 15;
+
+export interface EngineSoundParams {
+  /** m/s */
+  speed: number;
+  /** Whatever drives the car, 0..1: the accelerator, or the brake key when it reverses */
+  throttle: number;
+  brake?: number;
+  reversing?: boolean;
+  /** Nothing to push against: wheels off the ground, or waiting for the start */
+  neutral?: boolean;
+  slip: number;
+  boosting: boolean;
+  drifting?: boolean;
+  condition: number;
+  /** False silences everything, as in menus */
+  active: boolean;
+}
+
+interface Nodes {
+  engineBus: GainNode;
+  boostOsc: OscillatorNode;
+  boostSubOsc: OscillatorNode;
+  boostFilter: BiquadFilterNode;
+  boostGain: GainNode;
+  boostNoiseFilter: BiquadFilterNode;
+  boostNoiseGain: GainNode;
+  screechFilter: BiquadFilterNode;
+  screechGain: GainNode;
+}
+
+/** Everything heard from the taxi while driving: engine, big-exhaust nitro rumble and tire screech (§12). */
 export class EngineSound {
-  private oscMain: OscillatorNode | null = null;
-  private oscSub: OscillatorNode | null = null;
-  private engineFilter: BiquadFilterNode | null = null;
-  private engineGain: GainNode | null = null;
+  private readonly drivetrain = new Drivetrain();
+  private nodes: Nodes | null = null;
+  /** Null until the recording has loaded */
+  private loops: EngineLoops | null = null;
 
-  private boostOsc: OscillatorNode | null = null;
-  private boostSubOsc: OscillatorNode | null = null;
-  private boostFilter: BiquadFilterNode | null = null;
-  private boostGain: GainNode | null = null;
-  private boostNoiseFilter: BiquadFilterNode | null = null;
-  private boostNoiseGain: GainNode | null = null;
-
-  private screechFilter: BiquadFilterNode | null = null;
-  private screechGain: GainNode | null = null;
-
-  private started = false;
-  private sputterPhase = 0;
+  private misfireClock = 0;
   private boostBurblePhase = 0;
   private boostPunch = 0;
   private wasBoosting = false;
 
   start(ctx: AudioContext, destination: AudioNode): void {
-    if (this.started) return;
-    this.started = true;
+    if (this.nodes) return;
 
-    // Engine main oscillators
-    this.oscMain = ctx.createOscillator();
-    this.oscMain.type = 'sawtooth';
-    this.oscMain.frequency.value = 58;
-
-    this.oscSub = ctx.createOscillator();
-    this.oscSub.type = 'triangle';
-    this.oscSub.frequency.value = 29;
-
-    this.engineFilter = ctx.createBiquadFilter();
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.value = 260;
-
-    this.engineGain = ctx.createGain();
-    this.engineGain.gain.value = 0.0;
-
-    this.oscMain.connect(this.engineFilter);
-    this.oscSub.connect(this.engineFilter);
-    this.engineFilter.connect(this.engineGain);
-    this.engineGain.connect(destination);
-
-    this.oscMain.start();
-    this.oscSub.start();
+    const engineBus = ctx.createGain();
+    engineBus.gain.value = 0;
+    engineBus.connect(destination);
+    const echo = ctx.createConvolver();
+    echo.normalize = false;
+    echo.buffer = createStreetEcho(ctx);
+    engineBus.connect(echo);
+    echo.connect(destination);
 
     // Shared 1-second looping noise buffer for tire screech & big-exhaust rumble
     const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * 1));
@@ -60,46 +72,46 @@ export class EngineSound {
     }
 
     // Deep big-exhaust nitro roar/rumble layer (low sawtooth + sub triangle through warm lowpass)
-    this.boostOsc = ctx.createOscillator();
-    this.boostOsc.type = 'sawtooth';
-    this.boostOsc.frequency.value = 72;
+    const boostOsc = ctx.createOscillator();
+    boostOsc.type = 'sawtooth';
+    boostOsc.frequency.value = 72;
 
-    this.boostSubOsc = ctx.createOscillator();
-    this.boostSubOsc.type = 'triangle';
-    this.boostSubOsc.frequency.value = 36;
+    const boostSubOsc = ctx.createOscillator();
+    boostSubOsc.type = 'triangle';
+    boostSubOsc.frequency.value = 36;
 
-    this.boostFilter = ctx.createBiquadFilter();
-    this.boostFilter.type = 'lowpass';
-    this.boostFilter.frequency.value = 185;
-    this.boostFilter.Q.value = 2.4;
+    const boostFilter = ctx.createBiquadFilter();
+    boostFilter.type = 'lowpass';
+    boostFilter.frequency.value = 185;
+    boostFilter.Q.value = 2.4;
 
-    this.boostGain = ctx.createGain();
-    this.boostGain.gain.value = 0;
+    const boostGain = ctx.createGain();
+    boostGain.gain.value = 0;
 
-    this.boostOsc.connect(this.boostFilter);
-    this.boostSubOsc.connect(this.boostFilter);
-    this.boostFilter.connect(this.boostGain);
-    this.boostGain.connect(destination);
+    boostOsc.connect(boostFilter);
+    boostSubOsc.connect(boostFilter);
+    boostFilter.connect(boostGain);
+    boostGain.connect(destination);
 
-    this.boostOsc.start();
-    this.boostSubOsc.start();
+    boostOsc.start();
+    boostSubOsc.start();
 
     // Lowpass-filtered exhaust rumble noise layer
     const boostNoise = ctx.createBufferSource();
     boostNoise.buffer = buffer;
     boostNoise.loop = true;
 
-    this.boostNoiseFilter = ctx.createBiquadFilter();
-    this.boostNoiseFilter.type = 'lowpass';
-    this.boostNoiseFilter.frequency.value = 175;
-    this.boostNoiseFilter.Q.value = 1.6;
+    const boostNoiseFilter = ctx.createBiquadFilter();
+    boostNoiseFilter.type = 'lowpass';
+    boostNoiseFilter.frequency.value = 175;
+    boostNoiseFilter.Q.value = 1.6;
 
-    this.boostNoiseGain = ctx.createGain();
-    this.boostNoiseGain.gain.value = 0;
+    const boostNoiseGain = ctx.createGain();
+    boostNoiseGain.gain.value = 0;
 
-    boostNoise.connect(this.boostNoiseFilter);
-    this.boostNoiseFilter.connect(this.boostNoiseGain);
-    this.boostNoiseGain.connect(destination);
+    boostNoise.connect(boostNoiseFilter);
+    boostNoiseFilter.connect(boostNoiseGain);
+    boostNoiseGain.connect(destination);
     boostNoise.start();
 
     // Tire screech noise loop
@@ -107,134 +119,164 @@ export class EngineSound {
     noise.buffer = buffer;
     noise.loop = true;
 
-    this.screechFilter = ctx.createBiquadFilter();
-    this.screechFilter.type = 'bandpass';
-    this.screechFilter.frequency.value = 1450;
-    this.screechFilter.Q.value = 5.5;
+    const screechFilter = ctx.createBiquadFilter();
+    screechFilter.type = 'bandpass';
+    screechFilter.frequency.value = 1450;
+    screechFilter.Q.value = 5.5;
 
-    this.screechGain = ctx.createGain();
-    this.screechGain.gain.value = 0;
+    const screechGain = ctx.createGain();
+    screechGain.gain.value = 0;
 
-    noise.connect(this.screechFilter);
-    this.screechFilter.connect(this.screechGain);
-    this.screechGain.connect(destination);
+    noise.connect(screechFilter);
+    screechFilter.connect(screechGain);
+    screechGain.connect(destination);
     noise.start();
+
+    this.nodes = {
+      engineBus,
+      boostOsc,
+      boostSubOsc,
+      boostFilter,
+      boostGain,
+      boostNoiseFilter,
+      boostNoiseGain,
+      screechFilter,
+      screechGain,
+    };
+    void this.loadRecording(ctx, engineBus);
   }
 
-  update(params: {
-    ctx: AudioContext | null;
-    speed: number;
-    throttle: number;
-    slip: number;
-    boosting: boolean;
-    drifting?: boolean;
-    condition: number;
-    active: boolean;
-    dt: number;
-  }): void {
-    if (
-      !this.started ||
-      !params.ctx ||
-      !this.oscMain ||
-      !this.oscSub ||
-      !this.engineGain ||
-      !this.engineFilter ||
-      !this.boostOsc ||
-      !this.boostSubOsc ||
-      !this.boostFilter ||
-      !this.boostGain ||
-      !this.boostNoiseFilter ||
-      !this.boostNoiseGain ||
-      !this.screechGain
-    ) {
-      return;
+  /** Turns the key: the starter motor cranks the engine until it catches. */
+  startEngine(): void {
+    this.drivetrain.startEngine();
+    this.loops?.crank();
+  }
+
+  private async loadRecording(ctx: AudioContext, engineBus: AudioNode): Promise<void> {
+    if (typeof fetch === 'undefined') return;
+    try {
+      const res = await fetch(recordingUrl);
+      if (!res.ok) return;
+      const recording = await ctx.decodeAudioData(await res.arrayBuffer());
+      this.loops = new EngineLoops(ctx, recording, engineBus);
+    } catch {
+      // Without its recording the engine stays silent, the rest of the game plays on
     }
+  }
+
+  update(params: EngineSoundParams & { ctx: AudioContext | null; dt: number }): void {
+    if (!params.ctx || !this.nodes) return;
+    const nodes = this.nodes;
     const now = params.ctx.currentTime;
     if (!params.active) {
       this.wasBoosting = false;
       this.boostPunch = 0;
-      this.engineGain.gain.setTargetAtTime(0, now, 0.08);
-      this.boostGain.gain.setTargetAtTime(0, now, 0.05);
-      this.boostNoiseGain.gain.setTargetAtTime(0, now, 0.05);
-      this.screechGain.gain.setTargetAtTime(0, now, 0.05);
+      nodes.engineBus.gain.setTargetAtTime(0, now, 0.08);
+      this.loops?.stop();
+      nodes.boostGain.gain.setTargetAtTime(0, now, 0.05);
+      nodes.boostNoiseGain.gain.setTargetAtTime(0, now, 0.05);
+      nodes.screechGain.gain.setTargetAtTime(0, now, 0.05);
       return;
     }
 
-    // Fake 5-gear RPM calculation
-    const speedKmh = Math.abs(params.speed) * 3.6;
-    const gearThresholds = [0, 32, 66, 102, 138, 220];
-    let gear = 0;
-    for (let g = 0; g < 5; g++) {
-      if (speedKmh >= gearThresholds[g]) gear = g;
-    }
-    const gearMin = gearThresholds[gear];
-    const gearMax = gearThresholds[gear + 1];
-    const gearFrac = Math.max(0, Math.min(1, (speedKmh - gearMin) / Math.max(1, gearMax - gearMin)));
-    const driftRevLift = params.drifting ? 0.14 : 0;
-    const rpmNorm = Math.min(1, 0.22 + gearFrac * 0.72 + params.throttle * 0.14 + driftRevLift);
+    this.drivetrain.update(
+      {
+        speed: params.speed,
+        throttle: params.boosting ? 1 : params.throttle,
+        brake: params.brake ?? 0,
+        reversing: params.reversing ?? false,
+        neutral: params.neutral ?? false,
+        drifting: params.drifting ?? false,
+      },
+      params.dt
+    );
+    this.updateEngine(nodes, params.condition, params.dt, now);
+    this.updateNitro(nodes, params.boosting, params.dt, now);
 
-    const baseFreq = 52 + rpmNorm * 135;
-    this.oscMain.frequency.setTargetAtTime(baseFreq, now, 0.04);
-    this.oscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
-    this.engineFilter.frequency.setTargetAtTime(220 + rpmNorm * 750, now, 0.05);
+    // Tire screech proportional to slip amount, with sporty speed/slip pitch modulation during drift
+    const targetScreechFreq = params.drifting
+      ? 1180 + Math.min(1, params.speed / 36) * 440 + Math.min(1, params.slip) * 180
+      : 1450;
+    nodes.screechFilter.frequency.setTargetAtTime(targetScreechFreq, now, 0.06);
+    const screechVol = params.slip > 0.35 && params.speed > 5 ? Math.min(0.11, (params.slip - 0.3) * 0.16) : 0;
+    nodes.screechGain.gain.setTargetAtTime(screechVol, now, 0.04);
+  }
 
-    // Damage sputter when car condition < 45% (§8.6, §12)
-    let sputter = 1.0;
-    if (params.condition < 45) {
-      this.sputterPhase += params.dt * (16 + (45 - params.condition) * 0.4);
-      sputter = Math.sin(this.sputterPhase) > -0.35 ? 1.0 : 0.25;
-    }
+  private updateEngine(nodes: Nodes, condition: number, dt: number, now: number): void {
+    const { rpm, load } = this.drivetrain;
+    nodes.engineBus.gain.setTargetAtTime(ENGINE_VOLUME, now, 0.05);
+    if (rpm > 0) this.loops?.update(rpm, load, this.misfire(condition, dt));
+  }
 
-    const engVol = (0.05 + params.throttle * 0.05 + rpmNorm * 0.04) * sputter;
-    this.engineGain.gain.setTargetAtTime(engVol, now, 0.05);
+  /** Comes and goes at first, and stays on a wreck. */
+  private misfire(condition: number, dt: number): number {
+    const wear = clamp01((MISFIRE_FROM_CONDITION - condition) / (MISFIRE_FROM_CONDITION - MISFIRE_ALWAYS_CONDITION));
+    if (wear === 0) return 0;
+    this.misfireClock += dt;
+    return Math.sin(this.misfireClock * 1.9) + Math.sin(this.misfireClock * 5.3) > 2 - 4 * wear ? 1 : 0;
+  }
 
-    // Deep big-exhaust nitro roar & rumble (~38-114 Hz + warm lowpass + burble & bass punch)
-    if (params.boosting && !this.wasBoosting) {
+  /** Deep big-exhaust nitro roar & rumble, an octave below the engine's firing (warm lowpass, burble & bass punch). */
+  private updateNitro(nodes: Nodes, boosting: boolean, dt: number, now: number): void {
+    const { rpm } = this.drivetrain;
+    const rpmNorm = clamp01(0.22 + (0.78 * (rpm - IDLE_RPM)) / (LIMITER_RPM - IDLE_RPM));
+    if (boosting && !this.wasBoosting) {
       this.boostPunch = 1.0;
     }
-    this.wasBoosting = params.boosting;
+    this.wasBoosting = boosting;
 
-    if (params.boosting) {
-      this.boostPunch = Math.max(0, this.boostPunch - params.dt * 4.2);
-      this.boostBurblePhase += params.dt * (24 + rpmNorm * 14);
+    if (boosting) {
+      this.boostPunch = Math.max(0, this.boostPunch - dt * 4.2);
+      this.boostBurblePhase += dt * (24 + rpmNorm * 14);
     } else {
-      this.boostPunch = Math.max(0, this.boostPunch - params.dt * 8.0);
+      this.boostPunch = Math.max(0, this.boostPunch - dt * 8.0);
     }
 
     const burbleWave = Math.sin(this.boostBurblePhase) * Math.cos(this.boostBurblePhase * 0.47);
-    const burbleGain = params.boosting ? 0.87 + 0.13 * burbleWave : 1.0;
-    const burbleCutoff = params.boosting ? burbleWave * 28 : 0;
+    const burbleGain = boosting ? 0.87 + 0.13 * burbleWave : 1.0;
+    const burbleCutoff = boosting ? burbleWave * 28 : 0;
 
-    const boostMainFreq = 66 + rpmNorm * 48; // ~76.6–114 Hz deep exhaust growl
-    const boostSubFreq = boostMainFreq * 0.5; // ~38.3–57 Hz sub-bass chest rumble
-    this.boostOsc.frequency.setTargetAtTime(boostMainFreq, now, 0.05);
-    this.boostSubOsc.frequency.setTargetAtTime(boostSubFreq, now, 0.05);
+    const boostMainFreq = Math.max(60, rpm / 60); // deep exhaust growl, up to 113 Hz
+    const boostSubFreq = boostMainFreq * 0.5; // sub-bass chest rumble
+    nodes.boostOsc.frequency.setTargetAtTime(boostMainFreq, now, 0.03);
+    nodes.boostSubOsc.frequency.setTargetAtTime(boostSubFreq, now, 0.03);
 
-    const boostFilterCutoff = Math.max(
-      120,
-      165 + rpmNorm * 145 + this.boostPunch * 75 + burbleCutoff
-    );
-    const boostNoiseCutoff = Math.max(
-      110,
-      145 + rpmNorm * 115 + this.boostPunch * 60 + burbleCutoff * 0.6
-    );
-    this.boostFilter.frequency.setTargetAtTime(boostFilterCutoff, now, 0.05);
-    this.boostNoiseFilter.frequency.setTargetAtTime(boostNoiseCutoff, now, 0.05);
+    const boostFilterCutoff = Math.max(120, 165 + rpmNorm * 145 + this.boostPunch * 75 + burbleCutoff);
+    const boostNoiseCutoff = Math.max(110, 145 + rpmNorm * 115 + this.boostPunch * 60 + burbleCutoff * 0.6);
+    nodes.boostFilter.frequency.setTargetAtTime(boostFilterCutoff, now, 0.05);
+    nodes.boostNoiseFilter.frequency.setTargetAtTime(boostNoiseCutoff, now, 0.05);
 
-    const boostTimeConst = params.boosting ? 0.06 : 0.08;
-    const boostToneVol = params.boosting ? (0.145 + this.boostPunch * 0.045) * burbleGain : 0;
-    const boostRumbleVol = params.boosting ? (0.095 + this.boostPunch * 0.035) * burbleGain : 0;
-    this.boostGain.gain.setTargetAtTime(boostToneVol, now, boostTimeConst);
-    this.boostNoiseGain.gain.setTargetAtTime(boostRumbleVol, now, boostTimeConst);
-
-    // Tire screech proportional to slip amount, with sporty speed/slip pitch modulation during drift
-    if (this.screechFilter) {
-      const targetScreechFreq = params.drifting
-        ? 1180 + Math.min(1, params.speed / 36) * 440 + Math.min(1, params.slip) * 180
-        : 1450;
-      this.screechFilter.frequency.setTargetAtTime(targetScreechFreq, now, 0.06);
-    }
-    const screechVol = params.slip > 0.35 && params.speed > 5 ? Math.min(0.11, (params.slip - 0.3) * 0.16) : 0;
-    this.screechGain.gain.setTargetAtTime(screechVol, now, 0.04);
+    const boostTimeConst = boosting ? 0.06 : 0.08;
+    const boostToneVol = boosting ? (0.145 + this.boostPunch * 0.045) * burbleGain : 0;
+    const boostRumbleVol = boosting ? (0.095 + this.boostPunch * 0.035) * burbleGain : 0;
+    nodes.boostGain.gain.setTargetAtTime(boostToneVol, now, boostTimeConst);
+    nodes.boostNoiseGain.gain.setTargetAtTime(boostRumbleVol, now, boostTimeConst);
   }
+}
+
+/** What the road and the house fronts send back: a few early echoes, different for each ear, and a short tail. */
+function createStreetEcho(ctx: AudioContext): AudioBuffer {
+  const length = Math.floor(ctx.sampleRate * STREET_ECHO_SECONDS);
+  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+  const echoes = [
+    [0.0009, 0.0067, 0.0118, 0.034],
+    [0.0009, 0.0052, 0.0143, 0.029],
+  ];
+  const strengths = [0.2, 0.14, -0.12, 0.08];
+  for (let ear = 0; ear < 2; ear++) {
+    const data = buffer.getChannelData(ear);
+    let dull = 0;
+    for (let i = Math.floor(ctx.sampleRate * 0.012); i < length; i++) {
+      dull += ((Math.random() * 2 - 1) - dull) * 0.25;
+      data[i] = dull * 0.011 * Math.exp(-i / (ctx.sampleRate * 0.07));
+    }
+    echoes[ear].forEach((seconds, k) => {
+      data[Math.floor(seconds * ctx.sampleRate)] += strengths[k];
+    });
+  }
+  return buffer;
+}
+
+function clamp01(x: number): number {
+  return Math.max(0, Math.min(1, x));
 }

@@ -1,0 +1,147 @@
+{
+ "pulling": [
+  {
+   "rpm": 928.571,
+   "start": 0.01,
+   "seconds": 1.68
+  },
+  {
+   "rpm": 1147.059,
+   "start": 1.71,
+   "seconds": 1.36
+  },
+  {
+   "rpm": 1454.545,
+   "start": 3.09,
+   "seconds": 1.32
+  },
+  {
+   "rpm": 1800.0,
+   "start": 4.43,
+   "seconds": 1.2
+  },
+  {
+   "rpm": 2237.288,
+   "start": 5.65,
+   "seconds": 1.18
+  },
+  {
+   "rpm": 2793.103,
+   "start": 6.85,
+   "seconds": 1.16
+  },
+  {
+   "rpm": 3487.179,
+   "start": 8.03,
+   "seconds": 1.17
+  },
+  {
+   "rpm": 4344.828,
+   "start": 9.22,
+   "seconds": 1.16
+  },
+  {
+   "rpm": 5426.087,
+   "start": 10.4,
+   "seconds": 1.15
+  },
+  {
+   "rpm": 6736.842,
+   "start": 11.57,
+   "seconds": 1.14
+  }
+ ],
+ "coasting": [
+  {
+   "rpm": 759.494,
+   "start": 12.73,
+   "seconds": 3.95
+  },
+  {
+   "rpm": 957.055,
+   "start": 16.7,
+   "seconds": 1.63
+  },
+  {
+   "rpm": 1181.818,
+   "start": 18.35,
+   "seconds": 1.32
+  },
+  {
+   "rpm": 1488.372,
+   "start": 19.69,
+   "seconds": 1.29
+  },
+  {
+   "rpm": 1868.852,
+   "start": 21.0,
+   "seconds": 1.22
+  },
+  {
+   "rpm": 2322.581,
+   "start": 22.24,
+   "seconds": 1.24
+  },
+  {
+   "rpm": 2900.0,
+   "start": 23.5,
+   "seconds": 1.2
+  },
+  {
+   "rpm": 3630.252,
+   "start": 24.72,
+   "seconds": 1.19
+  },
+  {
+   "rpm": 4537.815,
+   "start": 25.93,
+   "seconds": 1.19
+  },
+  {
+   "rpm": 5694.915,
+   "start": 27.14,
+   "seconds": 1.18
+  },
+  {
+   "rpm": 6769.231,
+   "start": 28.34,
+   "seconds": 1.17
+  }
+ ],
+ "misfiring": [
+  {
+   "rpm": 759.494,
+   "start": 29.53,
+   "seconds": 3.95
+  },
+  {
+   "rpm": 1147.059,
+   "start": 33.5,
+   "seconds": 1.36
+  },
+  {
+   "rpm": 1800.0,
+   "start": 34.88,
+   "seconds": 1.2
+  },
+  {
+   "rpm": 2793.103,
+   "start": 36.1,
+   "seconds": 1.16
+  },
+  {
+   "rpm": 4344.828,
+   "start": 37.28,
+   "seconds": 1.16
+  },
+  {
+   "rpm": 6736.842,
+   "start": 38.46,
+   "seconds": 1.14
+  }
+ ],
+ "starter": {
+  "start": 39.61,
+  "seconds": 1.15
+ }
+}

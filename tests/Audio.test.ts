@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AudioManager, PIG_GRUNT_URL } from '../src/audio/AudioManager';
-import { EngineSound } from '../src/audio/EngineSound';
+import { EngineLoops } from '../src/audio/EngineLoops';
+import engineLoops from '../src/audio/engineLoops.json';
+import { ENGINE_RECORDING_URL, EngineSound } from '../src/audio/EngineSound';
 
 interface ParamCall {
   method: 'setValueAtTime' | 'linearRampToValueAtTime' | 'exponentialRampToValueAtTime' | 'setTargetAtTime';
@@ -10,24 +12,36 @@ interface ParamCall {
 }
 
 class FakeAudioParam {
-  public value: number;
   public calls: ParamCall[] = [];
+  /** The value set by hand, before any automation */
+  public initial: number;
+  private current: number;
 
   constructor(initial = 0) {
-    this.value = initial;
+    this.initial = initial;
+    this.current = initial;
+  }
+
+  get value(): number {
+    return this.current;
+  }
+
+  set value(value: number) {
+    this.initial = value;
+    this.current = value;
   }
 
   setValueAtTime(value: number, time: number): void {
     expect(Number.isFinite(value)).toBe(true);
     expect(Number.isFinite(time)).toBe(true);
-    this.value = value;
+    this.current = value;
     this.calls.push({ method: 'setValueAtTime', value, time });
   }
 
   linearRampToValueAtTime(value: number, time: number): void {
     expect(Number.isFinite(value)).toBe(true);
     expect(Number.isFinite(time)).toBe(true);
-    this.value = value;
+    this.current = value;
     this.calls.push({ method: 'linearRampToValueAtTime', value, time });
   }
 
@@ -35,7 +49,7 @@ class FakeAudioParam {
     expect(Number.isFinite(value)).toBe(true);
     expect(value).toBeGreaterThan(0);
     expect(Number.isFinite(time)).toBe(true);
-    this.value = value;
+    this.current = value;
     this.calls.push({ method: 'exponentialRampToValueAtTime', value, time });
   }
 
@@ -43,7 +57,7 @@ class FakeAudioParam {
     expect(Number.isFinite(value)).toBe(true);
     expect(Number.isFinite(time)).toBe(true);
     expect(timeConstant).toBeGreaterThan(0);
-    this.value = value;
+    this.current = value;
     this.calls.push({ method: 'setTargetAtTime', value, time, timeConstant });
   }
 }
@@ -84,17 +98,27 @@ class FakeOscillatorNode extends FakeNode {
 class FakeBufferSourceNode extends FakeNode {
   public buffer: AudioBuffer | null = null;
   public loop = false;
+  public loopStart = 0;
+  public loopEnd = 0;
+  public playbackRate = new FakeAudioParam(1);
   public startedAt: number | null = null;
+  public startedFrom = 0;
   public stoppedAt: number | null = null;
   public onended: (() => void) | null = null;
 
-  start(when = 0): void {
+  start(when = 0, offset = 0): void {
     this.startedAt = when;
+    this.startedFrom = offset;
   }
 
   stop(when = 0): void {
     this.stoppedAt = when;
   }
+}
+
+class FakeConvolverNode extends FakeNode {
+  public normalize = true;
+  public buffer: AudioBuffer | null = null;
 }
 
 function createFakeAudioContext() {
@@ -141,6 +165,7 @@ function createFakeAudioContext() {
       bufferSources.push(node);
       return node;
     },
+    createConvolver: () => new FakeConvolverNode(),
   };
 
   return {
@@ -195,10 +220,10 @@ describe('EngineSound', () => {
     engine.start(fake.ctx, fake.destination);
     expect(fake.oscillators.length).toBe(oscCountAfterStart);
 
-    // Expect 4 oscillators: engine main + engine sub + boost main (sawtooth) + boost sub (triangle)
-    expect(fake.oscillators.length).toBe(4);
-    const boostOsc = fake.oscillators[2];
-    const boostSubOsc = fake.oscillators[3];
+    // Expect 2 oscillators: boost main (sawtooth) + boost sub (triangle). The engine itself is a recording.
+    expect(fake.oscillators.length).toBe(2);
+    const boostOsc = fake.oscillators[0];
+    const boostSubOsc = fake.oscillators[1];
     expect(boostOsc.type).toBe('sawtooth');
     expect(boostSubOsc.type).toBe('triangle');
     expect(boostOsc.frequency.value).toBeLessThanOrEqual(120);
@@ -206,9 +231,9 @@ describe('EngineSound', () => {
 
     // Expect warm lowpass filter for boost oscillators and lowpass filter for boost rumble noise
     const lowpassFilters = fake.filters.filter((f) => f.type === 'lowpass');
-    expect(lowpassFilters.length).toBe(3); // engineFilter, boostFilter, boostNoiseFilter
-    const boostFilter = lowpassFilters[1];
-    const boostNoiseFilter = lowpassFilters[2];
+    expect(lowpassFilters.length).toBe(2); // boostFilter, boostNoiseFilter
+    const boostFilter = lowpassFilters[0];
+    const boostNoiseFilter = lowpassFilters[1];
 
     expect(boostOsc.connectedTo).toContain(boostFilter);
     expect(boostSubOsc.connectedTo).toContain(boostFilter);
@@ -225,10 +250,10 @@ describe('EngineSound', () => {
     const engine = new EngineSound();
     engine.start(fake.ctx, fake.destination);
 
-    const boostOsc = fake.oscillators[2];
-    const boostSubOsc = fake.oscillators[3];
-    const boostFilter = fake.filters[1];
-    const boostNoiseFilter = fake.filters[2];
+    const boostOsc = fake.oscillators[0];
+    const boostSubOsc = fake.oscillators[1];
+    const boostFilter = fake.filters[0];
+    const boostNoiseFilter = fake.filters[1];
     const boostGain = fake.gains[1];
     const boostNoiseGain = fake.gains[2];
     const engineGain = fake.gains[0];
@@ -321,6 +346,137 @@ describe('EngineSound', () => {
     expect(boostGain.gain.value).toBe(0);
     expect(boostNoiseGain.gain.value).toBe(0);
     expect(screechGain.gain.value).toBe(0);
+  });
+
+  it('cranks the engine with the starter motor, runs it from its recording, and stops it in menus', async () => {
+    const fake = createFakeAudioContext();
+    const recording = fake.ctx.createBuffer(1, 32000, 32000);
+    (fake.rawCtx as unknown as { decodeAudioData: () => Promise<AudioBuffer> }).decodeAudioData = async () => recording;
+    const mockFetch = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) }));
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const engine = new EngineSound();
+      engine.start(fake.ctx, fake.destination);
+      expect(mockFetch).toHaveBeenCalledWith(ENGINE_RECORDING_URL);
+      expect(ENGINE_RECORDING_URL).toContain('taxi_engine.flac');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const playing = () => fake.bufferSources.filter((s) => s.buffer === recording && s.stoppedAt === null);
+      const idle = { ctx: fake.ctx, speed: 0, throttle: 0, slip: 0, boosting: false, condition: 100, dt: 0.05 };
+      engine.startEngine();
+      expect(playing().map((s) => s.startedFrom)).toEqual([engineLoops.starter.start]);
+      for (let i = 0; i < 30; i++) {
+        fake.rawCtx.currentTime += idle.dt;
+        engine.update({ ...idle, active: true });
+      }
+      const loops = playing().filter((s) => s.loop);
+      expect(loops.length).toBeGreaterThan(0);
+      expect(fake.gains[0].gain.value).toBeGreaterThan(0);
+
+      engine.update({ ...idle, active: false });
+      expect(loops.every((s) => s.stoppedAt !== null)).toBe(true);
+      expect(fake.gains[0].gain.value).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('EngineLoops', () => {
+  type Bank = 'pulling' | 'coasting' | 'misfiring';
+
+  function createLoops() {
+    const fake = createFakeAudioContext();
+    const recording = fake.ctx.createBuffer(1, 32000, 32000);
+    const loops = new EngineLoops(fake.ctx, recording, fake.destination);
+    const infoOf = (source: FakeBufferSourceNode) => {
+      for (const bank of ['pulling', 'coasting', 'misfiring'] as Bank[]) {
+        const loop = engineLoops[bank].find((l) => l.start === source.loopStart);
+        if (loop) return { bank, loop };
+      }
+      throw new Error('unknown loop');
+    };
+    /** What is heard: every playing loop with its level */
+    const heard = () =>
+      fake.bufferSources
+        .filter((s) => s.stoppedAt === null)
+        .map((s) => ({ ...infoOf(s), source: s, level: (s.connectedTo[0] as FakeGainNode).gain.value }))
+        .filter((v) => v.level > 0);
+    return { fake, loops, heard, infoOf };
+  }
+
+  /** Where in the engine's cycle a loop is at some time. As in a browser, the playback rate changes block by block. */
+  function cyclesAt(source: FakeBufferSourceNode, loop: { rpm: number; start: number }, time: number): number {
+    const block = 128 / 44100;
+    const events = source.playbackRate.calls;
+    let next = 0;
+    let since = source.startedAt!;
+    let from = source.playbackRate.initial;
+    let target = from;
+    const rateAt = (t: number) => target + (from - target) * Math.exp(-(t - since) / 0.03);
+    let position = source.startedFrom - loop.start;
+    for (let k = Math.floor(source.startedAt! / block); k * block < time; k++) {
+      const blockStart = Math.max(k * block, source.startedAt!);
+      while (next < events.length && events[next].time <= blockStart) {
+        from = rateAt(events[next].time);
+        since = events[next].time;
+        target = events[next++].value;
+      }
+      position += rateAt(blockStart) * (Math.min((k + 1) * block, time) - blockStart);
+    }
+    return (position * loop.rpm) / 120;
+  }
+
+  it('plays the two loops on either side of the engine speed, pitched to it', () => {
+    const { loops, heard } = createLoops();
+    loops.update(3000, 1, 0);
+    expect(heard().map((v) => v.bank)).toEqual(['pulling', 'pulling']);
+    const [slower, faster] = heard();
+    expect(slower.loop.rpm).toBeLessThan(3000);
+    expect(faster.loop.rpm).toBeGreaterThan(3000);
+    for (const { source, loop } of [slower, faster]) {
+      expect(source.playbackRate.value).toBeCloseTo(3000 / loop.rpm, 6);
+      expect(source.loopEnd - source.loopStart).toBeCloseTo(loop.seconds, 6);
+    }
+  });
+
+  it('goes from pulling to coasting with the load, and to three cylinders when misfiring', () => {
+    const { loops, heard } = createLoops();
+    const banks = () => [...new Set(heard().map((v) => v.bank))].sort();
+    loops.update(3000, 0, 0);
+    expect(banks()).toEqual(['coasting']);
+    loops.update(3000, 0.5, 0);
+    expect(banks()).toEqual(['coasting', 'pulling']);
+    loops.update(3000, 1, 1);
+    expect(banks()).toEqual(['misfiring']);
+    // Dragged along by the car nothing fires, so nothing misfires either; at idle it does
+    loops.update(3000, 0, 1);
+    expect(banks()).toEqual(['coasting']);
+    loops.update(760, 0, 1);
+    expect(banks()).toEqual(['misfiring']);
+  });
+
+  it('keeps all loops in step with the crankshaft, however they come and go', () => {
+    const { fake, loops, heard } = createLoops();
+    let checked = 0;
+    for (let frame = 0; frame < 900; frame++) {
+      const t = frame / 60;
+      const rpm = 3600 - 2700 * Math.cos(t * 1.3);
+      loops.update(rpm, 0.5 + 0.5 * Math.sin(t * 2.1), 0);
+      fake.rawCtx.currentTime += frame % 7 === 0 ? 0.045 : 0.0145;
+      if (frame % 10 !== 9) continue;
+      const now = fake.rawCtx.currentTime;
+      const voices = heard().filter((v) => v.source.startedAt! < now - 0.05);
+      const phases = voices.map((v) => cyclesAt(v.source, v.loop, now));
+      for (const phase of phases) {
+        const apart = phase - phases[0];
+        expect(Math.abs(apart - Math.round(apart))).toBeLessThan(0.005);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(200);
+    // Loops that are out of range are let go
+    expect(fake.bufferSources.filter((s) => s.stoppedAt === null).length).toBeLessThan(12);
   });
 });
 

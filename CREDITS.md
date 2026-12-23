@@ -15,5 +15,6 @@
 - **Tauri v2** — MIT / Apache-2.0 License (Windows `.exe` desktop wrapper configuration)
 
 ## Audio & Fonts
-- All sound effects, engine RPM synthesis, and upbeat arcade music loops are generated procedurally via the Web Audio API (no third-party copyrighted audio files).
+- Sound effects and upbeat arcade music loops are generated procedurally via the Web Audio API (no third-party copyrighted audio files).
+- The taxi's engine and starter motor are simulated by the scripts in `audio/engine/`. No recordings of real cars are used.
 - UI uses local system geometric/arcade font stacks (no external network requests required).
