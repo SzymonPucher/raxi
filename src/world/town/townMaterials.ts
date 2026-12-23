@@ -94,6 +94,11 @@ const GLASS_SHINE = /* glsl */ `
   #include <opaque_fragment>
 `;
 
+/** Woven sheets let the daylight through: they never get darker than this, from inside or away from the sun. */
+const CLOTH_GLOW = /* glsl */ `
+  if ( abs( vLayer - CLOTH_LAYER ) < 0.5 ) outgoingLight = max( outgoingLight, diffuseColor.rgb * 0.5 );
+`;
+
 /** The survey photos were taken in bright sun; this lifts the game's light to match them. */
 const SUNLIT = 'outgoingLight *= 1.22;';
 
@@ -106,7 +111,7 @@ function patched<T extends THREE.Material>(material: T, key: string, patch: Patc
 }
 
 export function createTownMaterials(assets: TownAssets, layerOf: (surface: string) => number, firstCutout: number): TownMaterials {
-  const glassLayer = layerOf('Glass').toFixed(1);
+  const layerNumbers = `#define GLASS_LAYER ${layerOf('Glass').toFixed(1)}\n#define CLOTH_LAYER ${layerOf('Cloth').toFixed(1)}`;
   // The wire pictures come first among the cut-outs.
   const wireLayers = `#define WIRE_LAYERS ${(Math.max(layerOf('ChainLink'), layerOf('WeldedMesh')) - firstCutout + 0.5).toFixed(1)}`;
 
@@ -118,9 +123,9 @@ export function createTownMaterials(assets: TownAssets, layerOf: (surface: strin
         .replace('#include <color_vertex>', VERTEX_COLOUR)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_TILE}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `${shadows}\n#include <common>\n#define GLASS_LAYER ${glassLayer}\n${FRAGMENT_HEAD}`)
+        .replace('#include <common>', `${shadows}\n#include <common>\n${layerNumbers}\n${FRAGMENT_HEAD}`)
         .replace('#include <map_fragment>', 'diffuseColor.rgb *= 2.0 * texture( layers, vec3( vTile, floor( vLayer + 0.5 ) ) ).rgb;')
-        .replace('#include <opaque_fragment>', `${SUNLIT}\n${GLASS_SHINE}`);
+        .replace('#include <opaque_fragment>', `${SUNLIT}\n${CLOTH_GLOW}\n${GLASS_SHINE}`);
     });
 
   const solid = textured(new THREE.MeshLambertMaterial({ vertexColors: true }));

@@ -427,8 +427,8 @@ class House(Place):
         for v, tint in ((-4.0, '3b3e42'), (-4.62, '43474b')):
             x, z = self.world(8.35, v)
             self.stand('bin_wheelie', x, z, 1.3, 1.15, tint)
-        # A screen of evergreens grows on along the sidewalk; a shrub with many stems leans over it.
-        line = LineString([(143.9, 94.4), (146.7, 87.4), (148.8, 80.4)])
+        # Beyond the way in to the plot behind (place_tunnel.py) a screen of evergreens grows on along the sidewalk.
+        line = LineString([(147.4, 85.6), (148.8, 80.4)])
         r = random.Random(14)
         s = 0.0
         while s < line.length:
@@ -437,7 +437,6 @@ class House(Place):
                 size = r.uniform(1.0, 1.25)
                 self.stand('shrub', p.x + side, p.y + r.uniform(-0.3, 0.3), r.uniform(0, 6), (size, size * r.uniform(1.08, 1.3), size), r.choice(['6c8a5c', '78956a', '64815a']))
             s += 1.25
-        self.stand('fruit', 142.2, 90.2, 1.0, (1.15, 1.12, 1.15), 'e9e2b8')
         self.stand('shrub', 149.6, 78.6, 2.0, (1.1, 1.3, 1.1), 'fff1a0')
         # Paving: tan pavers along the street, dark ones in front of the gate and where the gravel lane begins.
         tan, dark, turn = ('Pavers', 'bfab98'), ('Pavers', '857b72'), 0.26
@@ -538,9 +537,8 @@ class House(Place):
         for x, z, wide, tall, tint in ((130.9, 110.3, 0.62, 0.9, 'e6f0c4'), (132.1, 109.9, 0.56, 0.86, 'ecf2cc'), (131.5, 110.6, 0.7, 0.62, 'e2ecbe')):
             self.stand('maple', x, z, x * 3, (wide, tall, wide), tint)
         self.block(131.5, 110.2, 0.4, 0.4, 3)
-        for kind, x, z, s, tint in (('maple', 110.8, 92.1, 1.0, 'e2ecc6'), ('oak', 107.5, 83.9, 0.6, '8d4a58'), ('maple', 130.2, 84.3, 0.72, 'eef2d0'), ('fruit', 135.9, 86.0, 1.35, 'f0f4da'),
-                                    ('fruit', 125.0, 82.6, 1.0, 'ffffff'), ('shrub', 104.2, 87.4, 0.8, 'fff0a0'), ('shrub', 106.4, 88.8, 0.7, 'fff0a0'), ('fruit', 113.6, 85.4, 0.9, 'e8efcf'),
-                                    ('birch', 119.5, 81.6, 0.75, 'ffffff'), ('shrub', 92.4, 95.6, 1.0, 'e2ecc6'), ('shrub', 91.6, 91.8, 1.2, 'd8e6bc'), ('spruce', 138.6, 80.8, 0.62, 'ffffff')):
+        for kind, x, z, s, tint in (('maple', 109.4, 93.4, 1.0, 'e2ecc6'), ('oak', 107.5, 83.9, 0.6, '8d4a58'), ('shrub', 104.2, 87.4, 0.8, 'fff0a0'), ('shrub', 106.4, 88.8, 0.7, 'fff0a0'),
+                                    ('shrub', 92.4, 95.6, 1.0, 'e2ecc6'), ('shrub', 91.6, 91.8, 1.2, 'd8e6bc')):
             self.stand(kind, x, z, x + z, s, tint)
         self.stand('thuja_big', 140.35, 104.65, 0.6, (0.56, 0.86, 0.56), 'e3ebd2')
         # Path from the gate to the porch, flower bed, round table with chairs under the maple.

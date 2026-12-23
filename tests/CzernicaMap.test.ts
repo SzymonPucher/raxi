@@ -105,6 +105,20 @@ describe('Czernica map', () => {
     }
   });
 
+  it('leaves the track beside Jana Pawła II 3 open all the way into the tunnel greenhouse', () => {
+    const way = [[152, 93.6], [144, 91.75], [119.4, 84.05], [96, 76.6], [77.5, 70.9], [72, 69.3], [68.8, 65.2], [65.4, 55.8], [54, 53], [42.6, 54.6], [34, 51], [30.4, 41], [28.6, 33.4], [31.2, 29.9], [38.4, 32.2], [66, 40.3]];
+    const blocked: string[] = [];
+    for (let i = 1; i < way.length; i++) {
+      const [[ax, az], [bx, bz]] = [way[i - 1], way[i]];
+      const steps = Math.ceil(Math.hypot(bx - ax, bz - az));
+      for (let s = 0; s <= steps; s++) {
+        const [x, z] = [ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps];
+        if (blockedBy(x, z, 1)) blocked.push(`${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+    }
+    expect(blocked).toEqual([]);
+  });
+
   it('starts the taxi on the road, facing along it', () => {
     const { x, z, yaw } = spawn;
     const at = graph.projectPoint(x, z, -Math.sin(yaw), -Math.cos(yaw), 20)!;

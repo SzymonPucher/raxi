@@ -25,6 +25,7 @@ SURFACES = {
     'WhiteStone': 2.4, 'Concrete': 3.0, 'Boards': 1.4, 'Asphalt': 6.0, 'Pavers': 1.6, 'Gravel': 3.0, 'Setts': 1.6,
     'Grass': 5.0, 'Soil': 5.0, 'Bark': 1.2, 'Corrugated': 1.2, 'Ballast': 2.5, 'SplitStone': 2.0, 'Gabion': 1.4,
     'Foliage': 1.8, 'FencePanel': 2.0, 'Slabs': 2.0, 'Glass': 1.0, 'Sleepers': 2.4, 'GridPavers': 1.6,
+    'Cloth': 1.6,
 }
 CUTOUTS = {      # the two kinds of wire come first: the game draws them differently far away
     'ChainLink': 0.5, 'WeldedMesh': 1.0, 'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0,
@@ -165,6 +166,9 @@ def surfaces():
     rib = np.clip((np.maximum(fx, fy) - 0.3) / 0.06, 0, 1)[..., None]
     soil = np.stack([0.72 + noise(0.02) * 0.16, 0.68 + noise(0.02) * 0.18, 0.56 + noise(0.03) * 0.12], 2) * (0.92 + grain(0.12))[..., None]
     s['GridPavers'] = soil * (1 - rib) + tint(1.05 + grain(0.05) + noise(0.12) * 0.09, noise(0.1) * 0.05) * rib
+    # Woven sheet over a tunnel greenhouse; the game lets daylight shine through it.
+    weave = np.sin(xx * 2 * np.pi * 64) * np.sin(yy * 2 * np.pi * 64)
+    s['Cloth'] = 1 + weave * 0.03 + noise(0.22) * 0.05 + noise(0.07, (1, 0.25)) * 0.035
     return s
 
 

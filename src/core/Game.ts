@@ -629,6 +629,7 @@ export class Game {
     this.stateTimer = BALANCE.shiftIntroSeconds;
     this.events.emit('shift:start', { seed });
     this.setState('ShiftIntro');
+    this.audio.startEngine();
   }
 
   private makePowerCtx(): PowerCtx {
@@ -2011,14 +2012,23 @@ export class Game {
       const s = this.vehicle.wheels[i].slipAmount;
       if (s > maxSlip) maxSlip = s;
     }
+    // The pedals also work during the countdown: the car is held, but the engine revs
+    const inIntro = this.state === 'ShiftIntro';
+    const pedalsLive = inIntro || this.state === 'Driving' || this.state === 'Break';
+    const throttle = pedalsLive ? this.input.state.throttle : 0;
+    const brake = pedalsLive ? this.input.state.brake : 0;
+    const reversing = this.vehicle.isReversing && !inIntro;
     this.audio.update(realDt, {
       speed: this.vehicle.speed,
-      throttle: this.input.state.throttle,
+      throttle: reversing ? brake : throttle,
+      brake: reversing ? throttle : brake,
+      reversing,
+      neutral: inIntro || this.vehicle.drift.isAirborne,
       slip: maxSlip,
       boosting: this.vehicle.isBoosting,
       drifting: this.vehicle.isDriftMode || this.vehicle.drift.isDrifting,
       condition: this.shift.condition.condition,
-      active: this.state === 'Driving' || this.state === 'Break',
+      active: inWorld,
     });
 
     // HUD update
