@@ -153,9 +153,9 @@ def build(scene):
     quarter.lay_out(defaults=lambda h: ANTHRACITE_MESH if h.poly.distance(krotka.line) > 45 else OLD_PICKETS)
 
     verges = scene.model('Krótka verges', 'ground')
-    north = unary_union([quarter.offset_area(krotka, 12, 195, -9, 0), quarter.offset_area(krotka, 215, 415, -9, 0)])
-    west = quarter.offset_area(krotka, 12, 78, 0, 9)
-    quarter.edge_strips(verges, [(north, 'Pavers:9d9a92'), (west, 'Pavers:a19d94'), (quarter.offset_area(kwietna, 70, 118, -9, 0), 'Pavers:ab9f90')])
+    north = unary_union([krotka.strip(12, 195, -9, 0), krotka.strip(215, 415, -9, 0)])
+    west = krotka.strip(12, 78, 0, 9)
+    quarter.edge_strips(verges, [(north, 'Pavers:9d9a92'), (west, 'Pavers:a19d94'), (kwietna.strip(70, 118, -9, 0), 'Pavers:ab9f90')])
     quarter.kerbs()
 
     # Wooden poles stand on the south side of Krótka; in Kwietna the street lamps hang on concrete ones.

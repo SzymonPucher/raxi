@@ -605,7 +605,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
 
   // 11. Split map-wide terrain/road meshes and instanced trees/lamps into spatial tiles so
   //     camera & shadow-camera frustum culling can skip everything off-screen (identical visuals).
-  tileLargeStaticMeshes(terrainGroup, { tileSize: 400 });
+  tileLargeStaticMeshes(terrainGroup);
   const culled = makeDistanceCulled([...tileStaticInstancedMeshes(props.group), ...landmarkMeshes]);
 
   return {

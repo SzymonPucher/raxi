@@ -43,12 +43,13 @@ def typical(source, poly, rng):
 class Quarter:
     """A residential street (or several that belong together) with everything within `reach` metres of it."""
 
-    def __init__(self, scene, name, streets, looks, reach=60, verge=1.7, without=(), area=None, lanes=(), clear=None):
+    def __init__(self, scene, name, streets, looks, reach=60, verge=1.7, without=(), area=None, lanes=(), forecourts=()):
+        """`verge` is the width of the grass beside roads without a sidewalk, or a function of road and line. `forecourts` are
+        paved areas that no garden may take: (outline, look). `lanes` are paths of (points, width, look)."""
         self.scene, self.land, self.name, self.streets, self.looks = scene, scene.land, name, streets, looks
         scene.street = name
-        self.area = area or unary_union([s.line.buffer(reach) for s in streets])
-        if clear is not None:
-            self.area = self.area.difference(clear)
+        self.area = scene.claim(area or unary_union([s.line.buffer(reach) for s in streets]))
+        self.forecourts = list(forecourts)
         near = self.area.buffer(80)
         self.roads = [(r, line) for r, line in self.land.roads if line.intersects(near)]
         strips = []
@@ -58,7 +59,7 @@ class Quarter:
         self.lanes = [(LineString(points), width, text) for points, width, text in lanes]
         for line, width, _ in self.lanes:
             strips.append(line.buffer(width / 2 + 0.3, cap_style='flat', join_style='mitre'))
-        self.corridor = unary_union(strips)
+        self.corridor = unary_union(strips + [shape for shape, _ in self.forecourts])
         self.without = set(without)
         self.sources = {}
         for b in self.land.osm['buildings']:
@@ -113,7 +114,7 @@ class Quarter:
             self.houses.append(h)
         return self.houses
 
-    def lay_out(self, defaults=None, side_styles=gardens.SIDES, lawn='Grass:6a974a', reach=22):
+    def lay_out(self, defaults=None, side_styles=gardens.SIDES, reach=22):
         """Gardens with fences, drives and plants, and grass on whatever is left."""
         scene = self.scene
         for line, width, text in self.lanes:
@@ -130,10 +131,10 @@ class Quarter:
         m = scene.model(f'{self.name} grass', 'ground')
         for part in shapely.get_parts(rest):
             if part.area > 0.5:
-                scene.pave(m, part, lawn, 0.025)
+                scene.pave(m, part, 'Grass:ffffff', 0.025, self.land.turf)
         scene.replaced.append(unary_union([self.area, *(h.poly.buffer(2.5) for h in self.houses)]))
 
-    def edge_strips(self, m, side_looks, default='Grass:6a974a'):
+    def edge_strips(self, m, side_looks):
         """Fills the space between road and fences: verges and sidewalks. `side_looks` are (area, look) in order."""
         left = self.corridor.intersection(self.area).difference(self.land.street_area.buffer(-0.12))
         if self.lanes:
@@ -141,11 +142,13 @@ class Quarter:
         drives = [p.drive for p in self.plots if p.drive is not None] + [p.path for p in self.plots if p.path is not None]
         if drives:
             left = left.difference(unary_union(drives))
-        for shape, text in side_looks:
+        houses = unary_union([h.poly for h in self.houses])
+        left = left.difference(houses)
+        for shape, text in [*self.forecourts, *side_looks]:
             part = left.intersection(shape)
             self.scene.pave(m, part, text, 0.035)
             left = left.difference(shape)
-        self.scene.pave(m, left, default, 0.025)
+        self.scene.pave(m, left, 'Grass:ffffff', 0.025, self.land.turf)
 
     def kerbs(self, colour='b3b0a8', high=0.09, area=None):
         """Low kerbs along the carriageway, where the game does not draw them itself."""
@@ -164,11 +167,37 @@ class Quarter:
                 m.paint('Concrete', colour)
                 bar(m, piece, -0.05, high, 0.15, shades=[0.75, 0.75, 1, 1])
 
-    def offset_area(self, street, s0, s1, near, far):
-        """The strip between two distances to the right (negative: left) of a street."""
-        steps = [s0 + (s1 - s0) * k / max(1, round((s1 - s0) / 4)) for k in range(max(1, round((s1 - s0) / 4)) + 1)]
-        a, b = [street.at(s, near)[:2] for s in steps], [street.at(s, far)[:2] for s in steps]
-        return Polygon(a + b[::-1]).buffer(0)
+    def bays(self, street, s0, s1, near, far, wide=2.5, line='8f4a3e', fill=0.5, blue=(), seed=''):
+        """Parking bays across a street: the lines between them and some cars. The paving under them is a forecourt."""
+        scene, rng = self.scene, random.Random(f'bays{self.name}{s0}{near}{seed}')
+        m = scene.model(f'{self.name} bay lines', 'ground')
+        count = max(1, round((s1 - s0) / wide))
+        step = (s1 - s0) / count
+        for k in range(count + 1):
+            a, b = street.at(s0 + k * step, near), street.at(s0 + k * step, far)
+            scene.pave(m, LineString([a[:2], b[:2]]).buffer(0.06, cap_style='flat'), 'Plain:' + line, 0.05)
+        for k in range(count):
+            s = s0 + (k + 0.5) * step
+            if k in blue:
+                scene.pave(m, street.strip(s - step / 2 + 0.1, s + step / 2 - 0.1, near, far), 'Pavers:3f6f9e', 0.045)
+            elif rng.random() < fill:
+                x, z, ux, uz = street.at(s, (near + far) / 2 + rng.uniform(-0.25, 0.25))
+                self.stand(x, z, -uz, ux, rng)
+
+    def lamps(self, name, street, stations, off):
+        """Street lamps whose arms, if they have any, reach over the road."""
+        for s in stations:
+            x, z, ux, uz = street.at(s, off)
+            if not self.land.carriageway.buffer(0.2).contains(Point(x, z)) and self.scene.taken.free(Point(x, z), 0.1):
+                side = 1 if off > 0 else -1
+                self.scene.put(name, x, z, math.atan2(uz * side, -ux * side))
+                self.scene.taken.add(Point(x, z).buffer(0.3))
+
+    def trees(self, *wanted):
+        """Single trees at fixed places: 'birch@1.1' followed by x and z."""
+        for kind, x, z in wanted:
+            kind, _, size = kind.partition('@')
+            self.scene.plant(kind, x, z, float(size or 1), 0.4, spacing=0.3)
 
     def poles(self, kind, street, stations, off, lamps=(), wires=4, sag=0.5):
         """Power poles beside a street with wires hanging between them."""

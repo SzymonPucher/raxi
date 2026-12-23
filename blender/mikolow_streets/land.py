@@ -3,6 +3,7 @@
 Heights come from the game itself (game_map.json, see export_game_map.ts), so everything stands exactly
 on the ground the taxi drives on. Buildings, addresses and paths come from OpenStreetMap (map_data.json).
 """
+import colorsys
 import json
 import math
 import os
@@ -13,6 +14,10 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+SUNLIT = 1.3          # the game brightens the streets by this much, see streetMaterials.ts
+ZONES = {'park': '4ea64b', 'forest': '2f6838', 'cemetery': '407c4b', 'lawn': '6ab354', 'meadow': '6da44b'}
 
 
 def load(name):
@@ -111,6 +116,13 @@ class Street:
         q = self.line.interpolate(s)
         return q.x - uz * off, q.y + ux * off, ux, uz
 
+    def strip(self, s0, s1, near, far):
+        """The ground between two distances to the right (negative: left) of the street, from `s0` to `s1` metres along it."""
+        count = max(1, round((s1 - s0) / 4))
+        steps = [s0 + (s1 - s0) * k / count for k in range(count + 1)]
+        a, b = [self.at(s, near)[:2] for s in steps], [self.at(s, far)[:2] for s in steps]
+        return Polygon(a + b[::-1]).buffer(0)
+
 
 class Land:
     """Everything that is given: ground, roads, places that must stay free, buildings, addresses."""
@@ -140,10 +152,32 @@ class Land:
         self.street_area = unary_union([self.carriageway, *walks])
         self.road_tree = shapely.STRtree([line for _, line in self.roads])
         self.spots = [Point(p) for p in self.game['spots']]
+        self.zones = [(g['kind'], Polygon(g['polygon'])) for g in self.game['greenZones']]
+        for _, outline in self.zones:
+            shapely.prepare(outline)
         self.landmarks = unary_union([Polygon(p).buffer(0) for m in self.game['landmarks'] for p in [*m['outlines'], *m['lots']] if len(p) > 2])
         self.keep_clear = unary_union([*(p.buffer(1.7) for p in self.spots),
                                        *(Point(g['x'], g['z']).buffer(17) for g in self.game['garages']),
                                        *(Point(r['x'], r['z']).buffer(max(r['length'], r['width'])) for r in self.game['ramps'])])
+
+    def turf(self, x, z):
+        """The colour the game gives its own grass at a point, for lawns that have to blend with it. Follows Terrain.ts."""
+        organic = math.sin(x * 0.032 + z * 0.017) * math.cos(z * 0.029 - x * 0.013) * 0.028
+        kind = next((k for k, outline in self.zones if outline.contains(Point(x, z))), None)
+        away = math.dist((x, z), self.game['townCentre'])
+        if kind in ZONES:
+            base, share, turn = ZONES[kind], {'forest': 0.85, 'cemetery': 0.6, 'lawn': 0.7, 'meadow': 1.1}.get(kind, 1.0), (0.01, -0.02) if kind == 'meadow' else (0, 0)
+        elif away <= 190:
+            base, share, turn = 'b8ad9c' if away <= 68 else '9e988e', 0.4, (0, 0)
+        elif any(abs(x - px) < w and abs(z - pz) < d for px, pz, w, d in self.game['paved']):
+            base, share, turn = '8e8d88', 0.4, (0, 0)
+        elif away <= 680:
+            base, share, turn = '78a958', 0.9, (0, 0)
+        else:
+            base, share, turn = '6ba04b', 1.1, (0.008, -0.02)
+        # three.js turns hue, saturation and lightness of the linear colour
+        hue, light, full = colorsys.rgb_to_hls(*(((c / 255 + 0.055) / 1.055) ** 2.4 for c in bytes.fromhex(base)))
+        return tuple(c / SUNLIT for c in colorsys.hls_to_rgb(hue + turn[0], light + organic * share, full + turn[1]))
 
     def nearest_road(self, x, z):
         """The closest road: its record, the distance to its axis and the direction from it to the point."""

@@ -14,7 +14,7 @@ export interface StreetMaterials {
 
 const UV_STEPS = 256;
 /** The survey pictures were taken in bright sun; this lifts the game's light to match them. */
-const SUNLIT = 'outgoingLight *= 1.2;';
+const SUNLIT = 'outgoingLight *= 1.3;';
 
 const VERTEX_HEAD = /* glsl */ `
 varying vec2 vTile;

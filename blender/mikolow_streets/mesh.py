@@ -102,11 +102,16 @@ class Model:
     # -- faces --------------------------------------------------------------------------------------
 
     def face(self, points, uv=None, shades=None, normals=None):
-        """A flat face, anticlockwise from outside. `shades` darkens single corners, `uv` runs downwards."""
+        """A flat face, anticlockwise from outside. `shades` darkens single corners or multiplies them by a colour,
+        `uv` runs downwards."""
         n = normal_of(points)
         if uv is None:
             uv = self.project(points, n)
-        colours = [tuple(c * k for c in self.colour) for k in shades] if shades else [self.colour] * len(points)
+        if shades:
+            shades = [k if isinstance(k, tuple) else (k, k, k) for k in shades]
+            colours = [tuple(c * f for c, f in zip(self.colour, k)) for k in shades]
+        else:
+            colours = [self.colour] * len(points)
         self.faces.append(([self._point(p) for p in points], uv, colours, self.material,
                            [self._turned(m) for m in normals] if normals else None))
 

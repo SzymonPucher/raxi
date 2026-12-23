@@ -14,7 +14,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-STREETS = ['krotka']
+STREETS = ['krotka', 'stolarska']
 
 
 def main(wanted):

@@ -280,6 +280,22 @@ class House:
                     m.face(shape, None, [0.88, 0.88] + [0.98] * len(tops))
                     break
         self._corner_strips()
+        self._stripes()
+
+    def _stripes(self):
+        """Sections of another colour over the whole height: stripes=('5b5e63', 3.2, 6.4) gives look, width and distance."""
+        if 'stripes' not in self.spec:
+            return
+        text, wide, every = self.spec['stripes']
+        self.paint(text)
+        for w in self.walls:
+            if w.length < every * 0.7 or w.side not in self.spec.get('striped', ('front', 'back', 'left', 'right')):
+                continue
+            count = max(1, round(w.length / every))
+            top = min(self.roof.top(*w.at(s, 0, -0.05)[::2]) for s in (0, w.length)) - 0.02
+            for k in range(count):
+                s = (k + 0.5) * w.length / count
+                w.plate(self.m, max(0, s - wide / 2), self.level, min(w.length, s + wide / 2), top, 0.02)
 
     def _corner_strips(self):
         """Pale quoins, pilasters or downpipes at the corners of the main walls."""
@@ -775,6 +791,42 @@ class House:
 
     def outline(self):
         return [[round(x, 2), round(z, 2)] for x, z in list(self.poly.exterior.coords)[:-1]], round(self.low - 0.5, 2), round(max(self.roof.eaves, self.low + 2.2), 2)
+
+
+def outer_stairs(side='left', colour='e9e7e1', roof='5a4a40', at=0.5, level=1, flights=(-1, 1), rail='e9e7e1'):
+    """Steps along a wall up to doors on the first floor, with a landing, solid balustrades and a small roof on posts."""
+    def build(h):
+        w = max((w for w in h.walls if w.side == side), key=lambda q: q.length, default=None)
+        if w is None or w.length < 6:
+            return
+        m, middle, half, deep = h.m, w.length * at, 1.35, 1.35
+        y, ground = h.level + level * h.storey, h.land.height(*w.at(w.length * at, 0, 1.0)[::2])
+        run = min((y - ground) * 1.45, (w.length - 2 * half) / 2 - 0.1)
+        p = w.at
+        for q in (middle - 0.62, middle + 0.62):
+            m.paint('DoorWhite', 'ffffff')
+            w.pane(m, q - 0.5, y, q + 0.5, y + 2.1, 0.05)
+        m.paint('Concrete', colour)
+        w.block(m, middle - half, y - 0.18, middle + half, y, 0, deep)
+        w.block(m, middle - half + 0.1, ground - 0.3, middle + half - 0.1, y - 0.18, deep - 0.25, deep - 0.1, 'udb')
+        m.paint('Plaster', rail)
+        w.block(m, middle - half, y, middle + half, y + 0.95, deep - 0.1, deep, 'd')
+        for d in flights:
+            a, b = middle + d * half, middle + d * (half + run)
+            foot = h.land.height(*p(b, 0, deep / 2)[::2])
+            m.paint('Concrete', mix(colour, '8f8c86', 0.4))
+            m.towards([p(a, y, 0), p(b, foot, 0), p(b, foot, deep), p(a, y, deep)], (0, 1, 0))
+            m.towards([p(a, y - 0.35, 0), p(b, foot - 0.35, 0), p(b, foot - 0.35, deep), p(a, y - 0.35, deep)], (0, -1, 0))
+            m.paint('Plaster', rail)
+            for out, turn in ((deep, 1), (deep - 0.1, -1)):
+                m.towards([p(a, y - 0.35, out), p(b, foot - 0.35, out), p(b, foot + 0.95, out), p(a, y + 0.95, out)], (w.nx * turn, 0, w.nz * turn))
+        m.paint('Plain', roof)
+        if y + 2.6 < h.roof.top(*p(middle, 0, -0.05)[::2]):
+            w.block(m, middle - half - 0.25, y + 2.45, middle + half + 0.25, y + 2.57, 0, deep + 0.25)
+            m.paint('Plain', colour)
+            for q in (middle - half + 0.08, middle + half - 0.08):
+                m.tube(p(q, y + 0.95, deep - 0.06), p(q, y + 2.45, deep - 0.06), 0.05, 4)
+    return build
 
 
 def largest_rectangle(local):

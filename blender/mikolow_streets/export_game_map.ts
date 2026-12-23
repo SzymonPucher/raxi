@@ -66,6 +66,12 @@ const landmarks = map.landmarks
     lots: (l.parkingLots ?? []).map((p) => polygon(p.polygon)),
   }));
 
+// Around these the game paves its ground, see Terrain.ts.
+const townHall = map.landmarks.find((l) => l.style === 'townhall')!;
+const paved = map.landmarks
+  .filter((l) => ['train_station', 'retail_center', 'townhall', 'mall', 'hospital'].includes(l.style))
+  .map((l) => [l.x, l.z, l.footprintW * 0.9 + 24, l.footprintD * 0.9 + 24].map(round));
+
 writeFileSync(
   join(here, 'game_map.json'),
   JSON.stringify({
@@ -76,6 +82,8 @@ writeFileSync(
       unit: 0.001,
       heights,
     },
+    townCentre: [townHall.x + 22, townHall.z - 25].map(round),
+    paved,
     roads,
     landmarks,
     garages: map.garages.filter((g) => inside(g.x, g.z)).map((g) => ({ id: g.id, x: g.x, z: g.z, yaw: g.yaw })),

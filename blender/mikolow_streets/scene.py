@@ -46,12 +46,19 @@ class Scene:
         self.replaced = []        # areas whose old houses, fences, trees and lamps disappear
         self.houses = {}
         self.taken = Places()     # houses, paving, fences
+        self.claimed = Polygon()  # ground that a street has already been given
         self.crowns = Places()    # trees
         self.street = ''
         self.fences = Fence(land)
         road = land.carriageway.buffer(0.3)
         shapely.prepare(road)
         self.road = road
+
+    def claim(self, area):
+        """Ground for one street, without what the streets before it took."""
+        mine = area.difference(self.claimed).buffer(0)
+        self.claimed = self.claimed.union(mine)
+        return mine
 
     # -- putting things down ------------------------------------------------------------------------
 
@@ -85,7 +92,7 @@ class Scene:
         h = House(source, spec, self.land, street_dir)
         h.street = self.street
         self.houses[h.id] = h
-        self.taken.add(h.poly.buffer(0.35, join_style='mitre'))
+        self.taken.add(h.poly.buffer(spec.get('apron', 0.35), join_style='mitre'))
         return h
 
     def build_houses(self):
@@ -108,6 +115,8 @@ class Scene:
             m.towards([(x, self.land.height(x, z) + lift, z) for x, z in ring], (0, 1, 0), None, [shade(x, z) for x, z in ring] if shade else None)
 
     def fence(self, m, line, style, seed=0):
+        if style in ('none', '', None):
+            return
         self.fences.run(m, line, style, seed)
         self.taken.add(line.buffer(0.25, cap_style='flat'))
 

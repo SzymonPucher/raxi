@@ -8,6 +8,7 @@ panel   what fills a bay: a cut-out from pictures.py or a filled picture (Boards
 high    height of the whole fence; low is that of the wall under it, `base` the look of that wall
 post    look of the posts, `wide` across, every `step` metres, `tall` metres high, with a `cap` of another colour
 hedge   colour and height of a hedge right behind the fence; `green` lets creepers cover part of it
+foot    height at which the panel begins, for guard rails
 """
 import math
 import random
@@ -19,12 +20,12 @@ from houses import look
 from mesh import mix, scale
 from pictures import CUTOUTS
 
-THIN = {'Mesh', 'Diamond', 'Bars', 'BarsSpear', 'BarsOrnate', 'Tubes'}
+STRETCHED = {'Guardrail'}          # pictures that always show their whole height
 
 
 def parse(text):
     style = dict(word.split('=', 1) for word in text.split())
-    for key in ('high', 'low', 'step', 'wide', 'tall', 'gate_high'):
+    for key in ('high', 'low', 'step', 'wide', 'tall', 'gate_high', 'foot'):
         if key in style:
             style[key] = float(style[key])
     return style
@@ -51,7 +52,7 @@ def strip(m, piece, y0, y1, out=0.0, repeat=None, both=True, shades=None):
     u0, u1 = (at / tile, (at + n) / tile) if repeat is None else (at * repeat, (at + n) * repeat)
     shift = math.floor(u0)
     u0, u1 = u0 - shift, u1 - shift
-    v = 1.0 if m.picture in CUTOUTS else (y1 - y0) / tile
+    v = 1.0 if m.picture in CUTOUTS or m.picture in STRETCHED else (y1 - y0) / tile
     quad = [(a[0], ay + y0, a[1]), (b[0], by + y0, b[1]), (b[0], by + y1, b[1]), (a[0], ay + y1, a[1])]
     uv = [(u0, v), (u1, v), (u1, 0.0), (u0, 0.0)]
     m.face(quad, uv, shades)
@@ -129,7 +130,7 @@ class Fence:
                     if picture in CUTOUTS:
                         strip(m, piece, foot, high, 0, repeat)
                     else:
-                        bar(m, piece, foot - (0.25 if not low else 0), high, 0.06, shades=[0.86, 0.86, 1, 1])
+                        bar(m, piece, style.get('foot', foot - (0.25 if not low else 0)), high, 0.06, shades=[0.86, 0.86, 1, 1])
             if 'post' in style:
                 wide, tall = style.get('wide', 0.06), style.get('tall', high + 0.04)
                 yaw = -math.atan2(b[1] - a[1], b[0] - a[0])

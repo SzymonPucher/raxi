@@ -18,9 +18,6 @@ import shapely
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.ops import linemerge, nearest_points, substring, unary_union
 
-LAWNS = ['6c9a48', '68964a', '729c4a', '649148', '78a04c']
-
-
 def lines_in(geometry):
     if geometry.is_empty:
         return []
@@ -193,8 +190,11 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
             scene.pave(ground, part, yard, 0.04)
             scene.taken.add(part)
             lawn = lawn.difference(part)
-        colour = rng.choice(LAWNS)
-        scene.pave(ground, lawn, spec.get('lawn', 'Grass:' + colour), 0.03)
+        if 'lawn' in spec:
+            scene.pave(ground, lawn, spec['lawn'], 0.03)
+        else:          # every garden has its own green, close to that of the ground around it
+            tone = rng.uniform(0.95, 1.07), 1.0, rng.uniform(0.94, 1.02)
+            scene.pave(ground, lawn, 'Grass:ffffff', 0.03, lambda x, z, tone=tone: tuple(c * t for c, t in zip(scene.land.turf(x, z), tone)))
         fences = scene.model(f'{h.name} fence')
         style = spec.get('fence', (defaults or (lambda _: 'none'))(h))
         if plot.front is not None and style and style != 'none':
