@@ -161,8 +161,7 @@ class Quarter:
     def kerbs(self, colour='b3b0a8', high=0.09, area=None):
         """Low kerbs along the carriageway, where the game does not draw them itself."""
         scene = self.scene
-        m = scene.model(f'{self.name} kerbs', 'ground')
-        m.near = True
+        m = scene.model(f'{self.name} kerbs', 'ground', 'near')
         bare = unary_union([line.buffer(r['width'] / 2, quad_segs=5) for r, line in self.roads if max(r['left'], r['right']) < 0.5])
         paved = unary_union([line.buffer(r['width'] / 2 + 0.3, quad_segs=5) for r, line in self.roads if max(r['left'], r['right']) >= 0.5] or [Polygon()])
         edge = bare.boundary.intersection(area or self.area).difference(paved)

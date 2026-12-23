@@ -27,7 +27,7 @@ BLEND = os.path.join(HERE, 'mikolow_streets.blend')
 STEPS = 200           # positions are whole 5 mm steps from the middle of the tile
 KIT_STEPS = 1000
 UV_STEPS = 256
-TILE = {'solid': 128, 'near': 128, 'paint': 128, 'fence': 128, 'leaf': 64}          # edge of the map squares by kind
+TILE = {'solid': 128, 'near': 128, 'mid': 128, 'far': 128, 'paint': 128, 'fence': 128, 'leaf': 64}          # edge of the map squares by kind
 
 
 def read(obj):
@@ -59,7 +59,7 @@ def read(obj):
         if picture in CUTOUTS:
             kinds.append(('fence' if CUTOUT_LAYER[picture] < FENCES else 'leaf', CUTOUT_LAYER[picture], 'tint' in flags))
         else:
-            kinds.append(('near' if 'near' in flags else 'solid', LAYER[picture], 'tint' in flags))
+            kinds.append((next((f for f in flags if f != 'tint'), 'solid'), LAYER[picture], 'tint' in flags))
     return dict(pos=np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1), nrm=np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1),
                 uv=np.stack([uv[0::2], 1 - uv[1::2]], 1), rgb=colour.reshape(-1, 4)[:, :3], tris=corners.reshape(-1, 3), slot=slots, kinds=kinds)
 

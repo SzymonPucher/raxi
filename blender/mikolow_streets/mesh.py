@@ -8,10 +8,13 @@ The name of a face's material says how the game draws it:
 
     Brick           always drawn
     Brick.near      only close to the camera: sills, gutters, steps
+    Brick.mid       everywhere but far away: fences, shrubs, the full shape of a tree
+    Foliage.far     only far away: the simple shape that stands in for a tree there
     Foliage.tint    takes the colour of the placed copy (kit parts only)
     Pickets         a cut-out; those are only drawn close to the camera
 """
 import math
+from contextlib import contextmanager
 
 import numpy as np
 import shapely
@@ -66,11 +69,10 @@ def normal_of(points):
 
 
 class Model:
-    def __init__(self, name, tier='solid'):
-        """`tier` is 'solid', 'ground' (lies on the terrain and throws no shadow) or 'paint' (on the road)."""
-        self.name, self.tier = name, tier
+    def __init__(self, name, tier='solid', reach=''):
+        """`tier` is 'solid', 'ground' (lies on the terrain and throws no shadow) or 'paint' (on the road), `reach` see `seen`."""
+        self.name, self.tier, self.reach = name, tier, reach
         self.faces = []          # (points, uv, colours, material, normals)
-        self.near = False
         self.place()
         self.paint('Plain', 'ffffff')
 
@@ -82,6 +84,13 @@ class Model:
         self.tile = SURFACES.get(picture) or CUTOUTS.get(picture) or 1.0
         self.colour = linear(colour) if isinstance(colour, str) else colour
         return self
+
+    @contextmanager
+    def seen(self, reach):
+        """The faces inside this block are only drawn 'near', up to a 'mid' distance, or only 'far' away; '' is always."""
+        before, self.reach = self.reach, reach
+        yield
+        self.reach = before
 
     def place(self, x=0.0, y=0.0, z=0.0, yaw=0.0):
         """Everything that follows is turned about the vertical and moved. With yaw 0 the front looks south (+z)."""
@@ -97,7 +106,7 @@ class Model:
 
     @property
     def material(self):
-        return self.picture + ('.near' if self.near else '') + ('.tint' if self.tint else '')
+        return self.picture + (f'.{self.reach}' if self.reach else '') + ('.tint' if self.tint else '')
 
     # -- faces --------------------------------------------------------------------------------------
 

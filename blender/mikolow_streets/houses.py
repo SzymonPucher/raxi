@@ -419,10 +419,9 @@ class House:
             m.paint('WinA2', 'ffffff')
         w.pane(m, s0, y0, s1, y1, out)
         if kind in 'wntaW':
-            m.near = True
-            m.paint('Plain', spec.get('sill', 'c9c7c1'))
-            w.block(m, s0 - 0.08, y0 - 0.06, s1 + 0.08, y0, 0.0, 0.14, 'dblr')
-            m.near = False
+            with m.seen('near'):
+                m.paint('Plain', spec.get('sill', 'c9c7c1'))
+                w.block(m, s0 - 0.08, y0 - 0.06, s1 + 0.08, y0, 0.0, 0.14, 'dblr')
         head = spec.get('heads')
         if head and kind in 'wna':
             self.paint(head)
@@ -474,15 +473,14 @@ class House:
         landing = 1.0
         w.block(m, s - width / 2, top - climb - 0.3, s + width / 2, top - 0.02, 0, landing, 'b')
         if count > 1:
-            m.near = True
-            for k in range(1, count):
-                y, out = top - 0.02 - k * climb / count, landing + (k - 1) * 0.29
-                w.block(m, s - width / 2, top - climb - 0.3, s + width / 2, y, out, out + 0.29, 'bd')
-            if count > 4:
-                m.paint('Railing', self.spec.get('rail', '4a4d50'))
-                for q in (s - width / 2 + 0.05, s + width / 2 - 0.05):
-                    m.pane(w.at(q, top, 0.05), w.at(q, top, landing), w.at(q, top + 0.95, landing), w.at(q, top + 0.95, 0.05), 0.8)
-            m.near = False
+            with m.seen('near'):
+                for k in range(1, count):
+                    y, out = top - 0.02 - k * climb / count, landing + (k - 1) * 0.29
+                    w.block(m, s - width / 2, top - climb - 0.3, s + width / 2, y, out, out + 0.29, 'bd')
+                if count > 4:
+                    m.paint('Railing', self.spec.get('rail', '4a4d50'))
+                    for q in (s - width / 2 + 0.05, s + width / 2 - 0.05):
+                        m.pane(w.at(q, top, 0.05), w.at(q, top, landing), w.at(q, top + 0.95, landing), w.at(q, top + 0.95, 0.05), 0.8)
 
     def _balcony(self, w, kind, s, width, y0, y1, cell, span, floor, family):
         spec, m = self.spec, self.m
@@ -696,20 +694,18 @@ class House:
 
     def _ridge(self, p, q):
         m = self.m
-        m.near = True
-        picture, colour = self._tiles()
-        m.paint('Plain', scale(colour, 0.85))
-        m.tube((p[0], p[1] - 0.03, p[2]), (q[0], q[1] - 0.03, q[2]), 0.11, 5)
-        m.near = False
+        with m.seen('near'):
+            picture, colour = self._tiles()
+            m.paint('Plain', scale(colour, 0.85))
+            m.tube((p[0], p[1] - 0.03, p[2]), (q[0], q[1] - 0.03, q[2]), 0.11, 5)
 
     def _gutter(self, p, q, out):
         """A gutter along the eaves and a downpipe at one end."""
         m = self.m
-        m.near = True
-        m.paint('Plain', self.spec.get('gutter', '6b5a50'))
-        p, q = ((e[0] + out[0] * 0.05, e[1], e[2] + out[1] * 0.05) for e in (p, q))
-        m.tube(p, q, 0.065, 4)
-        m.near = False
+        with m.seen('near'):
+            m.paint('Plain', self.spec.get('gutter', '6b5a50'))
+            p, q = ((e[0] + out[0] * 0.05, e[1], e[2] + out[1] * 0.05) for e in (p, q))
+            m.tube(p, q, 0.065, 4)
 
     # -- things on the roof -------------------------------------------------------------------------
 
@@ -731,10 +727,9 @@ class House:
             m.paint(picture, colour)
             wide = rng.uniform(0.35, 0.6)
             m.box(-wide, base, -0.24, wide, top, 0.24)
-            m.near = True
-            m.paint('Concrete', '9b9a95')
-            m.box(-wide - 0.06, top, -0.3, wide + 0.06, top + 0.09, 0.3)
-            m.near = False
+            with m.seen('near'):
+                m.paint('Concrete', '9b9a95')
+                m.box(-wide - 0.06, top, -0.3, wide + 0.06, top + 0.09, 0.3)
             m.place()
 
     def _height(self, x, z):

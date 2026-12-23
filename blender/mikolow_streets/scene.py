@@ -63,8 +63,8 @@ class Scene:
 
     # -- putting things down ------------------------------------------------------------------------
 
-    def model(self, name, tier='solid'):
-        m = Model(name, tier)
+    def model(self, name, tier='solid', reach=''):
+        m = Model(name, tier, reach)
         self.models.append((self.street, m))
         return m
 

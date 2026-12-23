@@ -1,9 +1,11 @@
 """Things that stand in the streets more than once: trees, shrubs, lamps, poles, signs, bins, parked cars.
 
 Each is modelled around its own foot, looking south (+z). The game stands copies of them at the places
-listed by build.py. A tree has a closed, leaf-textured body that is always drawn, and loose twigs around it
-that only appear close to the camera, so a row of trees costs little and still has no hard edges.
+listed by build.py. A tree has a closed, leaf-textured body and loose twigs around it that only appear
+close to the camera, so a row of trees costs little and still has no hard edges. Far away a simpler
+body takes over, and small things are left out.
 """
+import functools
 import math
 import random
 
@@ -17,6 +19,28 @@ def kit(function):
     return function
 
 
+def small(function):
+    """For things that are left out far away."""
+    @functools.wraps(function)
+    def build(m):
+        with m.seen('mid'):
+            function(m)
+    return build
+
+
+def pole(height, r, picture, colour):
+    """For lamps and power poles, of which only the pole is left far away."""
+    def wrap(function):
+        @functools.wraps(function)
+        def build(m):
+            small(function)(m)
+            with m.seen('far'):
+                m.paint(picture, colour)
+                m.tube((0, -0.2, 0), (0, height, 0), r, 3)
+        return build
+    return wrap
+
+
 def models():
     out = {}
     for name, function in KIT.items():
@@ -28,8 +52,17 @@ def models():
 
 # -- plants ----------------------------------------------------------------------------------------
 
-def body(m, centre, radii, colour, seed, sides=8, rings=4, rough=0.14, dark=0.5, light=1.12, taper=0.0, picture='Foliage'):
-    """A closed, uneven body of leaves. `taper` above 0 narrows it towards the top."""
+def body(m, centre, radii, colour, seed, sides=8, rings=4, rough=0.14, dark=0.5, light=1.12, taper=0.0, far=(5, 3)):
+    """A closed, uneven body of leaves. `taper` above 0 narrows it towards the top, `far` are the sides and rings of its
+    stand-in far away."""
+    with m.seen('mid'):
+        hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper)
+    if far:
+        with m.seen('far'):
+            hull(m, centre, [r * 1.05 for r in radii], colour, seed, *far, rough * 0.6, dark, light, taper)
+
+
+def hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper=0.0, picture='Foliage'):
     r = random.Random(f'body{seed}')
     cx, cy, cz = centre
     rx, ry, rz = radii
@@ -86,11 +119,14 @@ def trunk(m, height, r, colour='5e4c3c', lean=0.0, boughs=0, seed=0, r2=None, pi
     q = random.Random(f'trunk{seed}')
     m.paint(picture, colour)
     top = (lean, height, lean * 0.5)
-    m.tube((0, -0.2, 0), top, r, sides, r2 or r * 0.55)
-    for k in range(boughs):
-        a = k * 2.4 + q.uniform(-0.4, 0.4)
-        y = height * q.uniform(0.6, 0.85)
-        m.tube((lean * y / height, y, 0), (math.sin(a) * height * 0.3, y + height * 0.32, math.cos(a) * height * 0.3), r * 0.45, 3, r * 0.2)
+    with m.seen('mid'):
+        m.tube((0, -0.2, 0), top, r, sides, r2 or r * 0.55)
+        for k in range(boughs):
+            a = k * 2.4 + q.uniform(-0.4, 0.4)
+            y = height * q.uniform(0.6, 0.85)
+            m.tube((lean * y / height, y, 0), (math.sin(a) * height * 0.3, y + height * 0.32, math.cos(a) * height * 0.3), r * 0.45, 3, r * 0.2)
+    with m.seen('far'):
+        m.tube((0, -0.2, 0), top, r, 3, r2 or r * 0.55)
 
 
 def broadleaf(m, height, wide, foot, colour, seed, picture='OakLeaves', bark='5e4c3c', twig=1.25, count=26, second=True, droop=0.0, thick=0.2):
@@ -99,7 +135,7 @@ def broadleaf(m, height, wide, foot, colour, seed, picture='OakLeaves', bark='5e
     ry = (height - foot) / 2
     trunk(m, foot + ry * 0.7, thick, bark, r.uniform(-0.2, 0.2), 2, seed)
     c = (r.uniform(-0.2, 0.2), foot + ry, r.uniform(-0.2, 0.2))
-    body(m, c, (wide * 0.86, ry * 0.9, wide * 0.86), colour, seed)
+    body(m, c, (wide * 0.86, ry * 0.9, wide * 0.86), colour, seed, far=(6, 3))
     twigs(m, picture, colour, c, (wide * 0.9, ry * 0.93, wide * 0.9), count, twig, seed, droop=droop)
     if second:
         a = r.uniform(0, 6.28)
@@ -150,8 +186,9 @@ def grove(m):
         body(m, c, (r[0] * 0.92, r[1] * 0.95, r[2] * 0.92), colour, 30 + k, 7, 4, 0.22, 0.38, 1.1)
         twigs(m, 'OakLeaves', colour, c, r, 9, 1.75, 30 + k, low=-0.7)
     m.paint('Bark', '54473a')
-    for x, z in ((-3.4, 0.6), (0.4, -0.8), (4.0, 0.7)):
-        m.tube((x, -0.3, z), (x, 3.4, z), 0.17, 3)
+    with m.seen('mid'):
+        for x, z in ((-3.4, 0.6), (0.4, -0.8), (4.0, 0.7)):
+            m.tube((x, -0.3, z), (x, 3.4, z), 0.17, 3)
 
 
 @kit
@@ -244,7 +281,7 @@ def pine(m):
 @kit
 def thuja(m):
     """A slim column, 3 m tall."""
-    body(m, (0, 1.45, 0), (0.46, 1.55, 0.46), '4c6f36', 13, 7, 4, 0.08, 0.5, 1.1, 0.3)
+    body(m, (0, 1.45, 0), (0.46, 1.55, 0.46), '4c6f36', 13, 7, 4, 0.08, 0.5, 1.1, 0.3, far=(4, 2))
     twigs(m, 'Thuja', '55793b', (0, 1.42, 0), (0.44, 1.55, 0.44), 13, 0.42, 13, low=-0.9, taper=0.3)
 
 
@@ -259,20 +296,20 @@ def tall_thuja(m):
 @kit
 def cone(m):
     """A wider conical thuja, 2.2 m tall."""
-    body(m, (0, 1.05, 0), (0.72, 1.15, 0.72), '5a7d38', 14, 7, 4, 0.08, 0.5, 1.12, 0.62)
+    body(m, (0, 1.05, 0), (0.72, 1.15, 0.72), '5a7d38', 14, 7, 4, 0.08, 0.5, 1.12, 0.62, far=(4, 2))
     twigs(m, 'Thuja', '638a3e', (0, 1.05, 0), (0.70, 1.15, 0.70), 11, 0.42, 14, low=-0.8, taper=0.6)
 
 
 @kit
 def ball(m):
     """A clipped globe, 1.4 m across."""
-    body(m, (0, 0.64, 0), (0.68, 0.7, 0.68), '5f8238', 15, 7, 4, 0.05, 0.5, 1.12)
+    body(m, (0, 0.64, 0), (0.68, 0.7, 0.68), '5f8238', 15, 7, 4, 0.05, 0.5, 1.12, far=None)
     twigs(m, 'Thuja', '688c3e', (0, 0.64, 0), (0.62, 0.64, 0.62), 9, 0.4, 15, low=-0.5)
 
 
 @kit
 def bush(m):
-    body(m, (0, 0.8, 0), (1.15, 0.95, 1.05), '5b7d38', 16, 7, 3, 0.2, 0.48, 1.1)
+    body(m, (0, 0.8, 0), (1.15, 0.95, 1.05), '5b7d38', 16, 7, 3, 0.2, 0.48, 1.1, far=(5, 2))
     twigs(m, 'FruitLeaves', '648a3d', (0, 0.85, 0), (1.15, 1.0, 1.05), 11, 0.72, 16, low=-0.35)
 
 
@@ -286,7 +323,7 @@ def thicket(m):
 @kit
 def shrub(m):
     """A low shrub, 0.8 m tall."""
-    body(m, (0, 0.33, 0), (0.62, 0.45, 0.58), '61803a', 18, 6, 3, 0.16, 0.5, 1.1)
+    body(m, (0, 0.33, 0), (0.62, 0.45, 0.58), '61803a', 18, 6, 3, 0.16, 0.5, 1.1, far=None)
     twigs(m, 'BirchLeaves', '6a8b40', (0, 0.36, 0), (0.6, 0.45, 0.56), 6, 0.42, 18, low=-0.2)
 
 
@@ -294,10 +331,9 @@ def shrub(m):
 def roses(m):
     """A flowering shrub; the tint is the colour of the flowers."""
     m.paint('Foliage', '55753a')
-    m.near = True
-    m.tint = False
-    body(m, (0, 0.42, 0), (0.55, 0.5, 0.5), '55753a', 19, 6, 3, 0.15, 0.5, 1.0)
-    m.near = False
+    with m.seen('near'):
+        m.tint = False
+        hull(m, (0, 0.42, 0), (0.55, 0.5, 0.5), '55753a', 19, 6, 3, 0.15, 0.5, 1.0)
     m.faces = [(p, uv, c, mat.replace('.tint', ''), n) for p, uv, c, mat, n in m.faces]
     twigs(m, 'Blossoms', 'ffffff', (0, 0.48, 0), (0.55, 0.5, 0.5), 7, 0.36, 19, low=0.0)
 
@@ -337,6 +373,7 @@ def reeds(m):
 # -- lamps and poles --------------------------------------------------------------------------------
 
 @kit
+@pole(4.4, 0.07, 'Plain', '8b9092')
 def lamp_ball(m):
     """The 4.5 m lamps with a milky globe on the estates."""
     m.paint('Plain', '8b9092')
@@ -364,6 +401,7 @@ def globe(m, y, r, colour, x=0.0, z=0.0):
 
 
 @kit
+@pole(4.3, 0.08, 'Plain', '24382f')
 def lamp_iron(m):
     """Cast-iron lamps of the old town, with baskets of pink flowers."""
     m.paint('Plain', '24382f')
@@ -385,6 +423,7 @@ def lamp_iron(m):
 
 
 @kit
+@pole(8.0, 0.08, 'Plain', '9aa0a2')
 def lamp_arm(m):
     """A tall steel street lamp; the arm reaches over the road (+z)."""
     m.paint('Plain', '9aa0a2')
@@ -395,6 +434,7 @@ def lamp_arm(m):
 
 
 @kit
+@pole(10.4, 0.1, 'Plain', '99a0a3')
 def lamp_double(m):
     """Lamps on the median of the main road, with an arm to either side (+-z)."""
     m.paint('Plain', '99a0a3')
@@ -413,6 +453,7 @@ def insulators(m, y, arm, pairs):
 
 
 @kit
+@pole(8.8, 0.15, 'Concrete', 'b4b1a8')
 def pole_concrete(m):
     """A tapered concrete power pole with a street lamp; wires run along x."""
     m.paint('Concrete', 'b4b1a8')
@@ -426,6 +467,7 @@ def pole_concrete(m):
 
 
 @kit
+@pole(8.6, 0.13, 'Bark', '7a6552')
 def pole_wood(m):
     m.paint('Bark', '7a6552')
     m.tube((0, 0.9, 0), (0, 8.6, 0), 0.13, 5, 0.09)
@@ -477,6 +519,7 @@ def back(m, y, shape):
 
 
 @kit
+@small
 def sign_parking(m):
     sign_post(m)
     back(m, 2.35, SQUARE)
@@ -490,6 +533,7 @@ def sign_parking(m):
 
 
 @kit
+@small
 def sign_crossing(m):
     sign_post(m)
     back(m, 2.35, SQUARE)
@@ -500,6 +544,7 @@ def sign_crossing(m):
 
 
 @kit
+@small
 def sign_warning(m):
     sign_post(m)
     back(m, 2.3, TRIANGLE)
@@ -510,6 +555,7 @@ def sign_warning(m):
 
 
 @kit
+@small
 def sign_yield(m):
     sign_post(m)
     back(m, 2.35, YIELD)
@@ -518,6 +564,7 @@ def sign_yield(m):
 
 
 @kit
+@small
 def sign_speed(m):
     sign_post(m)
     back(m, 2.35, ROUND)
@@ -595,30 +642,30 @@ def signal(m):
 @kit
 def bin(m):
     """A wheeled bin; the tint is its colour."""
-    m.near = True
-    m.paint('Plain', 'ffffff', tint=True)
-    b, t = 0.24, 0.29
-    ring = [(-1, 1), (1, 1), (1, -1), (-1, -1)]
-    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
-        m.quad((ax * b, 0.06, az * b * 1.15), (bx * b, 0.06, bz * b * 1.15), (bx * t, 0.98, bz * t * 1.2), (ax * t, 0.98, az * t * 1.2), None, [0.75, 0.75, 1, 1])
-    m.box(-0.31, 0.98, -0.40, 0.31, 1.06, 0.38, 'd')
-    m.near = False
+    with m.seen('near'):
+        m.paint('Plain', 'ffffff', tint=True)
+        b, t = 0.24, 0.29
+        ring = [(-1, 1), (1, 1), (1, -1), (-1, -1)]
+        for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+            m.quad((ax * b, 0.06, az * b * 1.15), (bx * b, 0.06, bz * b * 1.15), (bx * t, 0.98, bz * t * 1.2), (ax * t, 0.98, az * t * 1.2), None, [0.75, 0.75, 1, 1])
+        m.box(-0.31, 0.98, -0.40, 0.31, 1.06, 0.38, 'd')
 
 
 @kit
+@small
 def clothes_bin(m):
     m.paint('Plain', 'e6e6e2')
     m.box(-0.6, 0, -0.5, 0.6, 1.9, 0.5)
-    m.near = True
-    m.paint('Plain', 'c0282c')
-    m.box(-0.35, 0.85, 0.505, 0.35, 1.05, 0.51, 'dlrb')
-    m.box(-0.1, 0.6, 0.506, 0.1, 1.3, 0.512, 'dlrb')
-    m.paint('Plain', '6d7174')
-    m.box(-0.4, 1.45, 0.5, 0.4, 1.7, 0.6)
-    m.near = False
+    with m.seen('near'):
+        m.paint('Plain', 'c0282c')
+        m.box(-0.35, 0.85, 0.505, 0.35, 1.05, 0.51, 'dlrb')
+        m.box(-0.1, 0.6, 0.506, 0.1, 1.3, 0.512, 'dlrb')
+        m.paint('Plain', '6d7174')
+        m.box(-0.4, 1.45, 0.5, 0.4, 1.7, 0.6)
 
 
 @kit
+@small
 def recycling(m):
     """A bell-shaped container; the tint is its colour."""
     m.paint('Plain', 'ffffff', tint=True)
@@ -627,6 +674,7 @@ def recycling(m):
 
 
 @kit
+@small
 def skip_bin(m):
     """The large steel bins of the housing estates; the tint is their colour."""
     m.paint('Ribs', 'ffffff', tint=True)
@@ -637,35 +685,36 @@ def skip_bin(m):
 
 
 @kit
+@small
 def bench(m):
-    m.near = True
-    m.paint('Boards', '8a5f3c')
-    m.box(-0.9, 0.42, -0.2, 0.9, 0.48, 0.22)
-    m.quad((-0.9, 0.55, -0.2), (0.9, 0.55, -0.2), (0.9, 0.95, -0.3), (-0.9, 0.95, -0.3))
-    m.quad((0.9, 0.55, -0.22), (-0.9, 0.55, -0.22), (-0.9, 0.95, -0.32), (0.9, 0.95, -0.32))
-    m.paint('Plain', '55585a')
-    for x in (-0.7, 0.7):
-        m.box(x - 0.04, 0, -0.2, x + 0.04, 0.42, 0.2)
-    m.near = False
+    with m.seen('near'):
+        m.paint('Boards', '8a5f3c')
+        m.box(-0.9, 0.42, -0.2, 0.9, 0.48, 0.22)
+        m.quad((-0.9, 0.55, -0.2), (0.9, 0.55, -0.2), (0.9, 0.95, -0.3), (-0.9, 0.95, -0.3))
+        m.quad((0.9, 0.55, -0.22), (-0.9, 0.55, -0.22), (-0.9, 0.95, -0.32), (0.9, 0.95, -0.32))
+        m.paint('Plain', '55585a')
+        for x in (-0.7, 0.7):
+            m.box(x - 0.04, 0, -0.2, x + 0.04, 0.42, 0.2)
 
 
 @kit
+@small
 def swings(m):
     m.paint('Plain', 'b0453a')
     for x in (-1.6, 1.6):
         for z in (-0.9, 0.9):
             m.tube((x, 0, z), (x, 2.4, 0), 0.05, 4)
     m.tube((-1.7, 2.4, 0), (1.7, 2.4, 0), 0.05, 4)
-    m.near = True
-    m.paint('Plain', '3d4347')
-    for x in (-0.8, 0.8):
-        for d in (-0.22, 0.22):
-            m.tube((x + d, 2.4, 0), (x + d, 0.5, 0), 0.012, 3)
-        m.box(x - 0.25, 0.45, -0.1, x + 0.25, 0.5, 0.1)
-    m.near = False
+    with m.seen('near'):
+        m.paint('Plain', '3d4347')
+        for x in (-0.8, 0.8):
+            for d in (-0.22, 0.22):
+                m.tube((x + d, 2.4, 0), (x + d, 0.5, 0), 0.012, 3)
+            m.box(x - 0.25, 0.45, -0.1, x + 0.25, 0.5, 0.1)
 
 
 @kit
+@small
 def slide(m):
     m.paint('Plain', '3f78b0')
     for x in (-0.35, 0.35):
@@ -691,16 +740,26 @@ def shelter(m):
     m.paint('WinA3', 'd8e0e4')
     m.pane((-1.9, 0.25, -0.6), (1.9, 0.25, -0.6), (1.9, 2.2, -0.6), (-1.9, 2.2, -0.6), 2)
     m.pane((1.9, 0.25, -0.62), (-1.9, 0.25, -0.62), (-1.9, 2.2, -0.62), (1.9, 2.2, -0.62), 2)
-    m.near = True
-    m.paint('Boards', '8a5f3c')
-    m.box(-1.4, 0.42, -0.5, 1.4, 0.48, -0.15)
-    m.near = False
+    with m.seen('near'):
+        m.paint('Boards', '8a5f3c')
+        m.box(-1.4, 0.42, -0.5, 1.4, 0.48, -0.15)
 
 
 # -- vehicles ---------------------------------------------------------------------------------------
 
 def car(m, length, wide, sill, waist, roof, bonnet, screen, rear, boot, boxy=False):
-    """A parked car seen from outside: a painted body, a dark glasshouse and four wheels. It looks along +z."""
+    """A parked car; two boxes far away."""
+    with m.seen('mid'):
+        coachwork(m, length, wide, sill, waist, roof, bonnet, screen, rear, boot, boxy)
+    with m.seen('far'):
+        m.paint('Plain', 'ffffff', tint=True)
+        m.box(-wide / 2, 0.2, -length / 2, wide / 2, waist, length / 2, 'd')
+        m.paint('Plain', '2b3136')
+        m.box(-wide / 2 + 0.12, waist, (rear + boot) / 2, wide / 2 - 0.12, roof, (bonnet + screen) / 2, 'd')
+
+
+def coachwork(m, length, wide, sill, waist, roof, bonnet, screen, rear, boot, boxy):
+    """The car seen from outside: a painted body, a dark glasshouse and four wheels. It looks along +z."""
     h, w = length / 2, wide / 2
     m.paint('Plain', 'ffffff', tint=True)
     nose, tail = waist - 0.12, waist + (0.0 if boxy else 0.03)
@@ -722,30 +781,28 @@ def car(m, length, wide, sill, waist, roof, bonnet, screen, rear, boot, boxy=Fal
         m.towards([(s * (w - 0.03), waist, bonnet), (s * (w - 0.03), tail, rear), (s * t, roof, boot), (s * t, roof, screen)], (s, 0.2, 0))
     m.paint('Plain', 'ffffff', tint=True)
     m.quad((-t, roof, screen), (t, roof, screen), (t, roof, boot), (-t, roof, boot))
-    m.near = True
-    for s in (-1, 1):      # window pillars
-        for z in ((screen + boot) / 2,):
-            m.towards([(s * (w - 0.02), waist, z + 0.06), (s * (w - 0.02), waist, z - 0.06), (s * (t + 0.012), roof, z - 0.06), (s * (t + 0.012), roof, z + 0.06)], (s, 0.2, 0))
-    m.paint('Plain', 'eceade')
-    for s in (-1, 1):
-        m.towards([(s * w * 0.95, nose - 0.2, h + 0.01), (s * w * 0.5, nose - 0.2, h + 0.01), (s * w * 0.5, nose - 0.05, h - 0.02), (s * w * 0.95, nose - 0.05, h - 0.02)], (0, 0, 1))
-    m.paint('Plain', '9c1f22')
-    for s in (-1, 1):
-        m.towards([(s * w * 0.95, tail - 0.28, -h - 0.01), (s * w * 0.6, tail - 0.28, -h - 0.01), (s * w * 0.6, tail - 0.1, -h - 0.01), (s * w * 0.95, tail - 0.1, -h - 0.01)], (0, 0, -1))
-    m.paint('Plain', 'e8e8e2')
-    m.quad((-0.26, sill + 0.1, h + 0.012), (0.26, sill + 0.1, h + 0.012), (0.26, sill + 0.21, h + 0.012), (-0.26, sill + 0.21, h + 0.012))
-    m.quad((0.26, sill + 0.25, -h - 0.012), (-0.26, sill + 0.25, -h - 0.012), (-0.26, sill + 0.36, -h - 0.012), (0.26, sill + 0.36, -h - 0.012))
-    m.near = False
+    with m.seen('near'):
+        for s in (-1, 1):      # window pillars
+            for z in ((screen + boot) / 2,):
+                m.towards([(s * (w - 0.02), waist, z + 0.06), (s * (w - 0.02), waist, z - 0.06), (s * (t + 0.012), roof, z - 0.06), (s * (t + 0.012), roof, z + 0.06)], (s, 0.2, 0))
+        m.paint('Plain', 'eceade')
+        for s in (-1, 1):
+            m.towards([(s * w * 0.95, nose - 0.2, h + 0.01), (s * w * 0.5, nose - 0.2, h + 0.01), (s * w * 0.5, nose - 0.05, h - 0.02), (s * w * 0.95, nose - 0.05, h - 0.02)], (0, 0, 1))
+        m.paint('Plain', '9c1f22')
+        for s in (-1, 1):
+            m.towards([(s * w * 0.95, tail - 0.28, -h - 0.01), (s * w * 0.6, tail - 0.28, -h - 0.01), (s * w * 0.6, tail - 0.1, -h - 0.01), (s * w * 0.95, tail - 0.1, -h - 0.01)], (0, 0, -1))
+        m.paint('Plain', 'e8e8e2')
+        m.quad((-0.26, sill + 0.1, h + 0.012), (0.26, sill + 0.1, h + 0.012), (0.26, sill + 0.21, h + 0.012), (-0.26, sill + 0.21, h + 0.012))
+        m.quad((0.26, sill + 0.25, -h - 0.012), (-0.26, sill + 0.25, -h - 0.012), (-0.26, sill + 0.36, -h - 0.012), (0.26, sill + 0.36, -h - 0.012))
     r = 0.32
     for z in (h - 0.82, -h + 0.78):
         for s in (-1, 1):
             ring = [(s * (w + 0.012), r + math.sin(k * math.pi / 4) * r, z + math.cos(k * math.pi / 4) * r) for k in range(8)]
             m.paint('Plain', '1b1c1e')
             m.towards(ring, (s, 0, 0))
-            m.near = True
-            m.paint('Plain', 'a4a8aa')
-            m.towards([(s * (w + 0.02), r + (y - r) * 0.6, z + (q - z) * 0.6) for _, y, q in ring], (s, 0, 0))
-            m.near = False
+            with m.seen('near'):
+                m.paint('Plain', 'a4a8aa')
+                m.towards([(s * (w + 0.02), r + (y - r) * 0.6, z + (q - z) * 0.6) for _, y, q in ring], (s, 0, 0))
     m.paint('Plain', '17181a')
     m.quad((-w + 0.05, sill - 0.12, -h + 0.1), (-w + 0.05, sill - 0.12, h - 0.1), (-w + 0.05, sill, h - 0.1), (-w + 0.05, sill, -h + 0.1))
     m.quad((w - 0.05, sill - 0.12, h - 0.1), (w - 0.05, sill - 0.12, -h + 0.1), (w - 0.05, sill, -h + 0.1), (w - 0.05, sill, h - 0.1))
@@ -777,6 +834,7 @@ def car_van(m):
 
 
 @kit
+@small
 def grave(m):
     """A slab with a headstone, as in Polish cemeteries."""
     m.paint('Plain', 'b9b5ae', tint=True)

@@ -3,8 +3,11 @@
  * a JSON header, then the numbers of all meshes, stored as differences from one vertex to the next.
  */
 
-/** solid: always drawn, near: details for close up, fence and leaf: pictures with holes, paint: on the road. */
-export type StreetMeshKind = 'solid' | 'near' | 'fence' | 'leaf' | 'paint';
+/**
+ * solid: always drawn, near: details for close up, mid: not drawn far away, far: simple shapes that stand in for them there,
+ * fence and leaf: pictures with holes, paint: on the road.
+ */
+export type StreetMeshKind = 'solid' | 'near' | 'mid' | 'far' | 'fence' | 'leaf' | 'paint';
 
 export interface MeshInfo {
   kind: StreetMeshKind;

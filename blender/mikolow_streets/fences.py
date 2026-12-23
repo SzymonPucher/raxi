@@ -90,6 +90,11 @@ def post(m, x, y, z, yaw, wide, y0, y1, cap=None, picture=None):
     m.place()
 
 
+def by_height(high):
+    """How far away a fence is drawn (Model.seen): low ones cannot be made out from far."""
+    return '' if high >= 2.2 else 'mid'
+
+
 class Fence:
     """Draws fences into a model and collects what cars bump into."""
 
@@ -107,9 +112,22 @@ class Fence:
         if line.length < 0.5:
             return
         rng = random.Random(f'fence{seed}{line.coords[0]}')
+        high = style.get('high', 1.25)
+        with m.seen(by_height(high)):
+            self._posts_and_panels(m, line, style)
+        if 'green' in style:
+            self.creeper(m, line, style['green'], high, rng)
+        if 'hedge' in style:
+            colour, _, tall = style['hedge'].partition(':')
+            off = 0.55 if style.get('hedge_side', 'left') == 'left' else -0.55
+            behind = line.parallel_offset(abs(off), 'left' if off > 0 else 'right')
+            if behind.geom_type == 'LineString' and behind.length > 1:
+                self.hedge(m, behind, colour, float(tall or 1.5), 0.8, seed)
+        self.solid(line, max(1.0, high))
+
+    def _posts_and_panels(self, m, line, style):
         high, low = style.get('high', 1.25), style.get('low', 0.0)
         parts = list(line.simplify(0.12).coords)
-        bays_from = 0.0
         if 'base' in style and low:
             m.paint(*look(style['base']))
             for piece in pieces(self.land, LineString(parts)):
@@ -138,16 +156,6 @@ class Fence:
                     x, z = a[0] + (b[0] - a[0]) * k / bays, a[1] + (b[1] - a[1]) * k / bays
                     m.paint(*look(style['post']))
                     post(m, x, self.land.height(x, z), z, yaw, wide, -0.3, tall, style.get('cap'))
-            bays_from += n
-        if 'green' in style:
-            self.creeper(m, line, style['green'], high, rng)
-        if 'hedge' in style:
-            colour, _, tall = style['hedge'].partition(':')
-            off = 0.55 if style.get('hedge_side', 'left') == 'left' else -0.55
-            behind = line.parallel_offset(abs(off), 'left' if off > 0 else 'right')
-            if behind.geom_type == 'LineString' and behind.length > 1:
-                self.hedge(m, behind, colour, float(tall or 1.5), 0.8, seed)
-        self.solid(line, max(1.0, high))
 
     def gate(self, m, a, b, text, height=None, opened=0.0):
         """A gate between two posts. `opened` swings its leaves inwards by that many degrees."""
@@ -158,28 +166,29 @@ class Fence:
         yaw = -math.atan2(b[1] - a[1], b[0] - a[0])
         ya, yb = self.land.height(*a), self.land.height(*b)
         wide = max(0.1, style.get('wide', 0.1))
-        for (x, z), y in ((a, ya), (b, yb)):
-            m.paint(*look(style.get('gate_post', style.get('post', 'Plain:3a3d40'))))
-            post(m, x, y, z, yaw, wide, -0.3, max(style.get('tall', 0), high + 0.1), style.get('cap'))
-        leaves = 2 if n > 2.4 and not style.get('slide') else 1
-        for k in range(leaves):
-            hinge, other = (a, b) if k == 0 else (b, a)
-            t = 1 / leaves
-            turn = math.radians(opened) * (1 if k == 0 else -1)
-            dx, dz = (other[0] - hinge[0]) * t, (other[1] - hinge[1]) * t
-            ex, ez = dx * math.cos(turn) - dz * math.sin(turn), dx * math.sin(turn) + dz * math.cos(turn)
-            p, q = (hinge[0] + ex * 0.04, hinge[1] + ez * 0.04), (hinge[0] + ex * 0.985, hinge[1] + ez * 0.985)
-            y0 = max(ya, yb) + 0.07 if not opened else self.land.height(*hinge) + 0.1
-            m.paint(picture, colour)
-            if picture in CUTOUTS:
-                m.pane((p[0], y0, p[1]), (q[0], y0, q[1]), (q[0], y0 + high - 0.07, q[1]), (p[0], y0 + high - 0.07, p[1]), max(1, round(n / leaves / m.tile)))
-            else:
-                quad = [(p[0], y0, p[1]), (q[0], y0, q[1]), (q[0], y0 + high - 0.07, q[1]), (p[0], y0 + high - 0.07, p[1])]
-                m.face(quad)
-                m.face(quad[::-1])
-            m.paint('Plain', scale(colour, 0.9))
-            for y in (y0, y0 + high - 0.07):
-                m.beam((p[0], y, p[1]), (q[0], y, q[1]), 0.05, 0.05)
+        with m.seen('mid'):
+            for (x, z), y in ((a, ya), (b, yb)):
+                m.paint(*look(style.get('gate_post', style.get('post', 'Plain:3a3d40'))))
+                post(m, x, y, z, yaw, wide, -0.3, max(style.get('tall', 0), high + 0.1), style.get('cap'))
+            leaves = 2 if n > 2.4 and not style.get('slide') else 1
+            for k in range(leaves):
+                hinge, other = (a, b) if k == 0 else (b, a)
+                t = 1 / leaves
+                turn = math.radians(opened) * (1 if k == 0 else -1)
+                dx, dz = (other[0] - hinge[0]) * t, (other[1] - hinge[1]) * t
+                ex, ez = dx * math.cos(turn) - dz * math.sin(turn), dx * math.sin(turn) + dz * math.cos(turn)
+                p, q = (hinge[0] + ex * 0.04, hinge[1] + ez * 0.04), (hinge[0] + ex * 0.985, hinge[1] + ez * 0.985)
+                y0 = max(ya, yb) + 0.07 if not opened else self.land.height(*hinge) + 0.1
+                m.paint(picture, colour)
+                if picture in CUTOUTS:
+                    m.pane((p[0], y0, p[1]), (q[0], y0, q[1]), (q[0], y0 + high - 0.07, q[1]), (p[0], y0 + high - 0.07, p[1]), max(1, round(n / leaves / m.tile)))
+                else:
+                    quad = [(p[0], y0, p[1]), (q[0], y0, q[1]), (q[0], y0 + high - 0.07, q[1]), (p[0], y0 + high - 0.07, p[1])]
+                    m.face(quad)
+                    m.face(quad[::-1])
+                m.paint('Plain', scale(colour, 0.9))
+                for y in (y0, y0 + high - 0.07):
+                    m.beam((p[0], y, p[1]), (q[0], y, q[1]), 0.05, 0.05)
         if not opened:
             self.boxes.append((a[0], a[1], b[0], b[1], high))
 
@@ -198,37 +207,38 @@ class Fence:
             rim = [(-w, -0.25), (-w * 1.04, h * 0.45), (-w * 0.92, h * 0.86), (-w * 0.55, h), (w * 0.55, h), (w * 0.92, h * 0.86), (w * 1.04, h * 0.45), (w, -0.25)]
             return [(x + ox * (s + shift), y + t, z + oz * (s + shift)) for s, t in rim]
         dark = [0.5, 0.86, 1.05, 1.16, 1.16, 1.05, 0.86, 0.5]
-        for k, piece in enumerate(parts):
-            ax, az, ay, bx, bz, by, n, at = piece
-            ox, oz = -(bz - az) / n, (bx - ax) / n
-            m.paint('Foliage', colour)
-            a, b = section(ax, az, ay, ox, oz, knots[k]), section(bx, bz, by, ox, oz, knots[k + 1])
-            u0, u1 = at / m.tile % 1, at / m.tile % 1 + n / m.tile
-            v = [0.0]
-            for p, q in zip(a, a[1:]):
-                v.append(v[-1] + math.dist(p, q) / m.tile)
-            for i in (range(7) if high > 1.0 else (0, 2, 3, 4, 6)):
-                j = i + 1
-                if high <= 1.0 and i in (0, 6):
-                    i, j = (0, 2) if i == 0 else (5, 7)
-                m.face([a[i], a[j], b[j], b[i]], [(u0, v[i]), (u0, v[j]), (u1, v[j]), (u1, v[i])], [dark[i], dark[j], dark[j], dark[i]])
-            for ring, first in ((a, k == 0), (b[::-1], k == len(parts) - 1)):
-                if first:
-                    m.face(ring[::-1], None, [dark[i] for i in (range(7, -1, -1))])
-            # Loose leaves in front of both faces and along the top.
-            m.paint('Thicket', mix(colour, 'c8d480', 0.12))
-            r = n / 1.0
-            for i, j, d in ((0, 2, -1), (5, 7, 1)):
-                p, q, s, t = a[i], b[i], b[j], a[j]
-                lift = [(e[0] + ox * d * 0.1, e[1], e[2] + oz * d * 0.1) for e in (p, q, s, t)]
-                lift = lift if d < 0 else [lift[3], lift[2], lift[1], lift[0]]
-                tall = max(1.0, high * 0.86)
-                m.face([lift[0], lift[1], lift[2], lift[3]], [(at % 1, tall), (at % 1 + r, tall), (at % 1 + r, 0), (at % 1, 0)], [0.6, 0.6, 1.1, 1.1])
-            for i, d in ((3, -1), (4, 1)):
-                p, q = a[i], b[i]
-                top = [(p[0], p[1] - 0.1, p[2]), (q[0], q[1] - 0.1, q[2]),
-                       (q[0] + ox * d * 0.12, q[1] + 0.17, q[2] + oz * d * 0.12), (p[0] + ox * d * 0.12, p[1] + 0.17, p[2] + oz * d * 0.12)]
-                m.face(top, [(at % 1, 0.3), (at % 1 + r, 0.3), (at % 1 + r, 0.0), (at % 1, 0.0)], [0.9, 0.9, 1.2, 1.2])
+        with m.seen('' if high >= 1.7 else 'mid'):
+            for k, piece in enumerate(parts):
+                ax, az, ay, bx, bz, by, n, at = piece
+                ox, oz = -(bz - az) / n, (bx - ax) / n
+                m.paint('Foliage', colour)
+                a, b = section(ax, az, ay, ox, oz, knots[k]), section(bx, bz, by, ox, oz, knots[k + 1])
+                u0, u1 = at / m.tile % 1, at / m.tile % 1 + n / m.tile
+                v = [0.0]
+                for p, q in zip(a, a[1:]):
+                    v.append(v[-1] + math.dist(p, q) / m.tile)
+                for i in (range(7) if high > 1.0 else (0, 2, 3, 4, 6)):
+                    j = i + 1
+                    if high <= 1.0 and i in (0, 6):
+                        i, j = (0, 2) if i == 0 else (5, 7)
+                    m.face([a[i], a[j], b[j], b[i]], [(u0, v[i]), (u0, v[j]), (u1, v[j]), (u1, v[i])], [dark[i], dark[j], dark[j], dark[i]])
+                for ring, first in ((a, k == 0), (b[::-1], k == len(parts) - 1)):
+                    if first:
+                        m.face(ring[::-1], None, [dark[i] for i in (range(7, -1, -1))])
+                # Loose leaves in front of both faces and along the top.
+                m.paint('Thicket', mix(colour, 'c8d480', 0.12))
+                r = n / 1.0
+                for i, j, d in ((0, 2, -1), (5, 7, 1)):
+                    p, q, s, t = a[i], b[i], b[j], a[j]
+                    lift = [(e[0] + ox * d * 0.1, e[1], e[2] + oz * d * 0.1) for e in (p, q, s, t)]
+                    lift = lift if d < 0 else [lift[3], lift[2], lift[1], lift[0]]
+                    tall = max(1.0, high * 0.86)
+                    m.face([lift[0], lift[1], lift[2], lift[3]], [(at % 1, tall), (at % 1 + r, tall), (at % 1 + r, 0), (at % 1, 0)], [0.6, 0.6, 1.1, 1.1])
+                for i, d in ((3, -1), (4, 1)):
+                    p, q = a[i], b[i]
+                    top = [(p[0], p[1] - 0.1, p[2]), (q[0], q[1] - 0.1, q[2]),
+                           (q[0] + ox * d * 0.12, q[1] + 0.17, q[2] + oz * d * 0.12), (p[0] + ox * d * 0.12, p[1] + 0.17, p[2] + oz * d * 0.12)]
+                    m.face(top, [(at % 1, 0.3), (at % 1 + r, 0.3), (at % 1 + r, 0.0), (at % 1, 0.0)], [0.9, 0.9, 1.2, 1.2])
         self.solid(line, high)
 
     def creeper(self, m, line, colour, high, rng, sides=(0.12, -0.12)):
