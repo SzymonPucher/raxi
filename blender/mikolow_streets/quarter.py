@@ -186,11 +186,21 @@ class Quarter:
                 x, z, ux, uz = street.at(s, (near + far) / 2 + rng.uniform(-0.25, 0.25))
                 self.stand(x, z, -uz, ux, rng)
 
+    def crossing(self, street, s, half, ground='b04a40', wide=4.0):
+        """A zebra crossing of a road that is `half` metres wide on either side of its axis, on a red ground if wanted."""
+        m = self.scene.model(f'{self.name} crossing', 'paint')
+        if ground:
+            self.scene.pave(m, street.strip(s - wide / 2 - 0.3, s + wide / 2 + 0.3, 0.1 - half, half - 0.1), 'Plain:' + ground, 0.07)
+        count = round(half * 2) - 1
+        for k in range(count):
+            off = (k - (count - 1) / 2) * (2 * half / (count + 0.4))
+            self.scene.pave(m, street.strip(s - wide / 2, s + wide / 2, off - 0.26, off + 0.26), 'Plain:e6e6e2', 0.08)
+
     def lamps(self, name, street, stations, off):
         """Street lamps whose arms, if they have any, reach over the road."""
         for s in stations:
             x, z, ux, uz = street.at(s, off)
-            if not self.land.carriageway.buffer(0.2).contains(Point(x, z)) and self.scene.taken.free(Point(x, z), 0.1):
+            if not self.land.on_road.contains(Point(x, z)) and self.scene.taken.free(Point(x, z), 0.1):
                 side = 1 if off > 0 else -1
                 self.scene.put(name, x, z, math.atan2(uz * side, -ux * side))
                 self.scene.taken.add(Point(x, z).buffer(0.3))
@@ -209,7 +219,7 @@ class Quarter:
             # The arm carries the wires across; a lamp on it reaches over the road.
             yaw = math.atan2(-uz * -(1 if off > 0 else -1), ux * -(1 if off > 0 else -1))
             name = kind if isinstance(kind, str) else kind[k % len(kind)]
-            if self.land.carriageway.buffer(0.2).contains(Point(x, z)):
+            if self.land.on_road.contains(Point(x, z)):
                 continue
             scene.put(name, x, z, yaw)
             scene.taken.add(Point(x, z).buffer(0.3))
@@ -230,6 +240,8 @@ class Quarter:
 
     def drop(self, house_id, pole):
         """A service wire from the pole to a house."""
+        if house_id not in self.scene.houses:         # a street built on its own lacks its neighbours
+            return
         h, (x, y, z, *_) = self.scene.houses[house_id], self.pole_tops[pole]
         q = min(((x0, z0) for x0, z0 in h.poly.exterior.coords), key=lambda p: math.dist(p, (x, z)))
         top = h.roof.eaves - 0.3

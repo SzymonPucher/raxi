@@ -1050,7 +1050,7 @@ export const MIKOLOW_LANDMARK_SHAPES: Record<string, LandmarkShapeSpec> = {
     ],
     parkingLots: [
       {
-        polygon: [[413.4, 71.4], [415.6, 65.4], [382.4, 55], [389.6, 37], [375.5, 30.2], [364.2, 57.3], [393, 64]],
+        polygon: [[414, 69.8], [415.6, 65.4], [382.4, 55], [389.6, 37], [375.5, 30.2], [365.2, 54.8], [396.9, 62.7]],
         stallAngle: -2.84,
       },
     ],

@@ -5,7 +5,7 @@ Colours, fences and paving were noted down in Street View (September 2026); outl
 import random
 
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import unary_union
+from shapely.ops import substring, unary_union
 
 from houses import dots, lettering, patch
 from land import Street
@@ -197,7 +197,7 @@ def build(scene):
     area = unary_union([s.line.buffer(r) for s, r in ((west, 72), (middle, 72), (eastern, 58), (branch, 46))]).intersection(limits)
 
     forecourts = [
-        (west.strip(163, 219, -9.6, -6.3), 'Asphalt:8d8c88'), (Polygon([(374, 32), (391, 40), (384, 63), (366, 59)]), 'Pavers:a29d94'), (west.strip(-1, 251, -14, 14), SETTS),
+        (west.strip(163, 219, -9.6, -6.3), 'Asphalt:8d8c88'), (Polygon([(374, 32), (391, 40), (384, 63), (366, 59)]), 'Pavers:a29d94'), (substring(west.line, 0, 172).buffer(14, cap_style='flat'), SETTS),
         (middle.strip(178, 204, -9.8, -5.5), 'Slabs:aaa79e'), (middle.strip(208, 246, -9.8, -5.5), 'Slabs:a5a299'), (middle.strip(156, 172, 5.5, 8.5), 'Pavers:b3a598'),
         (eastern.strip(42, 68, -10, -4.6), SETTS), (branch.strip(50, 60, -10, -5.6), 'Pavers:a5796a'), (branch.strip(119, 137, -9, 9), 'Gravel:aba79d'),
     ]
@@ -254,6 +254,9 @@ def build(scene):
         x, z, *_ = street.at(s, off)
         scene.put(name, x, z, turn, 1.0, tint)
 
+    quarter.crossing(west, 213, 4.2)
+    quarter.crossing(west, 22, 4.2, None)
+    quarter.crossing(middle, 150, 3.5, None)
     # Trees: the churchyard, the car park of the clinic, the lawns between the blocks, the allotments in the south.
     quarter.trees(('oak', 237, -8), ('maple@1.1', 246, 4), ('ash', 272, 2), ('maple', 283, -6), ('oak@0.9', 240, 28), ('thuja@1.8', 241, 14), ('thuja@1.8', 262, 14), ('column@1.4', 284, 42), ('column@1.4', 306, 46), ('ball', 300, 43), ('ball', 312, 45), ('ball', 324, 48),
                   ('oak@1.1', 379, 66), ('oak', 397, 62), ('oak@0.9', 384, 22), ('maple', 368, 24), ('birch', 397, 50), ('spruce', 430, 62), ('thuja@1.6', 372, 78), ('thuja@1.6', 378, 80), ('thuja@1.7', 384, 82), ('thuja@1.6', 390, 85), ('fruit', 425, 100), ('spruce@1.1', 421, 96),

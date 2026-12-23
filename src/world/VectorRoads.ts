@@ -45,6 +45,17 @@ vec3 evalSidewalkColor(vec2 worldXZ, float distFromCurb, float curbW, float dist
     float edgeBevel = aaBand(distFromCurb, 0.08, 0.08);
     shoulderCol = mix(shoulderCol, vec3(0.24, 0.25, 0.27), edgeBevel);
     return shoulderCol;
+  } else if (styleCode > 2.1 && styleCode < 2.5) {
+    // Small grey granite setts with paler fields along the middle, as in ul. Okrzei
+    vec2 stone = vec2(distAlong, distFromCurb - 0.18) / 0.12;
+    stone.x += 0.5 * mod(floor(stone.y), 2.0);
+    float seam = max(aaBand(fract(stone.x), 0.5, 0.09), aaBand(fract(stone.y), 0.5, 0.09));
+    vec3 settCol = vec3(0.56, 0.555, 0.54) + grain * 0.9;
+    float across = distFromCurb / max(curbW, 0.1);
+    float field = step(0.3, across) * step(across, 0.78) * step(fract(distAlong / 3.4), 0.6);
+    settCol = mix(settCol, vec3(0.70, 0.695, 0.675) + grain * 0.6, field);
+    settCol -= seam * 0.07;
+    return mix(settCol, vec3(0.62, 0.61, 0.59), step(distFromCurb, 0.18));
   } else if (styleCode > 1.5 && styleCode < 2.5) {
     // Historic Silesian Rynek / Old Town warm granite cobble promenade sidewalk
     vec3 cobbleCol = vec3(0.69, 0.65, 0.58) + grain * 0.85;
@@ -552,6 +563,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       Math.hypot(midX - rynekX, midZ - rynekZ) < 165 ||
       Boolean(edge.name && edge.name.toLowerCase().includes('rynek'));
     if (edge.roadType === 'highway' || edge.roadType === 'country') return 3.0;
+    // The part of ul. Okrzei that lies in the old town
+    if (edge.name?.includes('Okrzei') && edge.width > 8) return 2.2;
     if (nearRynek || maxCurbW >= 3.0) return 2.0;
     return 1.0;
   };

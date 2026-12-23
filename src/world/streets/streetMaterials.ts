@@ -15,12 +15,12 @@ export interface StreetMaterials {
 const UV_STEPS = 256;
 /**
  * Lifts the game's light to that of a sunny day in a photograph. Walls get less of it from the sun and more from the
- * sky, so that the side of a street that lies in the shade keeps its colours. Paving and lawns are lifted evenly,
- * like the ground around them.
+ * sky, without the green cast of the lawns, so that the side of a street that lies in the shade keeps its colours.
+ * Paving and lawns are lifted evenly, like the ground around them.
  */
 const SUNLIT = /* glsl */ `
   float wall = 1.0 - abs( dot( normal, viewMatrix[ 1 ].xyz ) );
-  outgoingLight = reflectedLight.directDiffuse * ( 1.3 - 0.25 * wall ) + reflectedLight.indirectDiffuse * ( 1.3 + 1.0 * wall );
+  outgoingLight = reflectedLight.directDiffuse * ( 1.3 - 0.35 * wall ) + reflectedLight.indirectDiffuse * mix( vec3( 1.3 ), vec3( 3.0, 2.55, 2.65 ), wall );
 `;
 
 const VERTEX_HEAD = /* glsl */ `

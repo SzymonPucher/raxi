@@ -158,8 +158,11 @@ class Land:
         self.road_tree = shapely.STRtree([line for _, line in self.roads])
         self.spots = [Point(p) for p in self.game['spots']]
         self.zones = [(g['kind'], Polygon(g['polygon'])) for g in self.game['greenZones']]
+        self.zone_bounds = [outline.bounds for _, outline in self.zones]
         for _, outline in self.zones:
             shapely.prepare(outline)
+        self.on_road = self.carriageway.buffer(0.2)
+        shapely.prepare(self.on_road)
         self.landmarks = unary_union([Polygon(p).buffer(0) for m in self.game['landmarks'] for p in [*m['outlines'], *m['lots']] if len(p) > 2])
         self.keep_clear = unary_union([*(p.buffer(1.7) for p in self.spots),
                                        *(Point(g['x'], g['z']).buffer(17) for g in self.game['garages']),
@@ -168,7 +171,8 @@ class Land:
     def turf(self, x, z):
         """The colour the game gives its own grass at a point, for lawns that have to blend with it. Follows Terrain.ts."""
         organic = math.sin(x * 0.032 + z * 0.017) * math.cos(z * 0.029 - x * 0.013) * 0.028
-        kind = next((k for k, outline in self.zones if outline.contains(Point(x, z))), None)
+        kind = next((k for (k, outline), (x0, z0, x1, z1) in zip(self.zones, self.zone_bounds)
+                     if x0 <= x <= x1 and z0 <= z <= z1 and shapely.contains_xy(outline, x, z)), None)
         away = math.dist((x, z), self.game['townCentre'])
         if kind in ZONES:
             base, share, turn = ZONES[kind], {'forest': 0.85, 'cemetery': 0.6, 'lawn': 0.7, 'meadow': 1.1}.get(kind, 1.0), (0.01, -0.02) if kind == 'meadow' else (0, 0)

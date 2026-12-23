@@ -377,7 +377,7 @@ function buildParkingLots(map: MapDefinition): THREE.Group | null {
     aGeo.setIndex(asphaltIdx);
     aGeo.computeVertexNormals();
     const aMat = new THREE.MeshLambertMaterial({
-      color: 0x3b4046,
+      color: 0x70757a, // looks like the streets, see asphaltColor in VectorRoads.ts
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,

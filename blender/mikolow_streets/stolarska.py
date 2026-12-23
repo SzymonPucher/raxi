@@ -183,6 +183,7 @@ def build(scene):
     x, z, *_ = main.at(79, 6.0)
     scene.put('sign_crossing', x, z, 1.57)
 
+    quarter.crossing(main, 73, 3.5)
     # The playground between the blocks, with its hedge and the two clothes bins of the Red Cross.
     garden = scene.model('Stolarska playground', 'ground')
     scene.pave(garden, Point(-1262, -48).buffer(6.5), 'Gravel:cdbb94', 0.05)
