@@ -373,10 +373,6 @@ export function buildSettingsPanelHtml(
         <input id="s-master" type="range" min="0" max="100" value="${Math.round(settings.masterVolume * 100)}" />
       </div>
       <div class="settings-row">
-        <label>Music Volume (<span id="v-music">${Math.round(settings.musicVolume * 100)}%</span>)</label>
-        <input id="s-music" type="range" min="0" max="100" value="${Math.round(settings.musicVolume * 100)}" />
-      </div>
-      <div class="settings-row">
         <label>SFX Volume (<span id="v-sfx">${Math.round(settings.sfxVolume * 100)}%</span>)</label>
         <input id="s-sfx" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" />
       </div>
@@ -423,7 +419,7 @@ export function renderSettings(
 ): HTMLElement[] {
   container.innerHTML = buildSettingsPanelHtml(settings, authState, fullscreenState);
 
-  const bindRange = (id: string, lbl: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'resolutionScale') => {
+  const bindRange = (id: string, lbl: string, key: 'masterVolume' | 'sfxVolume' | 'resolutionScale') => {
     const inp = container.querySelector<HTMLInputElement>(id)!;
     const sp = container.querySelector<HTMLSpanElement>(lbl)!;
     inp.oninput = () => {
@@ -433,7 +429,6 @@ export function renderSettings(
     };
   };
   bindRange('#s-master', '#v-master', 'masterVolume');
-  bindRange('#s-music', '#v-music', 'musicVolume');
   bindRange('#s-sfx', '#v-sfx', 'sfxVolume');
   bindRange('#s-res', '#v-res', 'resolutionScale');
 
