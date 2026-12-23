@@ -247,6 +247,18 @@ class Model:
             self.tri_mat.append(surface)
             self.tri_tint.append(tinted)
 
+    def from_afar(self, narrow):
+        """The same model without its faces narrower than this many metres, for where those are less than a pixel."""
+        a = self.arrays()
+        corners = a['pos'][a['tris']]
+        longest = np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2).max(1)
+        doubled = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+        wide = doubled >= narrow * longest
+        used, tris = np.unique(a['tris'][wide], return_inverse=True)
+        far = Model(self.name + '_far')
+        far.bulk.append(dict(tris=tris.reshape(-1, 3), mat=a['mat'][wide], tint=a['tint'][wide], **{k: a[k][used] for k in ('pos', 'nrm', 'uv', 'rgb')}))
+        return far
+
     def card(self, centre, right, up, normal=None, whole=True):
         """A cut-out picture spanned by two half vectors; both sides show in the game."""
         c, r, u = centre, right, up

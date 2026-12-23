@@ -24,7 +24,7 @@ export type PartKind = 'solid' | 'cutout' | 'sign';
 export type KitPart = Partial<Record<PartKind, THREE.BufferGeometry>>;
 
 export interface TownAssets {
-  /** Fixed geometry by name: cell_*, paint_*, caps, path, water. */
+  /** Fixed geometry by name: cell_*, house_*, paint_*, caps, path, water. */
   town: Map<string, THREE.Mesh>;
   kit: Map<string, KitPart>;
   placements: ArrayBuffer;
@@ -44,7 +44,7 @@ export async function loadTownAssets(urls: TownUrls, surfaceNames: readonly stri
   const loader = new GLTFLoader();
   const [town, kit, placements, surfaces, cutouts, signs, ground, sky] = await Promise.all([
     fetchUnpacked(urls.town).then((file) => loader.parseAsync(file, '')),
-    loader.loadAsync(urls.kit),
+    fetchUnpacked(urls.kit).then((file) => loader.parseAsync(file, '')),
     fetchUnpacked(urls.placements),
     loadPixels(urls.surfaces),
     loadPixels(urls.cutouts),

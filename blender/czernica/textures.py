@@ -357,10 +357,10 @@ def oval(size, slim):
 
 def cutouts():
     c = {}
-    c['OakLeaves'] = leafy(oval(0.021, 0.62), 30, 46, 0.46, 1, 0.12)
-    c['BirchLeaves'] = leafy(oval(0.0135, 0.7), 34, 62, 0.46, 2, 0.14)
-    c['FruitLeaves'] = leafy(oval(0.019, 0.5), 28, 48, 0.45, 3, 0.08)
-    c['WillowLeaves'] = leafy(oval(0.028, 0.17), 34, 50, 0.46, 4, 0.05)
+    c['OakLeaves'] = leafy(oval(0.022, 0.62), 62, 50, 0.44, 1, 0.12)
+    c['BirchLeaves'] = leafy(oval(0.015, 0.7), 74, 70, 0.44, 2, 0.14)
+    c['FruitLeaves'] = leafy(oval(0.02, 0.5), 66, 54, 0.44, 3, 0.08)
+    c['WillowLeaves'] = leafy(oval(0.03, 0.18), 84, 54, 0.44, 4, 0.05)
     c['Thuja'] = leafy(oval(0.02, 0.36), 34, 46, 0.45, 6)
     c['Skirt'] = skirt(5)
     c['PineTuft'] = pine_tuft(7)

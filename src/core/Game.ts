@@ -1990,7 +1990,7 @@ export class Game {
       this.camera.position.z,
       preset.drawDistance,
       preset.shadows ? preset.shadowRange : 0,
-      { camera: this.camera, focusX: lightFocusX, focusZ: lightFocusZ }
+      { camera: this.camera, sun: this.sunLight }
     );
 
     // Props, FX, Garage beams animation

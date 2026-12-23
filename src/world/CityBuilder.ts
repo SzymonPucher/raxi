@@ -54,9 +54,8 @@ export interface CityBuildResult {
 /** What the player sees, for maps that pick their details by direction as well as by distance. */
 export interface WorldView {
   camera: THREE.Camera;
-  /** Middle of the area that receives sun shadows. */
-  focusX: number;
-  focusZ: number;
+  /** Its shadow map covers the area around `target`. */
+  sun: THREE.DirectionalLight;
 }
 
 const DISTRICT_PALETTES: Record<string, number[]> = {

@@ -99,7 +99,7 @@ for (const [name, view] of spots) {
     g.renderer.shadowMap.needsUpdate = true;
     g.garageBeams?.forEach((b) => (b.visible = false));
     for (const beam of g.city.garageBeams) beam.visible = false;
-    g.city.updateVisibility(x, z, 760, 150, { camera: cam, focusX: fx, focusZ: fz });
+    g.city.updateVisibility(x, z, 760, 150, { camera: cam, sun });
     g.renderer.render(g.scene, cam);
     const { calls, triangles } = g.renderer.info.render;
     return { data: g.renderer.domElement.toDataURL('image/jpeg', 0.92), info: `${calls} draw calls, ${triangles} triangles` };

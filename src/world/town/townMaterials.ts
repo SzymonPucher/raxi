@@ -15,12 +15,12 @@ export interface TownMaterials {
   paint: THREE.Material;
   cutout: THREE.Material;
   cutoutDepth: THREE.Material;
+  /** Trees: their light and shade is painted on, so they take no shadows. */
+  crown: { solid: THREE.Material; cutout: THREE.Material };
   sign: THREE.Material;
   terrain: THREE.Material;
   water: THREE.Material;
   sky: THREE.Material;
-  /** Leaves no trace in the picture; for stand-ins that only cast shadows. */
-  shadowOnly: THREE.Material;
   dispose(): void;
 }
 
@@ -45,6 +45,7 @@ const VERTEX_COLOUR = /* glsl */ `
 `;
 /** One shadow sample instead of a blurred edge. */
 const PLAIN_SHADOWS = '#undef SHADOWMAP_TYPE_PCF_SOFT\n#undef SHADOWMAP_TYPE_PCF';
+const NO_SHADOWS = '#undef USE_SHADOWMAP';
 const FRAGMENT_HEAD = /* glsl */ `
 uniform mediump sampler2DArray layers;
 varying vec2 vTile;
@@ -64,6 +65,14 @@ const CUTOUT_SAMPLE = /* glsl */ `
   bool wire = vLayer < WIRE_LAYERS;
   if ( ! wire ) leaf.a *= 1.0 + mip * 0.28;
 `;
+/** Seen from the side, a leaf picture is only a smear. The other pictures around it fill the gap. */
+const LEAF_SAMPLE = CUTOUT_SAMPLE.replace(
+  /bool wire[\s\S]*/,
+  /* glsl */ `
+  vec3 flatNormal = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+  leaf.a *= ( 1.0 + mip * 0.28 ) * smoothstep( 0.08, 0.38, abs( dot( flatNormal, normalize( vViewPosition ) ) ) );
+`
+);
 /** From a few metres on, wire is finer than a pixel: draw it as a thin veil instead of losing or thickening it. */
 const WIRE_VEIL = /* glsl */ `
   if ( wire ) {
@@ -115,42 +124,41 @@ export function createTownMaterials(assets: TownAssets, layerOf: (surface: strin
   // The wire pictures come first among the cut-outs.
   const wireLayers = `#define WIRE_LAYERS ${(Math.max(layerOf('ChainLink'), layerOf('WeldedMesh')) - firstCutout + 0.5).toFixed(1)}`;
 
-  const textured = (material: THREE.MeshLambertMaterial, shadows = '') =>
-    patched(material, `town-solid${shadows && '-plain'}`, (shader) => {
+  const inTown = (shader: THREE.WebGLProgramParametersWithUniforms, shadows: string): void => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `${shadows}\n#include <common>\n${VERTEX_HEAD}`)
+      .replace('#include <color_vertex>', VERTEX_COLOUR)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_TILE}`);
+  };
+  const textured = (name: string, shadows = '', options: THREE.MeshLambertMaterialParameters = {}) =>
+    patched(new THREE.MeshLambertMaterial({ vertexColors: true, ...options }), name, (shader) => {
       shader.uniforms.layers = { value: assets.surfaces };
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
-        .replace('#include <color_vertex>', VERTEX_COLOUR)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_TILE}`);
+      inTown(shader, shadows);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `${shadows}\n#include <common>\n${layerNumbers}\n${FRAGMENT_HEAD}`)
         .replace('#include <map_fragment>', 'diffuseColor.rgb *= 2.0 * texture( layers, vec3( vTile, floor( vLayer + 0.5 ) ) ).rgb;')
         .replace('#include <opaque_fragment>', `${SUNLIT}\n${CLOTH_GLOW}\n${GLASS_SHINE}`);
     });
+  const solid = textured('town-solid');
+  const part = textured('town-solid-plain', PLAIN_SHADOWS);
+  const paint = textured('town-solid', '', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 
-  const solid = textured(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const part = textured(new THREE.MeshLambertMaterial({ vertexColors: true }), PLAIN_SHADOWS);
-  const paint = textured(
-    new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
-  );
-
-  const cutout = patched(
-    new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, alphaToCoverage: true }),
-    'town-cutout',
-    (shader) => {
+  const withHoles = (name: string, shadows: string, sample: string, test: string) =>
+    patched(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, alphaToCoverage: true }), name, (shader) => {
       shader.uniforms.layers = { value: assets.cutouts };
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
-        .replace('#include <color_vertex>', VERTEX_COLOUR)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_TILE}`);
+      inTown(shader, shadows);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `${PLAIN_SHADOWS}\n#include <common>\n${wireLayers}\n${FRAGMENT_HEAD}`)
-        .replace('#include <map_fragment>', `${CUTOUT_SAMPLE}\n  diffuseColor *= vec4( 2.0 * leaf.rgb, leaf.a );`)
-        .replace('#include <alphatest_fragment>', WIRE_VEIL)
+        .replace('#include <common>', `${shadows}\n#include <common>\n${wireLayers}\n${FRAGMENT_HEAD}`)
+        .replace('#include <map_fragment>', `${sample}\n  diffuseColor *= vec4( 2.0 * leaf.rgb, leaf.a );`)
+        .replace('#include <alphatest_fragment>', test)
         .replace('#include <normal_fragment_begin>', NORMAL_TWO_SIDED)
         .replace('#include <opaque_fragment>', `${SUNLIT}\n#include <opaque_fragment>`);
-    }
-  );
+    });
+  const cutout = withHoles('town-cutout', PLAIN_SHADOWS, CUTOUT_SAMPLE, WIRE_VEIL);
+  const crown = {
+    solid: textured('town-crown', NO_SHADOWS),
+    cutout: withHoles('town-crown-cutout', NO_SHADOWS, LEAF_SAMPLE, '#include <alphatest_fragment>'),
+  };
   const cutoutDepth = patched(
     new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.45, side: THREE.DoubleSide }),
     'town-cutout-depth',
@@ -254,13 +262,12 @@ export function createTownMaterials(assets: TownAssets, layerOf: (surface: strin
     fog: false,
   });
 
-  const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-
-  const all = { solid, part, paint, cutout, cutoutDepth, sign, terrain, water, sky, shadowOnly };
+  const all = { solid, part, paint, cutout, cutoutDepth, sign, terrain, water, sky };
   return {
     ...all,
+    crown,
     dispose() {
-      for (const material of Object.values(all)) material.dispose();
+      for (const material of [...Object.values(all), ...Object.values(crown)]) material.dispose();
     },
   };
 }

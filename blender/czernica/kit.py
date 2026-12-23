@@ -4,10 +4,11 @@ Each function decorated with @asset models one part, with its front towards +z a
 wall it hangs on) at the origin. Parts that take the colour of the individual house are `tinted`.
 Measurements and looks follow what stands along the streets on Google Street View.
 """
+import itertools
 import math
 import random
 
-from meshkit import Model, cross, mix, unit
+from meshkit import Model, cross, linear, minus, mix, unit
 from textures import STREET_NAMES
 
 ASSETS = {}
@@ -426,7 +427,6 @@ def mesh_far(m):
 @asset()
 def hedge_far(m):
     x, h = panel('hedge')
-    from meshkit import linear
     m.paint('Foliage', '45642f', tinted=True)
     low, high = linear('334b24'), linear('5b7c3d')
     for s in (-1, 1):
@@ -488,7 +488,6 @@ def hedge(m):
     d, b = 0.42, 0.14
     ring = [(-d + 0.05, 0), (-d - 0.02, h * 0.5), (-d + 0.06, h - b), (-d + 0.2, h), (d - 0.2, h), (d - 0.06, h - b), (d + 0.02, h * 0.5), (d - 0.05, 0)]
     shades = ['2c4220', '3d5a2b', '4a6b33', '56793c', '56793c', '4a6b33', '3d5a2b', '2c4220']
-    from meshkit import linear
     for (z0, y0), (z1, y1), c0, c1 in zip(ring, ring[1:], shades, shades[1:]):
         n = unit((0, z1 - z0 + 1e-9, -(y1 - y0)))
         k = [linear(c0), linear(c0), linear(c1), linear(c1)]
@@ -653,25 +652,30 @@ def pillar(m, x, h, stone=False):
     m.box(x - 0.25, h, -0.25, x + 0.25, h + 0.08, 0.25)
 
 
-def leaf(m, w, h, style):
-    """One wing of a gate, hinged at x = 0 and closing towards +x."""
+def leaf(m, w, h, style, far=False):
+    """One wing of a gate, hinged at x = 0 and closing towards +x. From afar only its two broad sides show."""
+    thin = 'lrud' if far else ''
     m.paint('Plain', 'ffffff', tinted=True)
-    m.box(0, 0.12, -0.025, 0.05, h, 0.025, 'd')
-    m.box(w - 0.05, 0.12, -0.025, w, h, 0.025, 'd')
-    m.box(0, 0.12, -0.025, w, 0.17, 0.025, 'lr')
-    m.box(0, h - 0.05, -0.025, w, h, 0.025, 'lr')
+    m.box(0, 0.12, -0.025, 0.05, h, 0.025, 'd' + thin)
+    m.box(w - 0.05, 0.12, -0.025, w, h, 0.025, 'd' + thin)
+    m.box(0, 0.12, -0.025, w, 0.17, 0.025, 'lr' + thin)
+    m.box(0, h - 0.05, -0.025, w, h, 0.025, 'lr' + thin)
     if style == 'slats':
         for k in range(8):
             y = 0.2 + k * (h - 0.25) / 8
-            m.box(0.05, y, -0.01, w - 0.05, y + (h - 0.25) / 8 - 0.03, 0.01, 'lrd')
+            m.box(0.05, y, -0.01, w - 0.05, y + (h - 0.25) / 8 - 0.03, 0.01, 'lrd' + thin)
     else:
         for k in range(int(w / 0.12)):
             x = 0.1 + k * 0.12
-            m.box(x - 0.011, 0.15, -0.011, x + 0.011, h + 0.08 * math.sin(math.pi * x / w), 0.011, 'ud')
+            m.box(x - 0.011, 0.15, -0.011, x + 0.011, h + 0.08 * math.sin(math.pi * x / w), 0.011, 'ud' + thin)
 
 
-@asset('gate_bars', 'gate_slats', 'gate_bars_open', 'gate_slats_open', 'wicket')
+GATES = ('gate_bars', 'gate_slats', 'gate_bars_open', 'gate_slats_open', 'wicket')
+
+
+@asset(*GATES, *[k + '_far' for k in GATES])
 def gate(m, name):
+    far, name = name.endswith('_far'), name.removesuffix('_far')
     h, style = 1.45, 'slats' if 'slats' in name else 'bars'
     half = 0.55 if name == 'wicket' else 1.8
     if name != 'wicket':
@@ -681,7 +685,7 @@ def gate(m, name):
     for x, yaw, w in wings:
         turn = (-1.45 if yaw == 0 else 1.45) if name.endswith('open') else 0
         m.place(x, 0, 0, yaw - turn)
-        leaf(m, w, h, style)
+        leaf(m, w, h, style, far)
     m.place()
 
 
@@ -1243,7 +1247,6 @@ def slide(m):
 
 def ball(m, centre, radius, squash, surface, low, high, detail=1, bump=0.0, seed=0, start=-1.0):
     """A leafy lump: rounded, darker underneath, optionally dented."""
-    from meshkit import linear
     r = random.Random(seed)
     rings, around = (4, 7) if detail == 1 else (6, 10)
     lo, hi = linear(low), linear(high)
@@ -1298,7 +1301,7 @@ def clumps(name, r):
     return out
 
 
-def leaf_card(m, r, centre, normal, size, droop, colour, picture):
+def leaf_card(m, r, centre, normal, size, droop, colour, picture, far=False):
     """One leaf picture, roughly facing outwards, lit as part of the round crown."""
     out = unit(tuple(normal[i] + r.uniform(-0.45, 0.45) for i in range(3)))
     right = unit((out[2], 0.0, -out[0]))
@@ -1309,7 +1312,35 @@ def leaf_card(m, r, centre, normal, size, droop, colour, picture):
     a = tuple((right[i] * c + up[i] * s) * size for i in range(3))
     b = tuple((up[i] * c - right[i] * s) * size * droop for i in range(3))
     m.paint(picture, colour, tinted=True)
-    m.card(centre, a, b, unit((normal[0], normal[1] * 0.75 + 0.55, normal[2])))
+    # Eight corners up close: those of a square would be empty, and drawing nothing costs time too.
+    t = 0.414
+    corners = [(1, -1), (1, 1), (-1, 1), (-1, -1)] if far else [(1, -t), (1, t), (t, 1), (-t, 1), (-1, t), (-1, -t), (-t, -1), (t, -1)]
+    m.face([tuple(centre[i] + a[i] * x + b[i] * y for i in range(3)) for x, y in corners], [(0.5 + 0.49 * x, 0.5 - 0.49 * y) for x, y in corners],
+           [unit((normal[0], normal[1] * 0.75 + 0.55, normal[2]))] * len(corners))
+
+
+TWENTY = []             # the corners of an icosahedron, then its faces
+for _s in (-1, 1):
+    for _t in (-1.618, 1.618):
+        TWENTY += [(0, _s, _t), (_s, _t, 0), (_t, 0, _s)]
+TWENTY = [unit(p) for p in TWENTY]
+TWENTY_FACES = [f for f in itertools.combinations(range(12), 3) if all(math.dist(TWENTY[a], TWENTY[b]) < 1.06 for a, b in itertools.combinations(f, 2))]
+TWENTY_FACES = [(a, b, c) if sum(p * q for p, q in zip(cross(minus(TWENTY[b], TWENTY[a]), minus(TWENTY[c], TWENTY[a])), TWENTY[a])) > 0 else (a, c, b) for a, b, c in TWENTY_FACES]
+
+
+def bunch(m, r, centre, reach, dent, look, squash=1.0):
+    """An opaque lump of leaves in the middle of a clump. It hides whatever is behind it, which saves drawing that.
+
+    `look` gives the normal and the colour for a point and its direction from the centre."""
+    points = []
+    for n in TWENTY:
+        d = reach * (1 + r.uniform(-dent, dent))
+        at = (centre[0] + n[0] * d, centre[1] + n[1] * d * squash, centre[2] + n[2] * d)
+        points.append((at, *look(at, n)))
+    m.paint('Foliage', 'ffffff', tinted=True)
+    for face in TWENTY_FACES:
+        p, normals, colours = zip(*(points[i] for i in face))
+        m.face(list(p), None, list(normals), None, list(colours))
 
 
 def trunk(m, r, name):
@@ -1325,34 +1356,72 @@ def trunk(m, r, name):
         m.tube((0.05, y0, 0.03), (math.cos(a) * radius * 0.6, y0 + crown * 0.3, math.sin(a) * radius * 0.6), t * 0.45, 5, t * 0.15)
 
 
+def crown_look(name):
+    """How a point of a crown is lit: brighter at the top and where its clump faces the sky."""
+    h, radius, crown, _, low, high, _, _ = BROADLEAF[name]
+    lo, hi = linear(low), linear(high)
+
+    def look(at, n, shift=0.0):
+        whole = unit((at[0] / radius, (at[1] - h + crown * 0.5) / (crown * 0.5), at[2] / radius))
+        light = max(0.0, min(1.0, 0.41 + 0.34 * n[1] + 0.36 * whole[1] + shift))
+        return unit(tuple(n[i] * 0.45 + whole[i] for i in range(3))), [lo[i] + (hi[i] - lo[i]) * light for i in range(3)]
+    return look
+
+
 @asset(*BROADLEAF)
 def broadleaf(m, name):
-    from meshkit import linear
-    h, radius, crown, leaves, low, high, _, _ = BROADLEAF[name]
-    r = random.Random(name)
-    middle = h - crown * 0.5
+    """A trunk, and clumps of leaves: each an opaque lump in a coat of leaf pictures."""
+    leaves, r, look = BROADLEAF[name][3], random.Random(name), crown_look(name)
     if name != 'shrub':
         trunk(m, r, name)
-    lo, hi = linear(low), linear(high)
-    # A dark heart, well inside, stops the sky from showing through the middle.
-    ball(m, (0, middle, 0), radius * 0.5, crown * 0.32 / (radius * 0.5), 'Foliage', mix(low, '1c2a10', 0.55), mix(low, '1c2a10', 0.25), 1, 0.2, len(name))
-    droop = DROOP.get(name, 1.0)
-    for (cx, cy, cz), size in clumps(name, r):
+    crown = clumps(name, r)
+    squash = DROOP.get(name, 1.0) ** 0.6
+
+    def inner(at, n):
+        normal, colour = look(at, n, -0.28)
+        return unit((normal[0], normal[1] * 0.75 + 0.55, normal[2])), colour
+    for centre, size in crown:
+        bunch(m, r, centre, size * 0.66, 0.12, inner, squash)
+    for j, ((cx, cy, cz), size) in enumerate(crown):
         for k in range(7):
             y = 1 - 2 * (k + 0.5) / 7
             a = k * 2.39996 + r.uniform(-0.4, 0.4)
             s = math.sqrt(1 - y * y)
             n = (math.cos(a) * s, y, math.sin(a) * s)
-            at = (cx + n[0] * size * 0.55, cy + n[1] * size * 0.6, cz + n[2] * size * 0.55)
-            whole = unit((at[0] / radius, (at[1] - middle) / (crown * 0.5), at[2] / radius))
-            light = max(0.0, min(1.0, 0.45 + 0.28 * n[1] + 0.34 * whole[1] + r.uniform(-0.14, 0.14)))
-            leaf_card(m, r, at, unit(tuple(n[i] * 0.45 + whole[i] for i in range(3))), size * r.uniform(0.86, 1.08), droop,
-                      [lo[i] + (hi[i] - lo[i]) * light for i in range(3)], leaves)
+            at = (cx + n[0] * size * 0.68, cy + n[1] * size * 0.7 * squash, cz + n[2] * size * 0.68)
+            shift, wide = r.uniform(-0.14, 0.14), size * r.uniform(0.84, 1.04)
+            if any(i != j and math.dist(at, c) < q * 0.6 for i, (c, q) in enumerate(crown)):
+                continue
+            normal, colour = look(at, n, shift)
+            leaf_card(m, r, at, normal, wide, DROOP.get(name, 1.0), colour, leaves)
+
+
+@asset(*[k + '_shade' for k in (*BROADLEAF, 'pine', 'spruce')])
+def tree_shade(m, name):
+    """What casts the shadow of a tree: solid lumps are quick to draw, and nobody sees the leaves in it."""
+    name = name[:-6]
+    plain = lambda at, n: (n, linear('808080'))
+    if name == 'spruce':
+        for _, _, reach, top, bottom, _ in boughs(False):
+            m.paint('Foliage', '808080')
+            m.tube((0, bottom, 0), (0, top, 0), reach * 0.92, 7, reach * 0.12)
+        return
+    r = random.Random(12 if name == 'pine' else name)
+    if name == 'pine':
+        pine_wood(m)
+        for x, y, z, size in pine_clouds(r):
+            bunch(m, r, (x, y, z), size * 0.92, 0.2, plain, 0.5)
+        return
+    h, _, crown, *_ = BROADLEAF[name]
+    if name != 'shrub':
+        m.paint('Foliage', '808080')
+        m.tube((0, -0.3, 0), (0, h - crown * 0.6, 0), 0.02 * h, 4, 0.012 * h)
+    for centre, size in clumps(name, r):
+        bunch(m, r, centre, size * 1.02, 0.2, plain, DROOP.get(name, 1.0) ** 0.6)
 
 
 @asset(*[k + '_far' for k in BROADLEAF])
 def broadleaf_far(m, name):
-    from meshkit import linear
     name = name[:-4]
     h, radius, crown, leaves, low, high, bark, _ = BROADLEAF[name]
     r = random.Random(name)
@@ -1360,33 +1429,24 @@ def broadleaf_far(m, name):
     if name != 'shrub':
         m.paint('Bark', bark)
         m.tube((0, -0.3, 0), (0, middle, 0), 0.022 * h, 4, 0.012 * h)
-    ball(m, (0, middle, 0), radius * 0.62, crown * 0.38 / (radius * 0.62), 'Foliage', mix(low, '1c2a10', 0.3), mix(low, high, 0.45), 1, 0.2, len(name))
+    lump(m, (0, middle, 0), radius * 0.66, crown * 0.4, mix(low, '1c2a10', 0.3), mix(low, high, 0.45), name)
     lo, hi = linear(low), linear(high)
     for (cx, cy, cz), size in clumps(name, r):
         for k in range(2):
             whole = unit((cx / radius + r.uniform(-0.3, 0.3), (cy - middle) / (crown * 0.5) + 0.15, cz / radius + r.uniform(-0.3, 0.3)))
             light = max(0.0, min(1.0, 0.5 + 0.4 * whole[1] + r.uniform(-0.12, 0.12)))
             flat = (math.cos(k * 1.57 + cx), 0.15, math.sin(k * 1.57 + cx))
-            leaf_card(m, r, (cx, cy, cz), unit(flat), size * 1.25, DROOP.get(name, 1.0), [lo[i] + (hi[i] - lo[i]) * light for i in range(3)], leaves)
+            leaf_card(m, r, (cx, cy, cz), unit(flat), size * 1.25, DROOP.get(name, 1.0), [lo[i] + (hi[i] - lo[i]) * light for i in range(3)], leaves, True)
 
 
 def lump(m, centre, radius, tall, low, high, seed):
-    """A handful of facets that pass for a tree top a few hundred metres away."""
-    from meshkit import linear
-    r = random.Random(seed)
+    """Twenty facets, darker below: the inside of a crown, or all that is left of a tree a few hundred metres away."""
     lo, hi = linear(low), linear(high)
-    m.paint('Foliage', high, tinted=True)
-    rows = []
-    for y, wide in ((-1.0, 0.45), (-0.35, 1.0), (0.4, 0.82), (1.0, 0.12)):
-        rows.append([(centre[0] + math.cos(a) * radius * wide * r.uniform(0.85, 1.12), centre[1] + y * tall, centre[2] + math.sin(a) * radius * wide * r.uniform(0.85, 1.12))
-                     for a in [k / 6 * 2 * math.pi + y for k in range(6)]])
-    for i, (a, b) in enumerate(zip(rows, rows[1:])):
-        for k in range(6):
-            j = (k + 1) % 6
-            quad = [a[j], a[k], b[k], b[j]]
-            n = [unit((p[0] - centre[0], (p[1] - centre[1]) * 0.8 + radius * 0.35, p[2] - centre[2])) for p in quad]
-            col = [[lo[q] + (hi[q] - lo[q]) * v for q in range(3)] for v in [(i + d) / 3 * r.uniform(0.8, 1.05) for d in (0, 0, 1, 1)]]
-            m.face(quad, [(k + 1, i + 1), (k, i + 1), (k, i), (k + 1, i)], n, None, col)
+
+    def look(at, n):
+        light = 0.5 + 0.5 * n[1]
+        return unit((n[0], n[1] * 0.8 + 0.35, n[2])), [lo[q] + (hi[q] - lo[q]) * light for q in range(3)]
+    bunch(m, random.Random(seed), centre, radius, 0.14, look, tall / radius)
 
 
 @asset(*[k + '_blob' for k in BROADLEAF])
@@ -1395,7 +1455,7 @@ def broadleaf_blob(m, name):
     h, radius, crown, _, low, high, bark, _ = BROADLEAF[name]
     if name != 'shrub':
         m.paint('Bark', bark)
-        m.tube((0, -0.3, 0), (0, h - crown * 0.6, 0), 0.022 * h, 4, 0.014 * h)
+        m.tube((0, -0.3, 0), (0, h - crown * 0.6, 0), 0.022 * h, 3, 0.014 * h)
     lump(m, (0, h - crown * 0.48, 0), radius * 0.95, crown * 0.46, mix(low, '1c2a10', 0.25), mix(low, high, 0.6), name)
 
 
@@ -1403,44 +1463,49 @@ def broadleaf_blob(m, name):
 def needle_blob(m, name):
     if name == 'pine_blob':
         m.paint('Bark', '94694a')
-        m.tube((0, -0.3, 0), (0, 8, 0), 0.19, 4, 0.1)
+        m.tube((0, -0.3, 0), (0, 8, 0), 0.19, 3, 0.1)
         for at, size in (((0.3, 9.3, 0.1), 1.6), ((-0.5, 7.2, -0.2), 1.75)):
             lump(m, at, size, 0.75, '2c4426', '5c7a42', str(size))
         return
     h, radius, low, high = {'spruce': (10.4, 1.9, '233a1e', '456338'), 'thuja': (2.6, 0.45, '2f4722', '5c7a3a'), 'thuja_big': (5.2, 0.84, '2f4722', '5c7a3a')}[name[:-5]]
-    m.paint('Foliage', low, tinted=True)
-    m.tube((0, 0.0, 0), (0, h * 0.2, 0), radius * 0.72, 6, radius)
-    m.paint('Foliage', mix(low, high, 0.5), tinted=True)
-    m.tube((0, h * 0.2, 0), (0, h * 0.6, 0), radius, 6, radius * (0.52 if name == 'spruce_blob' else 0.85))
+    waist = radius * (0.6 if name == 'spruce_blob' else 0.92)
+    m.paint('Foliage', mix(low, high, 0.35), tinted=True)
+    m.tube((0, 0.0, 0), (0, h * 0.5, 0), radius * 0.95, 5, waist)
     m.paint('Foliage', high, tinted=True)
-    m.tube((0, h * 0.6, 0), (0, h, 0), radius * (0.52 if name == 'spruce_blob' else 0.85), 6, 0.04)
+    m.tube((0, h * 0.5, 0), (0, h, 0), waist, 5, 0.04)
+
+
+def boughs(far):
+    """The whorls of a spruce from the ground up: number, share of the height, reach, top, foot, and how each bough dips."""
+    h, radius, foot, r = 10.5, 2.25, 0.35, random.Random(3)
+    tiers, sides = (6, 6) if far else (12, 9)
+    for i in range(tiers):
+        t = i / tiers
+        reach = radius * (1 - t) ** 0.82 * r.uniform(0.93, 1.07) + 0.12
+        top = min(foot + (h - foot) * (t + 1.75 / tiers * (1 - 0.35 * t)), h + 0.1)
+        yield i, t, reach, top, foot + (h - foot) * t, [r.uniform(0.86, 1.12) for _ in range(sides)]
 
 
 @asset('spruce', 'spruce_far')
 def spruce(m, name):
-    """Whorls of boughs like stacked skirts, narrow at the top."""
-    from meshkit import linear
+    """Whorls of boughs like stacked skirts, narrow at the top, each over an opaque cone."""
     far = name == 'spruce_far'
-    h, radius, r = 10.5, 2.25, random.Random(3)
+    h, radius = 10.5, 2.25
     m.paint('Bark', '5c4636')
     m.tube((0, -0.3, 0), (0, h * 0.9, 0), 0.018 * h, 4 if far else 6, 0.004 * h)
     lo, hi = linear('2f4a26'), linear('64864a')
-    tiers, sides = (6, 6) if far else (12, 9)
     m.paint('Foliage', '1f3018', tinted=True)
-    m.tube((0, 0.9, 0), (0, h * 0.93, 0), radius * 0.36, 6, 0.03)
-    foot = 0.35
-    for i in range(tiers):
-        t = i / tiers
-        reach = radius * (1 - t) ** 0.82 * r.uniform(0.93, 1.07) + 0.12
-        top = foot + (h - foot) * (t + 1.75 / tiers * (1 - 0.35 * t))
-        bottom = foot + (h - foot) * t
-        top = min(top, h + 0.1)
-        inner = 0.05 if i > tiers - 3 else reach * 0.2
+    m.tube((0, 0.9, 0), (0, h * 0.93, 0), radius * (0.62 if far else 0.36), 6, 0.03)
+    whorls = list(boughs(far))
+    for i, t, reach, top, bottom, wave in whorls:
+        inner = 0.05 if i > len(whorls) - 3 else reach * 0.2
         light = [lo[q] + (hi[q] - lo[q]) * (0.15 + 0.75 * t) for q in range(3)]
         dark = [v * 0.72 for v in light]
+        if not far:
+            m.paint('Foliage', [v * 0.5 for v in light], tinted=True)
+            m.tube((0, bottom + (top - bottom) * 0.3, 0), (0, top - 0.04, 0), reach * 0.64, 6, inner * 0.8)
         m.paint('Skirt', light, tinted=True)
-        turn = i * 0.7
-        wave = [r.uniform(0.86, 1.12) for _ in range(sides)]
+        turn, sides = i * 0.7, len(wave)
         around = 3 if t < 0.35 else 2 if t < 0.75 else 1
         for k in range(sides):
             a, b = turn + k / sides * 2 * math.pi, turn + (k + 1) / sides * 2 * math.pi
@@ -1452,33 +1517,49 @@ def spruce(m, name):
                    [(u1, 0.98), (u0, 0.98), (u0, 0.02), (u1, 0.02)], [nb, na, na, nb], None, [light, light, dark, dark])
 
 
-@asset('pine', 'pine_far')
-def pine(m, name):
-    """Scots pine: a bare reddish trunk and flat clouds of needles."""
-    from meshkit import linear
-    far = name == 'pine_far'
-    h, r = 11.0, random.Random(12)
+PINE = 11.0             # height
+
+
+def pine_wood(m, far=False):
     m.paint('Bark', '7a5a44')
-    m.tube((0, -0.3, 0), (0.12, h * 0.45, 0), 0.19, 5 if far else 7, 0.15)
+    m.tube((0, -0.3, 0), (0.12, PINE * 0.45, 0), 0.19, 5 if far else 7, 0.15)
     m.paint('Bark', 'a8714a')
-    m.tube((0.12, h * 0.45, 0), (0, h * 0.93, 0.1), 0.15, 5 if far else 7, 0.05)
-    lo, hi = linear('3a5630'), linear('7c9a56')
-    clouds = [(0, h * 0.93, 0, 1.15)]
+    m.tube((0.12, PINE * 0.45, 0), (0, PINE * 0.93, 0.1), 0.15, 5 if far else 7, 0.05)
+
+
+def pine_clouds(r):
+    """Where the flat clouds of needles are, and how wide."""
+    clouds = [(0, PINE * 0.93, 0, 1.15)]
     for k in range(8):
         t = (k + 0.5) / 8
         a, reach = k * 2.39996, 1.75 * math.sin(math.pi * (0.28 + 0.62 * t)) + 0.1
-        clouds.append((math.cos(a) * reach, h * (0.5 + 0.36 * t) + r.uniform(-0.2, 0.2), math.sin(a) * reach, 1.25 - 0.2 * t))
-    for cx, cy, cz, size in clouds:
-        if not far and cy < h * 0.9:
+        clouds.append((math.cos(a) * reach, PINE * (0.5 + 0.36 * t) + r.uniform(-0.2, 0.2), math.sin(a) * reach, 1.25 - 0.2 * t))
+    return clouds
+
+
+@asset('pine', 'pine_far')
+def pine(m, name):
+    """Scots pine: a bare reddish trunk and flat clouds of needles."""
+    far, r = name == 'pine_far', random.Random(12)
+    pine_wood(m, far)
+    lo, hi = linear('3a5630'), linear('7c9a56')
+
+    def colour(y, up, shift):
+        light = max(0, min(1, 0.35 + 0.35 * (y / PINE) + 0.3 * up + shift))
+        return [lo[i] + (hi[i] - lo[i]) * light for i in range(3)]
+    for cx, cy, cz, size in pine_clouds(r):
+        if not far:
+            bunch(m, r, (cx, cy, cz), size * 0.62, 0.14, lambda at, n: (unit((n[0], n[1] + 0.5, n[2])), colour(cy, n[1], -0.2)), 0.42)
+        if not far and cy < PINE * 0.9:
             m.paint('Bark', '8f6444')
             m.tube((0.05, cy - 0.45, 0), (cx * 0.8, cy, cz * 0.8), 0.05, 4, 0.02)
         for k in range(2 if far else 5):
             a = k * 2.39996 + cx
             n = unit((math.cos(a) * 0.8, 0.5 + 0.5 * (k == 0), math.sin(a) * 0.8))
             at = (cx + math.cos(a) * size * 0.3 * (k > 0), cy + (0.18 if k == 0 else -0.05), cz + math.sin(a) * size * 0.3 * (k > 0))
-            light = 0.35 + 0.35 * (cy / h) + 0.3 * n[1] + r.uniform(-0.12, 0.12)
+            shift = r.uniform(-0.12, 0.12)
             flat = (math.cos(a), 0.75 if k else 2.5, math.sin(a))
-            leaf_card(m, r, at, unit(flat), size * (1.15 if far else 0.95), 0.8, [lo[i] + (hi[i] - lo[i]) * max(0, min(1, light)) for i in range(3)], 'PineTuft')
+            leaf_card(m, r, at, unit(flat), size * (1.15 if far else 0.95), 0.8, colour(cy, n[1], shift), 'PineTuft', far)
 
 
 THUJA = {'thuja': (2.6, 0.46), 'thuja_big': (5.2, 0.86)}
@@ -1487,14 +1568,13 @@ THUJA = {'thuja': (2.6, 0.46), 'thuja_big': (5.2, 0.86)}
 @asset(*THUJA, *[k + '_far' for k in THUJA])
 def thuja(m, name):
     """Clipped column of a thuja: a dark body in a skin of sprays."""
-    from meshkit import linear
     far = name.endswith('_far')
     h, radius = THUJA[name[:-4] if far else name]
-    shape = [(0.66, 0.0), (0.98, 0.16), (1.0, 0.38), (0.78, 0.66), (0.42, 0.87), (0.03, 1.0)]
-    body = ['26391b', '35502a', '415f31', '4a6b36', '54783d']
-    for (r0, y0), (r1, y1), c in zip(shape, shape[1:], body):
+    simple = [(0.7, 0.0), (1.0, 0.3), (0.74, 0.7), (0.03, 1.0)]
+    for (r0, y0), (r1, y1), c in zip(simple, simple[1:], ['2c4120', '415f31', '50723a']):
         m.paint('Foliage', c, tinted=True)
-        m.tube((0, y0 * h, 0), (0, y1 * h, 0), radius * r0 * 0.9, 6 if far else 8, max(0.02, radius * r1 * 0.9))
+        m.tube((0, y0 * h, 0), (0, y1 * h, 0), radius * r0 * 0.88, 5 if far else 7, max(0.02, radius * r1 * 0.88))
+    shape = simple if far else [(0.66, 0.0), (0.98, 0.16), (1.0, 0.38), (0.78, 0.66), (0.42, 0.87), (0.03, 1.0)]
     lo, hi = linear('46652f'), linear('7f9f50')
     sides = 7 if far else 10
     m.paint('Thicket', '5a7c3c', tinted=True)
@@ -1537,10 +1617,29 @@ def corn(m):
         m.face([(-1.3, -0.05, z), (1.3, -0.05, z), (1.3, 2.1, z), (-1.3, 2.1, z)], [(shift, 1), (shift + 1.1, 1), (shift + 1.1, 0.02), (shift, 0.02)], [(0, 0.8, 0.6)] * 4)
 
 
-@asset(*[k + '_far' for k in ('picket_wood', 'picket_metal', 'gate_bars', 'gate_slats', 'wicket', 'slats', 'security')])
+@asset(*[k + '_far' for k in ('picket_wood', 'picket_metal', 'slats', 'security')])
 def front_only(m, name):
     """Fences further off keep only the faces that look at the street or away from it."""
     m.copy(build(name[:-4]), lambda n: abs(n[2]) > 0.6)
+
+
+@asset('picket_wood_afar', 'picket_metal_afar')
+def few_pickets(m, name):
+    """At the end of a street a few broad pickets pass for the many narrow ones."""
+    wood = name == 'picket_wood_afar'
+    x, h = panel(name[:-5])
+    foot, broad = (0.1, 0.17) if wood else (0.28, 0.115)
+    m.paint('Boards' if wood else 'Plain', 'ffffff', tinted=True)
+    for k in range(5):
+        c = -x + (k + 0.5) * 2 * x / 5
+        m.box(c - broad, foot, 0.0, c + broad, h, 0.03, 'lrud')
+    m.box(-x, 0.36, -0.02, x, 0.42, 0.0, 'lrud')
+    if wood:
+        m.paint('Brick', '9c5640')
+        m.box(-x - 0.14, -0.3, -0.14, -x + 0.14, h, 0.14, 'd')
+    else:
+        m.paint('Concrete', 'aba79f')
+        m.box(-x, -0.3, -0.09, x, 0.22, 0.09, 'dlr')
 
 
 __all__ = ['ASSETS', 'OPENINGS', 'PANELS', 'REVEAL', 'build', 'stone_shelter', 'CONCRETE', 'DARK']

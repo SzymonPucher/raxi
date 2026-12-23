@@ -3,12 +3,12 @@
     python blender/czernica/build_town.py [--blend town.blend]
 
 Reads map_data.json, survey.json and ground_classes.png and writes to src/assets/czernica:
-  town.pack       gzipped glTF: walls, roofs, streets, rails, in 200 m squares
+  town.pack       gzipped glTF: streets and rails in 200 m squares, houses in 100 m squares
   placements.pack  where every kit asset stands, plus collision boxes and overhead wires
   layout.json     driving graph, passenger spots, garages, ramps, terrain heights
   ground.webp     colour of the open ground, from the satellite survey
 
-kit.glb, the assets themselves, comes from build_kit.py.
+kit.pack, the assets themselves, comes from build_kit.py.
 """
 import gzip
 import json
@@ -46,6 +46,7 @@ from strolls import Strolls
 from textures import OUT, STREET_NAMES
 
 CELL = 200
+HOUSES = 100      # what stands up comes in smaller squares: only those near the car and in view cast shadows
 BELL = (112.0, 196.0)
 
 # Named places, shown on the map and picked more often as destinations:
@@ -91,10 +92,11 @@ BLOCKING = {
 
 
 class Town:
-    """The map cut into squares, each with one Model for solid things and one for road paint."""
+    """The map cut into squares, each with one Model for the ground and one for road paint; houses have squares of their own."""
 
     def __init__(self):
         self.cells = defaultdict(Model)
+        self.houses = defaultdict(Model)
         self.decals = defaultdict(Model)
         self.parts = []                 # placed kit assets
 
@@ -107,6 +109,10 @@ class Town:
 
     def decal(self, x, z):
         return self.decals[self.key(x, z)]
+
+    def house(self, x, z):
+        """For whatever stands on the ground or is dug into it, and so casts a shadow."""
+        return self.houses[int(math.floor(x / HOUSES)), int(math.floor(z / HOUSES))]
 
     def split(self, area):
         for part in shapely.get_parts(area):
@@ -398,7 +404,7 @@ def main():
                 x, z = k.frame.world((x0 + x1) / 2, (z0 + z1) / 2)
                 boxes.append((x, b.floor + tall / 2 - 0.8, z, (x1 - x0) / 2, tall / 2 + 0.8, (z1 - z0) / 2, -k.frame.angle))
             continue
-        draw_building(town.cell(c.x, c.y), b, survey['palette'])
+        draw_building(town.house(c.x, c.y), b, survey['palette'])
         parts += b.parts
         boxes += building_boxes(b, ground)
     log(len(parts), 'house parts')
@@ -441,6 +447,7 @@ def main():
     log(len(parts), 'parts', len(boxes), 'collision boxes')
 
     meshes = [(f'cell_{i}_{j}', m.arrays()) for (i, j), m in sorted(town.cells.items())]
+    meshes += [(f'house_{i}_{j}', m.arrays()) for (i, j), m in sorted(town.houses.items())]
     meshes += [(f'paint_{i}_{j}', m.arrays()) for (i, j), m in sorted(town.decals.items())]
     caps, count = [], 0
     for pts, tris in works.caps:

@@ -266,6 +266,7 @@ export function tileStaticInstancedMeshes(root: THREE.Object3D, cellSize = 500):
 export interface DistanceCulledObject {
   object: THREE.Object3D;
   x: number;
+  y: number;
   z: number;
   radius: number;
 }
@@ -288,7 +289,7 @@ export function makeDistanceCulled(objects: THREE.Object3D[]): DistanceCulledObj
       continue;
     }
     sphere.applyMatrix4(o.matrixWorld);
-    out.push({ object: o, x: sphere.center.x, z: sphere.center.z, radius: sphere.radius });
+    out.push({ object: o, x: sphere.center.x, y: sphere.center.y, z: sphere.center.z, radius: sphere.radius });
   }
   return out;
 }

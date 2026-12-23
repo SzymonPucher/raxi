@@ -65,7 +65,7 @@ Czernica (powiat wrocławski), with the neighbouring Jeszkowice as far as ul. Tr
 ```bash
 cd blender/czernica
 python textures.py      # ground, wall, leaf and sign textures
-python build_kit.py     # the kit: kit.blend and src/assets/czernica/kit.glb
+python build_kit.py     # the kit: kit.blend and src/assets/czernica/kit.pack
 python build_town.py    # streets, houses, placements and the driving graph (about 90 s)
 ```
 - `map_data.json` holds the streets, buildings, addresses and terrain (`fetch_map_data.py` downloads them again); `corrections.py` adds what has been built or pulled down since.

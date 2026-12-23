@@ -88,6 +88,7 @@ export class EffectsManager {
       this.solidMesh.setMatrixAt(i, this.zeroMatrix);
       this.solidMesh.setColorAt(i, new THREE.Color(0xffffff));
     }
+    this.solidMesh.count = 0;
     this.group.add(this.solidMesh);
 
     // Translucent soft smoke pool (low opacity, no depth write -> never obscures road/view!)
@@ -107,6 +108,7 @@ export class EffectsManager {
       this.smokeMesh.setMatrixAt(i, this.zeroMatrix);
       this.smokeMesh.setColorAt(i, new THREE.Color(0xffffff));
     }
+    this.smokeMesh.count = 0;
     this.group.add(this.smokeMesh);
 
     // Skid mark pool
@@ -123,6 +125,7 @@ export class EffectsManager {
     for (let i = 0; i < MAX_SKIDS; i++) {
       this.skidMesh.setMatrixAt(i, this.zeroMatrix);
     }
+    this.skidMesh.count = 0;
     this.group.add(this.skidMesh);
 
     for (let i = 0; i < 4; i++) {
@@ -256,11 +259,15 @@ export class EffectsManager {
       this.skidMesh.setMatrixAt(i, this.zeroMatrix);
     }
     this.skidMesh.instanceMatrix.needsUpdate = true;
+    this.skidMesh.count = 0;
+    this.skidCursor = 0;
     this.wheelHadSkid.fill(false);
   }
 
   private stepPool(pool: Particle[], mesh: THREE.InstancedMesh, dt: number, fadeScaleOut: boolean): void {
     let dirty = false;
+    // New particles take the first free place, so everything past the last one in use can be left out.
+    let used = 0;
     for (let i = 0; i < pool.length; i++) {
       const p = pool[i];
       if (!p.active) continue;
@@ -280,6 +287,7 @@ export class EffectsManager {
       const sc = fadeScaleOut
         ? THREE.MathUtils.lerp(p.scale0, p.scale1, Math.sin(t * Math.PI))
         : THREE.MathUtils.lerp(p.scale0, p.scale1, t);
+      used = i + 1;
       this.dummy.position.set(p.x, p.y, p.z);
       this.dummy.rotation.set(t * 2.1, t * 2.7, 0);
       this.dummy.scale.setScalar(Math.max(0.01, sc));
@@ -287,6 +295,7 @@ export class EffectsManager {
       mesh.setMatrixAt(i, this.dummy.matrix);
       mesh.setColorAt(i, p.color);
     }
+    mesh.count = used;
     if (dirty) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -339,6 +348,7 @@ export class EffectsManager {
             this.dummy.scale.set(1, 1, dist + 0.15);
             this.dummy.updateMatrix();
             this.skidMesh.setMatrixAt(this.skidCursor, this.dummy.matrix);
+            this.skidMesh.count = Math.max(this.skidMesh.count, this.skidCursor + 1);
             this.skidCursor = (this.skidCursor + 1) % MAX_SKIDS;
             this.skidMesh.instanceMatrix.needsUpdate = true;
             this.lastWheelPos[i].copy(w.contactPoint);

@@ -1,6 +1,6 @@
 import cutoutsUrl from '../assets/czernica/cutouts.webp?url';
 import groundUrl from '../assets/czernica/ground.webp?url';
-import kitUrl from '../assets/czernica/kit.glb?url';
+import kitUrl from '../assets/czernica/kit.pack?url';
 import placementsUrl from '../assets/czernica/placements.pack?url';
 import signsUrl from '../assets/czernica/signs.webp?url';
 import skyUrl from '../assets/czernica/sky.webp?url';
