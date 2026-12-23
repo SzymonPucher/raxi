@@ -35,6 +35,11 @@ const VERTEX_COLOUR = /* glsl */ `
   vLayer = floor( color.a * 255.0 + 0.5 );
   vGain = vLayer < ${layers.firstShown.toFixed(1)} ? 2.0 : 1.0;
 `;
+/** Seen edge on, the picture of a twig is only a spike. The other twigs of the crown fill the gap. */
+const TWIGS_EDGE_ON = /* glsl */ `
+  vec3 twig = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+  if ( vLayer > ${(layers.twigs - 0.5).toFixed(1)} ) leaf.a *= smoothstep( 0.08, 0.38, abs( dot( twig, normalize( vViewPosition ) ) ) );
+`;
 /** Windows and signs lie only centimetres in front of their wall. This keeps them in front at any distance. */
 const VERTEX_SHOWN_FIRST = /* glsl */ `
   #include <project_vertex>
@@ -86,7 +91,7 @@ export function createStreetMaterials(assets: StreetAssets): StreetMaterials {
           .replace('#include <color_vertex>', VERTEX_COLOUR);
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `${PLAIN_SHADOWS}\n#include <common>\n#define WIRE_LAYERS ${(layers.fences - 0.5).toFixed(1)}\n${FRAGMENT_HEAD}`)
-          .replace('#include <map_fragment>', `${CUTOUT_SAMPLE}\n  diffuseColor *= vec4( 2.0 * leaf.rgb, leaf.a );`)
+          .replace('#include <map_fragment>', `${CUTOUT_SAMPLE}\n${TWIGS_EDGE_ON}\n  diffuseColor *= vec4( 2.0 * leaf.rgb, leaf.a );`)
           .replace('#include <alphatest_fragment>', WIRE_VEIL)
           .replace('#include <normal_fragment_begin>', NORMAL_TWO_SIDED)
           .replace('#include <opaque_fragment>', `${SUNLIT}\n#include <opaque_fragment>`);

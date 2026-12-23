@@ -19,6 +19,7 @@ from quarter import Quarter, typical
 W_BEAM = 'panel=Guardrail:bcc1c4 foot=0.46 high=0.78 post=Plain:8d9396 step=4 wide=0.08 tall=0.72'
 FAST = ('avenue', 'highway')          # the kinds of road that have rails and gravel instead of kerbs
 SHOULDER = 'Gravel:b5a88e'
+ROAD = 'Asphalt:6c7278'
 HALL = dict(floors=1, storey=6.0, wall='Corrugated:b9bdbd', plinth=0.3, front='G.S.S', side='S..S', back='S..S', roof='flat', over=0.1, edge='6d7375', chimneys=0, plot=False)
 
 
@@ -43,9 +44,11 @@ class Roadside(Quarter):
         fast = [line.buffer(r['width'] / 2 + 0.85, quad_segs=5) for r, line in self.roads if r['type'] in FAST and not max(r['left'], r['right'])]
         self.shoulder = unary_union(fast).difference(self.asphalt)
         near = self.area.buffer(20)
-        walks = self.land.street_area.intersection(near).difference(self.asphalt)
+        # Between the carriageways the game leaves out the sidewalks that the map data asks for.
+        self.median = Polygon([*out.line.coords, *back.line.coords]).buffer(0)
+        self.walks = self.land.street_area.intersection(near).difference(self.asphalt).difference(self.median)
         spots = [p.buffer(9) for p in self.land.spots if near.contains(p)]          # somebody waits here: no rail in the way
-        self.open = unary_union([walks.buffer(0.3), self.land.keep_clear.intersection(near), *spots, *(line.buffer(width / 2 + 0.6) for line, width, _ in self.lanes)])
+        self.open = unary_union([self.walks.buffer(0.3), self.land.keep_clear.intersection(near), *spots, *(line.buffer(width / 2 + 0.6) for line, width, _ in self.lanes)])
         self.edges = {}
         self.rng = random.Random('roadside' + name)
 
@@ -80,16 +83,18 @@ class Roadside(Quarter):
                 if part.length < 6:
                     continue
                 self.scene.fence(m, part, style)
+                (ax, az), (bx, bz) = part.coords[0], part.coords[1]
+                right = Point(ax - (bz - az), az + (bx - ax)).distance(self.asphalt) < Point(ax + (bz - az), az - (bx - ax)).distance(self.asphalt)
                 at = self.rng.uniform(0, 6)
                 while creeper and at < part.length - 3:
-                    n = min(self.rng.uniform(4, 15), part.length - at)
-                    self.scene.fences.creeper(m, shapely.ops.substring(part, at, at + n), self.rng.choice(creeper), self.rng.uniform(2.6, 4.1), self.rng)
-                    at += n + self.rng.uniform(2, 14) * (1 - share) * 2
+                    n = min(self.rng.uniform(3, 13), part.length - at)
+                    self.scene.fences.climb(m, shapely.ops.substring(part, at, at + n), self.rng.choice(creeper), self.rng.uniform(2.2, 4.1), self.rng, (0.14 if right else -0.14,))
+                    at += n * self.rng.uniform(0.8, 1.0) + self.rng.uniform(0, 14) * (1 - share) * 1.6
 
     def middle(self, gaps=(), every=36, single=1.55):
         """Rails and lamps between the carriageways. At `gaps` (metres along the outbound one) the median is paved and open."""
         rails, ground = self.model('median rails'), self.model('median openings', 'ground')
-        between = Polygon([*self.out.line.coords, *self.back.line.coords]).buffer(0).difference(self.asphalt)
+        between = self.median.difference(self.asphalt)
         for s in gaps:
             self.scene.pave(ground, self.out.strip(s - 7, s + 7, -14, 0).intersection(between.buffer(0.1)), 'Asphalt:8d8f90', 0.045)
         runs = {'near': [], 'far': [], 'one': []}
@@ -142,28 +147,63 @@ class Roadside(Quarter):
 
     # -- ground and plants --------------------------------------------------------------------------
 
-    def rough(self, x, z):
-        """Uncut grass in autumn: between straw and the green of the ground around it."""
-        t = min(1.0, max(0.1, 0.52 + 0.5 * math.sin(x * 0.071 + z * 0.043) * math.cos(z * 0.059 - x * 0.027) + 0.2 * math.sin(x * 0.31 - z * 0.23)))
-        straw = linear('c0ab6c')
-        return tuple(a * (1 - t) + b / SUNLIT * t for a, b in zip(self.land.turf(x, z), straw))
+    def rough(self, limit):
+        """Colours for uncut grass in autumn: straw beside the road, green again `limit` metres from its axis."""
+        axis = unary_union([self.out.line, self.back.line])
+
+        def colour(x, z):
+            t = 0.52 + 0.5 * math.sin(x * 0.071 + z * 0.043) * math.cos(z * 0.059 - x * 0.027) + 0.2 * math.sin(x * 0.31 - z * 0.23)
+            t = min(1.0, max(0.1, t)) * min(1.0, max(0.0, (limit - axis.distance(Point(x, z))) / 3.0))
+            return tuple(a * (1 - t) + b / SUNLIT * t for a, b in zip(self.land.turf(x, z), linear('c0ab6c')))
+        return colour
+
+    def gaps(self):
+        """Where roads meet or run side by side, the game cuts its road surfaces back a little too far. This is the ground to fill there."""
+        arms = {}
+        for r, line in self.roads:
+            for node, way in ((r['from'], line), (r['to'], line.reverse())):
+                arms.setdefault(node, []).append((r['width'] / 2, way))
+        found = []
+        for ends in arms.values():
+            if len(ends) < 2 or not any(self.main.intersects(line) for _, line in ends):
+                continue
+            node, widest = Point(ends[0][1].coords[0]), max(half for half, _ in ends)
+            found.append(node.buffer(widest * 1.6 + 4 if len(ends) > 2 else widest + 1.5, quad_segs=2).intersection(unary_union([line.buffer(half) for half, line in ends])))
+            # Of two roads that part at a small angle, each only keeps its side of the line halfway between them.
+            for half, line in ends:
+                (ax, az), (bx, bz) = line.coords[0], line.coords[-1]
+                ux, uz = (bx - ax) / line.length, (bz - az) / line.length
+                for _, other in ends:
+                    if other is line:
+                        continue
+                    vx, vz = ((other.coords[-1][i] - other.coords[0][i]) / other.length for i in (0, 1))
+                    turn = math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)
+                    if 0.04 < abs(turn) < 1.15:
+                        reach, off = min(line.length, half / math.tan(abs(turn) / 2)), math.copysign(half, turn)
+                        found.append(Polygon([(ax, az), (ax - uz * off, az + ux * off), (ax + ux * reach - uz * off, az + uz * reach + ux * off)]))
+        both = [s.line.buffer(5.4, quad_segs=3) for s in (self.out, self.back)]
+        return unary_union([*found, both[0].intersection(both[1])]).intersection(self.asphalt).intersection(self.area)
 
     def ground(self, looks=(), wide=6.5, reach=30):
-        """Paves everything within `reach` metres of the road: gravel shoulder, `looks` as (area, look), rough verge, grass."""
-        taken = [self.land.street_area.intersection(self.area).buffer(-0.12), self.land.landmarks, *(h.poly for h in self.houses), *(p.shape for p in self.plots)]
+        """Paves everything within `reach` metres of the road: gravel shoulder, `looks` as (area, look), rough verge, grass.
+
+        The look 'rough:20' is uncut grass that turns green 20 metres from the axis of the road."""
+        taken = [self.asphalt.buffer(-0.12), self.walks.buffer(-0.12), self.land.landmarks, *(h.poly for h in self.houses), *(p.shape for p in self.plots)]
         taken += [line.buffer(w / 2, cap_style='flat', join_style='mitre') for line, w, _ in self.lanes]
         left = self.area.intersection(self.main.buffer(reach)).difference(unary_union(taken))
         m = self.model('verges', 'ground')
-        for shape, text in [*self.forecourts, (self.shoulder, SHOULDER), *looks, (self.main.buffer(wide), 'rough'), (left, 'Grass:ffffff')]:
+        self.scene.pave(m, self.gaps(), ROAD, 0.02)
+        verge = (self.main.buffer(wide), f'rough:{wide + 5.3}')
+        for shape, text in [*self.forecourts, (self.shoulder, SHOULDER), (self.median, SHOULDER), *looks, verge, (left, 'Grass:ffffff')]:
             part = left.intersection(shape)
-            if text == 'rough':
-                self.scene.pave(m, part, 'DryGrass:ffffff', 0.03, self.rough)
+            if text.startswith('rough'):
+                self.scene.pave(m, part, 'DryGrass:ffffff', 0.03, self.rough(float(text.partition(':')[2])))
             else:
                 self.scene.pave(m, part, text, 0.03, self.land.turf if text == 'Grass:ffffff' else None)
             left = left.difference(shape)
 
     def wood(self, shape, kinds, gap=6.6, deep=30, brush=0.6, near=2.6, seed=''):
-        """Fills a ground with trees: single ones along the road, crowns grown together behind them, brushwood at the edge.
+        """Fills a ground with trees: single ones along the road and at its edge, crowns grown together behind them, and brushwood.
 
         `kinds` is a line of words such as 'maple*3 oak*2 gold', where the number says how often a tree comes up."""
         rng = random.Random(f'wood{self.name}{seed}')
@@ -172,13 +212,16 @@ class Roadside(Quarter):
         if shape.is_empty:
             return
         x0, z0, x1, z1 = shape.bounds
-        for step, lowest, highest in ((gap, near, 12.0), (9.5, 12.0, deep)):
+        edge = shape.boundary
+        for step in (gap, 9.5):
             grid = np.array([(x0 + (i + 0.5 * (j % 2) + rng.uniform(-0.2, 0.2)) * step, z0 + (j * 0.866 + rng.uniform(-0.2, 0.2)) * step)
                              for j in range(int((z1 - z0) / step / 0.866) + 2) for i in range(int((x1 - x0) / step) + 2)])
             grid = grid[shapely.contains_xy(shape, grid[:, 0], grid[:, 1])]
-            away = shapely.distance(self.asphalt, shapely.points(grid)) if len(grid) else []
-            for (x, z), d in zip(grid.tolist(), away):
-                if not lowest <= d < highest:
+            if not len(grid):
+                continue
+            points = shapely.points(grid)
+            for (x, z), away, inside in zip(grid.tolist(), shapely.distance(self.asphalt, points), shapely.distance(edge, points)):
+                if not near <= away < deep or (step == gap) != (away < 12 or inside < 5.5):
                     continue
                 if step == gap:
                     kind, _, size = rng.choice(names).partition('@')

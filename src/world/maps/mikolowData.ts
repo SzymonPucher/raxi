@@ -6486,6 +6486,20 @@ const COVER_SAMPLES = 6;
 /** A building is dropped once a landmark covers at least this share of its footprint. */
 const MAX_LANDMARK_COVER = 0.25;
 
+/** Where a road crosses another one without a junction, its pavement leads over that road. Nobody should wait there. */
+function liesOnAnotherRoad(graph: RoadGraph, own: Pick<RoadEdge, 'id'>, x: number, z: number): boolean {
+  return graph.edges.some((other) => {
+    if (other.id === own.id || other.isShortcut) return false;
+    const a = graph.getNode(other.from);
+    const b = graph.getNode(other.to);
+    if (!a || !b) return false;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < other.width / 2 - 0.3;
+  });
+}
+
 /**
  * Real-world geospatial map of Mikołów, Poland centered on Rynek (50.1704°N, 18.9039°E).
  * Built on ONE unified EU-DEM 25m HeightMap with OSM roads, sidewalks, rail corridor,
@@ -6911,6 +6925,7 @@ export function createMikolowMapDefinition(): MapDefinition {
 
       const spotX = Number(sx.toFixed(2));
       const spotZ = Number(sz.toFixed(2));
+      if (liesOnAnotherRoad(graph, e, spotX, spotZ)) continue;
       const sy = heightMap.sample(spotX, spotZ);
       sidewalkSpots.push({
         x: spotX,

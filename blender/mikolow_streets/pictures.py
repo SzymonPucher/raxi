@@ -43,8 +43,9 @@ CUTOUTS = {
     'Pickets': 1.0, 'PicketsArch': 2.4, 'Bars': 1.0, 'BarsSpear': 1.2, 'BarsOrnate': 2.4, 'Slatted': 1.0, 'Mesh': 1.0,
     'Diamond': 0.6, 'Openwork': 1.2, 'Lattice': 1.0, 'Railing': 1.2, 'RailingOrnate': 1.2, 'Tubes': 1.5, 'Truss': 1.6,
     'Screen': 1.0,
+    'Thicket': 1.0,
     'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0, 'FruitLeaves': 1.0, 'Thuja': 1.0, 'Skirt': 1.0,
-    'PineTuft': 1.0, 'Thicket': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
+    'PineTuft': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
 }
 # Shop signs, one below the other in their picture: word, background and letters.
 WORDS = {
@@ -55,6 +56,7 @@ WORDS = {
 LAYER = {name: i for i, name in enumerate(SURFACES)}
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
 FENCES = 15          # the first cut-outs are fences and rails, which the game thins out differently from leaves
+SINGLE_LEAVES = 16   # from here on they are twigs around a crown, which the game hides when it sees them edge on
 
 rng = np.random.default_rng(43190)
 yy, xx = np.mgrid[0:SIZE, 0:SIZE] / SIZE

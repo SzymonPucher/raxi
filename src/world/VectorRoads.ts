@@ -1151,8 +1151,19 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const trimmedLen = len - startTrim - endTrim;
     if (trimmedLen < 0.05) continue;
 
+    const crossingWith = (ps: ParallelSeg): Array<[number, number]> => {
+      const sin = dirX * ps.dirZ - dirZ * ps.dirX;
+      const at = ((ps.ax - a.x) * ps.dirZ - (ps.az - a.z) * ps.dirX) / sin;
+      const along = ((ps.ax - a.x) * dirZ - (ps.az - a.z) * dirX) / sin;
+      if (at < 0 || at > len || along < 0 || along * along > ps.lenSq) return [];
+      const reach = (ps.halfW + (halfW + maxCurbW) * Math.abs(dirX * ps.dirX + dirZ * ps.dirZ)) / Math.abs(sin);
+      return [[at - reach, at + reach]];
+    };
+
     // Find nearby parallel non-incident segments (e.g. dual carriageways, parallel bus bays)
     const nearbyParallel: ParallelSeg[] = [];
+    // Where the road crosses another one without a junction (a bridge in reality): from and to, metres along it
+    const crossings: Array<[number, number]> = [];
     if (isMikolow) {
       const eMinX = Math.min(a.x, b.x);
       const eMaxX = Math.max(a.x, b.x);
@@ -1162,13 +1173,16 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         if (ps.id === e.id) continue;
         if (ps.from === e.from || ps.from === e.to || ps.to === e.from || ps.to === e.to) continue;
         if (eMaxX < ps.minX || eMinX > ps.maxX || eMaxZ < ps.minZ || eMinZ > ps.maxZ) continue;
-        if (Math.abs(dirX * ps.dirX + dirZ * ps.dirZ) < 0.78) continue;
+        if (Math.abs(dirX * ps.dirX + dirZ * ps.dirZ) < 0.78) {
+          if (maxCurbW > 0) crossings.push(...crossingWith(ps));
+          continue;
+        }
         nearbyParallel.push(ps);
       }
     }
 
     const clip = edgeClips.get(e.id);
-    const hasClip = Boolean(clip) || nearbyParallel.length > 0;
+    const hasClip = Boolean(clip) || nearbyParallel.length > 0 || crossings.length > 0;
     const lanesMode = getLanesMode(e);
     const startLight = a.hasTrafficLight ? 1 : 0;
     const endLight = b.hasTrafficLight ? 1 : 0;
@@ -1279,6 +1293,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         addSepDist(len - halfW / clip.endRightTan);
         addSepDist(len - (halfW + rightCurbW) / clip.endRightTan);
       }
+      for (const [from, to] of crossings) for (const d of [from - 0.07, from + 0.07, to - 0.07, to + 0.07]) addSepDist(d);
       rawDists.sort((u, v) => u - v);
       const sVals: number[] = [];
       for (const d of rawDists) {
@@ -1334,6 +1349,9 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
             rightCurb = maxR < halfW + 0.5 ? 0 : Math.max(0, Math.min(rightCurb, maxR - rightAsph));
           }
         }
+
+        // No pavement across the other road
+        if (crossings.some(([from, to]) => distStart > from && distStart < to)) leftCurb = rightCurb = 0;
 
         const lats = [
           -(leftAsph + leftCurb),

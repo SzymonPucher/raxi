@@ -231,13 +231,27 @@ class Fence:
                 m.face(top, [(at % 1, 0.3), (at % 1 + r, 0.3), (at % 1 + r, 0.0), (at % 1, 0.0)], [0.9, 0.9, 1.2, 1.2])
         self.solid(line, high)
 
-    def creeper(self, m, line, colour, high, rng):
-        """Ivy or Virginia creeper hanging over a fence in patches."""
+    def creeper(self, m, line, colour, high, rng, sides=(0.12, -0.12)):
+        """Ivy or Virginia creeper that has climbed a fence in patches: high in the middle, low at both ends."""
         at = rng.uniform(0, 2)
         while at < line.length - 0.8:
-            n = min(rng.uniform(1.2, 5.0), line.length - at)
-            m.paint('Thicket', mix(colour, 'b8a040', rng.uniform(0, 0.25)))
-            for piece in pieces(self.land, substring(line, at, at + n)):
-                for out in (0.12, -0.12):
-                    strip(m, piece, high * rng.uniform(0.0, 0.25), high * rng.uniform(0.95, 1.12), out, 1.0, shades=[0.65, 0.65, 1.1, 1.1])
+            n = min(rng.uniform(1.6, 5.0), line.length - at)
+            self.climb(m, substring(line, at, at + n), mix(colour, 'b8a040', rng.uniform(0, 0.25)), high, rng, sides)
             at += n + rng.uniform(0.3, 3.5)
+
+    def climb(self, m, line, colour, high, rng, sides):
+        """One patch of it. The upper edge of the leaf picture is ragged and follows the outline."""
+        n = line.length
+        m.paint('Thicket', colour)
+        for out in sides:
+            count = max(3, round(n / 1.1))
+            tall = [high * (0.12 + 0.98 * math.sin(math.pi * k / count) ** 0.45) * (rng.uniform(0.72, 1.1) if 0 < k < count else 1) for k in range(count + 1)]
+            shift = rng.uniform(0, 1)
+            for k in range(count):
+                (ax, az), (bx, bz) = (line.interpolate(n * j / count).coords[0] for j in (k, k + 1))
+                w = math.dist((ax, az), (bx, bz)) or 1.0
+                ox, oz = -(bz - az) / w * out, (bx - ax) / w * out
+                ay, by = self.land.height(ax, az), self.land.height(bx, bz)
+                u0, u1 = shift + n / count * k, shift + n / count * (k + 1)
+                m.face([(ax + ox, ay - 0.05, az + oz), (bx + ox, by - 0.05, bz + oz), (bx + ox, by + tall[k + 1], bz + oz), (ax + ox, ay + tall[k], az + oz)],
+                       [(u0 % 1, 1.0), (u0 % 1 + u1 - u0, 1.0), (u0 % 1 + u1 - u0, 0.0), (u0 % 1, 0.0)], [0.62, 0.62, 0.62 + 0.5 * tall[k + 1] / high, 0.62 + 0.5 * tall[k] / high])

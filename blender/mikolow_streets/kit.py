@@ -144,9 +144,11 @@ def column(m):
 
 @kit
 def grove(m):
-    """Three crowns grown together, for the back of a wood; colours come from the tint."""
-    for k, (x, z, high, wide) in enumerate(((-3.4, 0.6, 9.6, 3.0), (0.4, -0.8, 12.0, 3.5), (4.0, 0.7, 10.4, 3.0))):
-        body(m, (x, high * 0.6, z), (wide, high * 0.44, wide * 0.95), 'a9b05c', 30 + k, 7, 4, 0.2, 0.38, 1.1)
+    """Three crowns grown together, for the back of a wood; their colours come mostly from the tint."""
+    for k, (x, z, high, wide, colour) in enumerate(((-3.4, 0.6, 9.6, 3.0, 'a3b35c'), (0.4, -0.8, 12.0, 3.5, '9aa856'), (4.0, 0.7, 10.4, 3.0, 'b8ac54'))):
+        c, r = (x, high * 0.6, z), (wide, high * 0.42, wide * 0.95)
+        body(m, c, (r[0] * 0.92, r[1] * 0.95, r[2] * 0.92), colour, 30 + k, 7, 4, 0.22, 0.38, 1.1)
+        twigs(m, 'OakLeaves', colour, c, r, 9, 1.75, 30 + k, low=-0.7)
     m.paint('Bark', '54473a')
     for x, z in ((-3.4, 0.6), (0.4, -0.8), (4.0, 0.7)):
         m.tube((x, -0.3, z), (x, 3.4, z), 0.17, 3)

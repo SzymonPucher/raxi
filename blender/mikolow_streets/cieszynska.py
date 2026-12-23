@@ -68,9 +68,9 @@ LOOKS = {
                      bands=[(3.3, 4.6, 'Boards:8a6a48')], extras=[patch('front', 'Plain:c9a23a', 0.62, 0.86, 3.5, 3.75)]),
     '76e6f23c': dict(name='Cieszyńska 17', floors=1, storey=4.3, wall='eceeec', plinth=0.2, front='ShHS', side='S.S', back='S.d.S', roof='flat', over=0.15, edge='1f7a4a', edge_height=0.6, chimneys=0, door='steel', plot=False,
                      extras=[lettering('front', 'PALIWA', at=0.5, up=3.15, wide=4.2)]),
-    '448fa0a5': dict(name='Jasna 9 restaurant', floors=1.5, storey=2.9, wall='f0ede4', roof='gable', pitch=42, roof_look='RoofTile:3f3a38', front='wwdDww', side='w.w/.w.', back='wwwww', roof_front='D.D.D', stripes=('4e3a2c', 1.3, 0.16), striped=('front', 'left', 'right'),
+    '448fa0a5': dict(name='Jasna 9 restaurant', floors=1.5, storey=2.9, wall='f0ede4', roof='gable', pitch=42, roof_look='RoofTile:3f3a38', front='wwdDww', side='w.w/.w.', back='wwwww', roof_front='D.D.D', stripes=('4e3a2c', 0.16, 1.3), striped=('front', 'left', 'right'),
                      over=0.7, plinth=0.4, soffit='4e3a2c', edge='3f2f26', door='wood', chimneys=2, fence='none', sides='none', drive='none', yard='Setts:a59f93', plants='ball*4 cone*2 roses*4'),
-    'd36c8629': dict(name='Jasna 9 hotel', floors=2, storey=2.9, wall='f0ede4', roof='gable', pitch=38, roof_look='RoofTile:3f3a38', front='wdw/wbw', side='w.w/w.w', stripes=('4e3a2c', 1.5, 0.16), over=0.6, soffit='4e3a2c', edge='3f2f26', chimneys=1, fence='none',
+    'd36c8629': dict(name='Jasna 9 hotel', floors=2, storey=2.9, wall='f0ede4', roof='gable', pitch=38, roof_look='RoofTile:3f3a38', front='wdw/wbw', side='w.w/w.w', stripes=('4e3a2c', 0.16, 1.5), over=0.6, soffit='4e3a2c', edge='3f2f26', chimneys=1, fence='none',
                      sides='none', drive='none', plants='ball*2 thuja*2'),
     '885c7f2d': {**HALL, 'name': 'Jasna 9 banquet hall', 'storey': 3.6, 'wall': 'e9e5d9', 'front': 'WWdWW', 'side': 'W', 'back': 'n.n', 'edge': '4a3a30', 'over': 0.4},
     '0d73cfe9': {**HALL, 'name': 'Long hall', 'storey': 5.4, 'wall': 'Panel:a7a79f', 'front': 'S.S.S.G.S.S.S.G.S.S', 'back': 'S.S.S.S.S.S.S.S', 'side': 'G', 'edge': '66696a'},
@@ -117,8 +117,8 @@ def build(scene):
     furniture(scene, road, west, east)
     footbridge(scene, road)
     plants(scene, road, west, east)
-    dry = unary_union([west.strip(545, 905, 5, 23), east.strip(1180, 1530, 5, 24), west.strip(1880, 2018, 5, 26), west.strip(290, 440, 5, 26), east.strip(0, 90, 5, 14)])
-    road.ground([(LineString([(-1577, -640), (-1430, -672)]).buffer(16), 'Litter:86704c'), (east.strip(215, 300, 6, 14), 'Litter:8d7650'), (dry, 'rough')], wide=6.2)
+    dry = unary_union([west.strip(545, 905, 5, 23), east.strip(1180, 1530, 5, 23), west.strip(1880, 2018, 5, 23), west.strip(290, 440, 5, 23)])
+    road.ground([(LineString([(-1577, -640), (-1430, -672)]).buffer(16), 'Litter:86704c'), (east.strip(215, 300, 6, 14), 'Litter:8d7650'), (dry, 'rough:23')], wide=6.2)
 
 
 def barrier(road, west):

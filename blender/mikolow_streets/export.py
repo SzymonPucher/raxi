@@ -21,7 +21,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from pictures import CUTOUT_LAYER, CUTOUTS, FENCES, LAYER, OUT, SURFACES  # noqa: E402
+from pictures import CUTOUT_LAYER, CUTOUTS, FENCES, LAYER, OUT, SINGLE_LEAVES, SURFACES  # noqa: E402
 
 BLEND = os.path.join(HERE, 'mikolow_streets.blend')
 STEPS = 200           # positions are whole 5 mm steps from the middle of the tile
@@ -193,7 +193,7 @@ def write_layers():
     """The numbers that the game's shader has to know about the texture sheets."""
     first_shown = next(i for i, size in enumerate(SURFACES.values()) if size == 0)
     with open(os.path.join(OUT, 'streetLayers.json'), 'w', encoding='utf-8') as file:
-        json.dump(dict(surfaces=len(SURFACES), cutouts=len(CUTOUTS), firstShown=first_shown, fences=FENCES), file)
+        json.dump(dict(surfaces=len(SURFACES), cutouts=len(CUTOUTS), firstShown=first_shown, fences=FENCES, twigs=SINGLE_LEAVES), file)
         file.write('\n')
 
 
