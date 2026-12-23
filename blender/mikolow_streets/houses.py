@@ -680,6 +680,7 @@ class House:
         """Bays and porches that stick out of the main body get a low lid of their own."""
         if self.rest is None:
             return
+        self._close_ends()
         m, f, y = self.m, self.roof.frame, self.roof.eaves
         for part in shapely.get_parts(self.rest):
             if part.geom_type != 'Polygon' or part.area < 1.5:
@@ -691,6 +692,24 @@ class House:
             m.flat(world, y + 0.1)
             m.paint('Boards', self.spec.get('soffit', '6d5342'))
             m.flat(world, y - 0.12, up=False)
+
+    def _close_ends(self):
+        """Closes the main roof above the lid of a wing, where the house has no outer wall."""
+        m, r, f = self.m, self.roof, self.roof.frame
+        if r.kind not in ('gable', 'mono'):
+            return
+        u0, v0, u1, v1 = r.rect
+        m.paint(*self.wall_look)
+
+        def at(u, v, y):
+            x, z = f.world(u, v)
+            return x, y, z
+        top = r.mid if r.kind == 'gable' else v0 if r.fall > 0 else v1
+        for u, k in ((u0 + 0.04, -1), (u1 - 0.04, 1)):
+            m.towards([at(u, v0, r.eaves), at(u, v1, r.eaves), at(u, top, r.peak)], (f.ux * k, 0, f.uz * k))
+        if r.kind == 'mono':
+            v, k = (v0 + 0.04, -1) if r.fall > 0 else (v1 - 0.04, 1)
+            m.towards([at(u0, v, r.eaves), at(u1, v, r.eaves), at(u1, v, r.peak), at(u0, v, r.peak)], (-f.uz * k, 0, f.ux * k))
 
     def _ridge(self, p, q):
         m = self.m

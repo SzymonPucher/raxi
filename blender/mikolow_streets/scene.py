@@ -4,7 +4,7 @@ import math
 import random
 
 import shapely
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 import kit
@@ -122,6 +122,18 @@ class Scene:
         for part in shapely.get_parts(line.difference(self.open)) if self.open.intersects(line) else [line]:
             self.fences.run(m, part, style, seed)
             self.taken.add(part.buffer(0.25, cap_style='flat'))
+
+    def carport(self, lane, colour):
+        """A carport over the inner end of a drive, `lane` being the line from its gate to the house."""
+        (ax, az), (bx, bz) = lane.coords[0], lane.coords[-1]
+        ux, uz = (ax - bx) / lane.length, (az - bz) / lane.length
+        x, z = bx + ux * 2.9, bz + uz * 2.9
+        self.put('carport', x, z, math.atan2(ux, uz), 1.0, colour)
+        for along in (-2.2, 2.2):
+            for off in (-1.45, 1.45):
+                px, pz = x + ux * along - uz * off, z + uz * along + ux * off
+                self.fences.boxes.append((px - ux * 0.1, pz - uz * 0.1, px + ux * 0.1, pz + uz * 0.1, 2.2))
+        self.taken.add(LineString([(x - ux * 2.6, z - uz * 2.6), (x + ux * 2.6, z + uz * 2.6)]).buffer(1.6, cap_style='flat'))
 
     # -- Blender ------------------------------------------------------------------------------------
 

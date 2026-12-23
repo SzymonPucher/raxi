@@ -29,6 +29,11 @@ vec3 baseAsphaltColor(vec2 worldXZ) {
   return vec3(0.195, 0.212, 0.232) + roadGrain(worldXZ);
 }
 
+// Old asphalt, bleached by the sun
+vec3 wornAsphaltColor(vec2 worldXZ) {
+  return vec3(0.345, 0.338, 0.318) + roadGrain(worldXZ) * 0.7;
+}
+
 vec3 evalSidewalkColor(vec2 worldXZ, float distFromCurb, float curbW, float distAlong, float styleCode) {
   float grain = roadGrain(worldXZ);
   if (styleCode < 0.5) {
@@ -79,6 +84,9 @@ vec3 evalSidewalkColor(vec2 worldXZ, float distFromCurb, float curbW, float dist
   }
 }
 `;
+
+/** Residential streets with old, pale asphalt and no painted lines. */
+const WORN_STREETS = new Set(['ul. Stolarska', 'ul. Henryka Dąbrowskiego', 'ul. Stefana Okrzei', 'ul. Krótka', 'ul. Kwietna']);
 
 /**
  * Creates a MeshLambertMaterial upgraded via onBeforeCompile with an analytic,
@@ -132,7 +140,7 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
         `#include <map_fragment>
         {
           // vRoadData: x = signed lateral meters from centerline, y = distFromStart, z = distFromEnd, w = asphaltWidth
-          // vRoadFlags: x = lanesPerDir (1 or 2), y = startHasLight, z = endHasLight
+          // vRoadFlags: x = lanesPerDir (1 or 2, -1 without lines, -2 also with worn asphalt), y = startHasLight, z = endHasLight
           // vRoadStyle: x = curbWidth, y = startCurbTrim, z = endCurbTrim, w = styleCode
           float lat = vRoadData.x;
           float absLat = abs(lat);
@@ -153,7 +161,7 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
           }
 
           // Base dark asphalt matching intersection hubs seamlessly in world space
-          vec3 asphaltCol = baseAsphaltColor(vWorldXZ);
+          vec3 asphaltCol = lanes < -1.5 ? wornAsphaltColor(vWorldXZ) : baseAsphaltColor(vWorldXZ);
           float wear = aaBand(absLat, halfW * 0.5, halfW * 0.22);
           asphaltCol -= wear * 0.014;
 
@@ -279,11 +287,14 @@ function createIntersectionAsphaltMaterial(): THREE.MeshLambertMaterial {
       .replace(
         '#include <common>',
         `#include <common>
+        attribute float aWorn;
+        varying float vWorn;
         varying vec2 vWorldXZ;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        vWorn = aWorn;
         vWorldXZ = (modelMatrix * vec4(position, 1.0)).xz;`
       );
 
@@ -291,13 +302,14 @@ function createIntersectionAsphaltMaterial(): THREE.MeshLambertMaterial {
       .replace(
         '#include <common>',
         `#include <common>
+        varying float vWorn;
         varying vec2 vWorldXZ;
         ${GLSL_SHARED_ROAD_HELPERS}`
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        diffuseColor.rgb = baseAsphaltColor(vWorldXZ);`
+        diffuseColor.rgb = vWorn > 0.5 ? wornAsphaltColor(vWorldXZ) : baseAsphaltColor(vWorldXZ);`
       );
   };
 
@@ -569,8 +581,11 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     return 1.0;
   };
 
+  const isWorn = (edge: (typeof map.graph.edges)[number]): boolean => isMikolow && WORN_STREETS.has(edge.name ?? '');
+
   const getLanesMode = (edge: (typeof map.graph.edges)[number]): number => {
     if (!isMikolow) return edge.lanesPerDir;
+    if (isWorn(edge)) return -2.0;
     if (edge.isOneWay) {
       return edge.lanesPerDir >= 2 ? 3.0 : 0.0;
     }
@@ -1472,6 +1487,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
 
   // --- 2. Non-Overlapping Intersection Elements (Bend Bridges, Asphalt Hubs, Outward Curb Fillets, Cul-de-sacs) ---
   const hubPos: number[] = [];
+  /** From which junction point on the asphalt is worn (1) or not (0) */
+  const hubLooks: Array<[number, number]> = [];
   const hubIdx: number[] = [];
   const filletPos: number[] = [];
   const filletStyle: number[] = [];
@@ -1481,6 +1498,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     if (roundaboutNodeIds.has(node.id)) continue;
     const arms = nodeArms.get(node.id) ?? [];
     if (arms.length === 0) continue;
+    // A junction is worn where a worn street passes through it or ends without another
+    hubLooks.push([hubPos.length / 3, arms.filter((arm) => isWorn(arm.edge)).length >= Math.min(2, arms.length) ? 1 : 0]);
 
     if (arms.length === 1) {
       // Dead-End / Cul-de-sac Cap
@@ -1807,6 +1826,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     while (a - ref < -Math.PI) a += Math.PI * 2;
     return a;
   };
+
+  hubLooks.push([hubPos.length / 3, 0]);
 
   for (const rb of roundaboutInfos) {
     interface RbApproach {
@@ -2145,6 +2166,9 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   if (hubPos.length > 0) {
     const hubGeo = new THREE.BufferGeometry();
     hubGeo.setAttribute('position', new THREE.Float32BufferAttribute(hubPos, 3));
+    const hubWorn = new Float32Array(hubPos.length / 3);
+    hubLooks.forEach(([from, worn], k) => hubWorn.fill(worn, from, hubLooks[k + 1]?.[0]));
+    hubGeo.setAttribute('aWorn', new THREE.BufferAttribute(hubWorn, 1));
     hubGeo.setIndex(hubIdx);
     hubGeo.computeVertexNormals();
     const hubMesh = new THREE.Mesh(hubGeo, createIntersectionAsphaltMaterial());

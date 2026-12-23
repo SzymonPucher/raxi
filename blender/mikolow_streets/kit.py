@@ -745,6 +745,25 @@ def shelter(m):
         m.box(-1.4, 0.42, -0.5, 1.4, 0.48, -0.15)
 
 
+@kit
+def carport(m):
+    """A slightly arched roof on four posts, for one car looking along +z; the tint is the colour of the wood."""
+    with m.seen('mid'):
+        m.paint('Plain', 'ffffff', tint=True)
+        for x in (-1.45, 1.45):
+            for z in (-2.2, 2.2):
+                m.box(x - 0.07, -0.2, z - 0.07, x + 0.07, 2.25, z + 0.07, 'du')
+            m.beam((x, 2.32, -2.65), (x, 2.32, 2.65), 0.1, 0.16, True)
+    m.paint('RoofSheet', '4d5154')
+    rim = [(-1.75, 2.34), (-0.7, 2.56), (0.7, 2.56), (1.75, 2.34)]
+    for (ax, ay), (bx, by) in zip(rim, rim[1:]):
+        m.quad((ax, ay + 0.06, 2.75), (bx, by + 0.06, 2.75), (bx, by + 0.06, -2.75), (ax, ay + 0.06, -2.75))
+        m.quad((bx, by, 2.75), (ax, ay, 2.75), (ax, ay, -2.75), (bx, by, -2.75), None, [0.55] * 4)
+    m.paint('Plain', 'ffffff', tint=True)
+    for s in (-1, 1):
+        m.towards([(x, y + 0.08, 2.76 * s) for x, y in rim] + [(1.75, 2.22, 2.76 * s), (-1.75, 2.22, 2.76 * s)], (0, 0, s))
+
+
 # -- vehicles ---------------------------------------------------------------------------------------
 
 def car(m, length, wide, sill, waist, roof, bonnet, screen, rear, boot, boxy=False):
@@ -781,10 +800,19 @@ def coachwork(m, length, wide, sill, waist, roof, bonnet, screen, rear, boot, bo
         m.towards([(s * (w - 0.03), waist, bonnet), (s * (w - 0.03), tail, rear), (s * t, roof, boot), (s * t, roof, screen)], (s, 0.2, 0))
     m.paint('Plain', 'ffffff', tint=True)
     m.quad((-t, roof, screen), (t, roof, screen), (t, roof, boot), (-t, roof, boot))
+    middle = (screen + boot) / 2
     with m.seen('near'):
         for s in (-1, 1):      # window pillars
-            for z in ((screen + boot) / 2,):
-                m.towards([(s * (w - 0.02), waist, z + 0.06), (s * (w - 0.02), waist, z - 0.06), (s * (t + 0.012), roof, z - 0.06), (s * (t + 0.012), roof, z + 0.06)], (s, 0.2, 0))
+            m.towards([(s * (w - 0.02), waist, middle + 0.06), (s * (w - 0.02), waist, middle - 0.06), (s * (t + 0.012), roof, middle - 0.06), (s * (t + 0.012), roof, middle + 0.06)], (s, 0.2, 0))
+            m.box(s * w, waist + 0.02, bonnet - 0.42, s * (w + 0.17), waist + 0.17, bonnet - 0.28, 'l' if s > 0 else 'r')      # mirrors
+        m.paint('Plain', '16181a')
+        for s in (-1, 1):
+            m.towards([(s * (w + 0.006), sill, -h + 0.1), (s * (w + 0.006), sill, h - 0.1), (s * (w + 0.006), sill + 0.13, h - 0.1), (s * (w + 0.006), sill + 0.13, -h + 0.1)], (s, 0, 0))
+            for z in (bonnet - 0.3, middle, max(rear, -h + 1.12) + 0.3):          # gaps around the doors
+                m.towards([(s * (w + 0.005), sill + 0.13, z - 0.011), (s * (w + 0.005), sill + 0.13, z + 0.011), (s * (w + 0.005), waist, z + 0.011), (s * (w + 0.005), waist, z - 0.011)], (s, 0, 0))
+        m.quad((-w * 0.45, nose - 0.2, h + 0.012), (w * 0.45, nose - 0.2, h + 0.012), (w * 0.45, nose - 0.06, h - 0.015), (-w * 0.45, nose - 0.06, h - 0.015))
+        m.quad((-w * 0.9, sill, h + 0.01), (w * 0.9, sill, h + 0.01), (w * 0.9, sill + 0.09, h + 0.01), (-w * 0.9, sill + 0.09, h + 0.01))
+        m.quad((w * 0.9, sill, -h - 0.01), (-w * 0.9, sill, -h - 0.01), (-w * 0.9, sill + 0.14, -h - 0.01), (w * 0.9, sill + 0.14, -h - 0.01))
         m.paint('Plain', 'eceade')
         for s in (-1, 1):
             m.towards([(s * w * 0.95, nose - 0.2, h + 0.01), (s * w * 0.5, nose - 0.2, h + 0.01), (s * w * 0.5, nose - 0.05, h - 0.02), (s * w * 0.95, nose - 0.05, h - 0.02)], (0, 0, 1))
@@ -798,7 +826,10 @@ def coachwork(m, length, wide, sill, waist, roof, bonnet, screen, rear, boot, bo
     for z in (h - 0.82, -h + 0.78):
         for s in (-1, 1):
             ring = [(s * (w + 0.012), r + math.sin(k * math.pi / 4) * r, z + math.cos(k * math.pi / 4) * r) for k in range(8)]
-            m.paint('Plain', '1b1c1e')
+            with m.seen('near'):          # the dark arch above the wheel
+                m.paint('Plain', '0e0f10')
+                m.towards([(s * (w + 0.008), r + math.sin(a) * 0.4, z + math.cos(a) * 0.4) for a in (0, 0.6, 1.2, 1.94, 2.54, math.pi)], (s, 0, 0))
+            m.paint('Plain', '1f2022')
             m.towards(ring, (s, 0, 0))
             with m.seen('near'):
                 m.paint('Plain', 'a4a8aa')

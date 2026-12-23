@@ -260,6 +260,14 @@ class Quarter:
         self.park(x, z, math.atan2(ux, uz) + (math.pi if rng.random() < 0.3 else 0), rng, kind, tint)
         return True
 
+    def kerbside(self, street, stations, off, rng):
+        """Cars parked beside the carriageway. Each moves along the street until it blocks no drive."""
+        for s in stations:
+            for shift in (0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6, 8, -8):
+                x, z, ux, uz = street.at(s + shift, off)
+                if self.stand(x, z, ux, uz, rng):
+                    break
+
     def park(self, x, z, yaw, rng, kind=None, tint=None):
         """A parked car, which also stops the taxi."""
         kind = kind or rng.choice(['car_hatch', 'car_hatch', 'car_saloon', 'car_estate', 'car_suv', 'car_suv', 'car_van'])

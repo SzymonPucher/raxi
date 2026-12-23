@@ -20,6 +20,7 @@ GREEN_MESH = 'panel=Mesh:3e6b4c high=1.25 post=Plain:3e6b4c step=2.5 base=Concre
 SLATS = 'panel=Slats:3b4650 high=1.35 post=Plain:33404a step=2.4 base=Concrete:aeaba3 low=0.22'
 SPEARS = 'panel=BarsSpear:1f2226 high=1.35 post=Concrete:c4c0b6 step=3 wide=0.38 tall=1.45 cap=a9a59b base=Concrete:c4c0b6 low=0.35'
 ORNATE = 'panel=BarsOrnate:1f2226 high=1.3 post=Plain:1f2226 step=2.2 base=Concrete:b3b0a8 low=0.3'
+ANTHRACITE_PANELS = 'panel=Slats:3b4650 high=1.7 post=Plain:33404a step=2.4 base=Concrete:b3b0a8 low=0.15'
 BROWN_DIAMOND = 'panel=Diamond:6d4c38 high=1.2 post=Plain:5d4030 step=2.5 base=Concrete:b0aca2 low=0.2 gate=Mesh:5d4030'
 
 KWIETNA = {
@@ -51,7 +52,7 @@ KWIETNA = {
     '7749e212': dict(name='Kwietna 5 annex', floors=2, storey=2.5, wall='d4cdbd', win='W', front='g/ww', side='', garage='d9d8d4', edge='39312c', plinth=0.05, chimneys=0, plot=False),
     '5f9740b3': dict(name='Kwietna 7', floors=2, wall='d8dade', win='W', front='gdhw/wwww', side='w.w/ww', garage='6a4632', bands=[(-0.02, 0.5, 'Brick:b5583c')], edge='54392c', over=0.4, plinth=0.15,
                      plinth_look='Brick:b5583c', door='dark', fence='panel=Mesh:3b4045 high=1.3 post=Brick:b8583c step=3 wide=0.4 tall=1.4 cap=8a4634 base=Brick:b8583c low=0.45 gate=Bars:1f2226 slide=1',
-                     drive='Pavers:9a948b', yard='Pavers:a29c92', plants='shrub*2 roses*2 bush*2'),
+                     drive='Pavers:9a948b', yard='Pavers:a29c92', carport='b06f3a', plants='shrub*2 roses*2 bush*2'),
     '7a0e625f': dict(name='Kwietna 9', floors=3, wall='Brick:a88468', win='W', front='wdw/www/www', side='w.w/w.w/w.w', heads='c9b08e', edge='54392c', over=0.3, chimneys=2,
                      fence='panel=Boards:3f7d55 high=1.45 post=Plain:35694a step=2.4', drive='Gravel:a9a49a', plants='bush*3 fruit*2 shrub*3'),
     '20032953': dict(name='Kwietna 13', floors=1.5, wall='Brick:8f5a44', roof='gable', roof_look='RoofTile:6a4036', win='W', front='wdw', side='ww', heads='Brick:74432f', fence=OLD_PICKETS,
@@ -83,7 +84,7 @@ KROTKA = {
                      fence=BRICK_PICKETS, drive='Pavers:a19a8e', plants='bush*4 shrub*5 roses*3 fruit'),
     '1b584225': dict(name='Krótka 13', floors=2.5, wall='f0ebe0', win='B', roof='flat', knee=0.5, bands=[(2.45, 2.75, 'd9c4a0'), (5.25, 5.55, 'd9c4a0')], front='gww/www', side='w.w/w.w', garage='e3e1da', edge='5a3f30', over=0.35,
                      fence='panel=Bars:8fbf9f high=1.35 post=Plain:7fae8f step=2.4 base=Concrete:b9b6ac low=0.4', plants='thicket*2 bush*4 shrub*5'),
-    '8367a78e': dict(name='Krótka 13A', floors=1.5, wall='e8e4da', roof='gable', roof_look='RoofTile:55504e', pitch=36, win='A', fence=ANTHRACITE_MESH, drive='Gravel:b0aba1'),
+    '8367a78e': dict(name='Krótka 13A', floors=1.5, wall='e8e4da', roof='gable', roof_look='RoofTile:55504e', pitch=36, win='A', fence=ANTHRACITE_MESH, drive='Gravel:b0aba1', carport='8b9194'),
     'da36509d': dict(name='Krótka 15A', floors=1.5, wall='ddd3c0', roof='gable', roof_look='RoofTile:7a4234', pitch=38, win='B', fence=ANTHRACITE_MESH, drive='Gravel:b0aba1'),
     '627e0cf6': dict(name='Krótka 18', floors=2, wall='Pebble:938c7f', win='W', front='wdw/wbw', side='w.w/w.w', edge='4d3a2e', over=0.3, fence=GREEN_MESH, plants='oak@0.8 pine fir fruit*3 bush*2 shrub*2'),
     'c3427a15': dict(name='Krótka 18A', floors=2, wall='Pebble:9b9384', edge='4d3a2e', over=0.25),
@@ -94,7 +95,7 @@ KROTKA = {
     '53186659': dict(name='Krótka 20', floors=2, wall='Pebble:a08f82', win='W', front='wwdw/wwww', side='w.w/w.w', edge='4d3a2e', over=0.3, fence=OLD_PICKETS_GREEN, plants='fruit*5 bush*2 shrub*3 spruce'),
     '6a3d1b89': dict(name='Krótka 23', floors=2, wall='Plaster:ded6c4', win='W', front='wdw/www', side='w.w/w.w', edge='57493f', over=0.2, plinth=0.7,
                      fence='panel=Diamond:7d827d high=1.0 post=Concrete:a9a69d step=2.6 wide=0.1 hedge=6b8c40:1.05', plants='bush*3 roses*4 shrub*3 fruit*2', drive='Slabs:a5a198'),
-    '61ba8f58': dict(name='Krótka 30', floors=1.5, wall='f0eee8', win='B', roof='gable', roof_look='RoofTile:4f3a30', pitch=36, front='gdw', side='ww', garage='6b442f', garage_wide=True, roof_front='D.D', door='dark',
+    '61ba8f58': dict(name='Krótka 30', face=18, floors=1.5, wall='f0eee8', win='B', roof='gable', roof_look='RoofTile:4f3a30', pitch=36, front='gdw', side='ww', garage='6b442f', garage_wide=True, roof_front='D.D', door='dark',
                      fence='panel=Slats:3a4046 high=1.3 post=Plain:32383d step=2.4 base=Plaster:e4e2db low=0.3 gate=Slats:3a4046 slide=1', fence_side='hedge=5b7a34:2.2', yard='Pavers:c0b08e', drive='Pavers:c0b08e',
                      row='thuja:1.1:0.8', plants='ball*3 cone*2 shrub*2'),
     'b81b5431': dict(name='Krótka 30A', floors=1, wall='f1f0ec', win='A', roof='gable', roof_look='RoofTile:3b3e42', pitch=32, front='wdww', side='ww', roof_front='k.k.k', door='dark',
@@ -124,7 +125,7 @@ KROTKA = {
     '614f695b': dict(name='Krótka 42', floors=2, wall='Plaster:8a7d70', win='W', front='wwdw/wwww', side='w.w/w.w', edge='5e5148', over=0.7, plinth=0.7, fence=GREEN_MESH, plants='spruce@1.15 spruce@1.05 shrub*3 fruit*3 bush',
                      drive='Slabs:a5a197', reach=30),
     '021d2f38': dict(name='Krótka 37', floors=2, wall='e6dfcc', win='B', front='wwdww/bbbbb', side='w.w/w.w', rail_look='Panel:d3d8d9', edge='4a342a', over=0.7, edge_height=0.22, plinth=0.3, reach=30,
-                     fence='panel=Pickets:7a4334 high=1.15 post=SplitStone:d8d3c5 step=3.2 wide=0.55 tall=1.4 cap=bdb8aa base=SplitStone:d8d3c5 low=0.3', drive='Pavers:b0a898', plants='spruce@1.1 fruit*4 thicket*2 bush*2 roses*2'),
+                     fence='panel=Pickets:7a4334 high=1.15 post=SplitStone:d8d3c5 step=3.2 wide=0.55 tall=1.4 cap=bdb8aa base=SplitStone:d8d3c5 low=0.3', drive='Pavers:b0a898', carport='6a4a36', plants='spruce@1.1 fruit*4 thicket*2 bush*2 roses*2'),
     'c0170ffa': dict(name='Krótka 39', floors=2, wall='f1f0ec', win='W', roof='hip', pitch=20, roof_look='RoofTile:2f3032', front='wwd/wbw', side='w.w/w.w', roof_front='p', over=0.7,
                      fence='panel=Lattice:e6e3da high=1.2 post=Plaster:e8e6de step=2.6 wide=0.32 tall=1.35 cap=c9c6bd base=Plaster:e8e6de low=0.35 gate=BarsOrnate:c2a75a', drive='Pavers:a8a198', plants='roses*4 ball*3 shrub*3'),
     '650d0687': dict(name='Krótka 39 garage', floors=1, storey=2.7, wall='e9e2d0', front='g.g', side='', garage='d9d4c8', edge='4a4540', plinth=0.05, chimneys=0, plot=False),
@@ -148,7 +149,10 @@ KROTKA = {
 def build(scene):
     krotka = Street('Krótka', [(247.8, -695.6), (260.8, -691.7), (452.1, -628.6), (651.7, -562.7), (709.7, -507.6)])
     kwietna = Street('Kwietna', [(452.1, -628.6), (384.3, -420.3)])
-    quarter = Quarter(scene, 'Krótka and Kwietna', [krotka, kwietna], {**KWIETNA, **KROTKA}, reach=58)
+    lanes = [([(470.9, -619.5), (450.05, -559.77), (449.48, -555.38), (450.82, -551.36), (457.51, -547.54)], 3.0, 'Gravel:a8a49a'),
+             ([kwietna.at(163, 3.4)[:2], kwietna.at(164, 22)[:2], kwietna.at(170, 36)[:2]], 2.8, 'Gravel:aba79c')]
+    layby = [(krotka.strip(466, 498, -7.2, -3.0), 'Gravel:a5a196')]
+    quarter = Quarter(scene, 'Krótka and Kwietna', [krotka, kwietna], {**KWIETNA, **KROTKA}, reach=58, lanes=lanes, forecourts=layby, without=['b771b26f'])
     quarter.raise_houses()
     quarter.lay_out(defaults=lambda h: ANTHRACITE_MESH if h.poly.distance(krotka.line) > 45 else OLD_PICKETS)
 
@@ -157,6 +161,7 @@ def build(scene):
     west = krotka.strip(12, 78, 0, 9)
     quarter.edge_strips(verges, [(north, 'Pavers:9d9a92'), (west, 'Pavers:a19d94'), (kwietna.strip(70, 118, -9, 0), 'Pavers:ab9f90')])
     quarter.kerbs()
+    odd_corners(scene, quarter, krotka, kwietna)
 
     # Wooden poles stand on the south side of Krótka; in Kwietna the street lamps hang on concrete ones.
     quarter.poles('pole_wood', krotka, [30, 66, 104, 141, 176], 4.9)
@@ -170,14 +175,58 @@ def build(scene):
         quarter.drop(house, pole)
 
     rng = random.Random('krotka')
-    for s, off in ((92, -4.5), (98.5, -4.5), (121, -4.5), (247, -3.9), (262, -3.9), (305, -3.9), (372, -3.9)):
-        x, z, ux, uz = krotka.at(s, off)
-        quarter.stand(x, z, ux, uz, rng)
-    for s, off in ((104, -4.5), (128, 4.5)):
-        x, z, ux, uz = kwietna.at(s, off)
-        quarter.stand(x, z, ux, uz, rng)
+    quarter.kerbside(krotka, (92, 99, 122, 154, 247, 262, 305, 372, 404), -4.0, rng)
+    quarter.kerbside(krotka, (40, 131, 236, 322), 4.0, rng)
+    quarter.kerbside(kwietna, (56, 104, 118, 150), -4.0, rng)
+    quarter.kerbside(kwietna, (88, 128, 196), 4.0, rng)
     x, z, ux, uz = kwietna.at(58, 4.4)
     scene.put('sign_warning', x, z, 0.0)
     for k in range(6):          # wheeled bins of the tenement at Krótka 34
         x, z, ux, uz = krotka.at(289 + k * 0.72, 5.6)
         scene.put('bin', x, z, 0.32, 1.0, ['4c5a44', '3f6a4c', '6a5a3a', '4a4d50'][k % 4])
+
+
+def odd_corners(scene, quarter, krotka, kwietna):
+    """What belongs to no garden: the orchard without a house, the hedge at the end of Kwietna, the wild end of Krótka."""
+    fence = scene.model('Krótka fences')
+    rng = random.Random('odd corners')
+    scene.fence(fence, krotka.beside(373, 407, 5.4), 'panel=Diamond:6d4c38 high=1.1 post=Plain:5d4030 step=2.5')
+    for kind, s, off, size in (('oak', 378, 7.6, 0.62), ('fruit', 385, 10, 1.1), ('fruit', 393, 9, 1.0), ('fruit', 401, 11, 1.1), ('fruit', 381, 16, 1.0), ('fruit', 390, 17, 1.15), ('fruit', 399, 19, 1.0), ('spruce', 386, 26, 0.8),
+                               ('fir', 395, 27, 1.1), ('thicket', 404, 15, 0.8), ('bush', 389, 7, 1.0), ('bush', 397, 6.9, 0.9), ('shrub', 383, 6.8, 1.0), ('shrub', 403, 7, 1.1)):
+        x, z, *_ = krotka.at(s, off)
+        scene.plant(kind, x, z, size, 0.4, spacing=0.3)
+    # Opposite Kwietna 6 a tall panel fence follows the long hedge; two carports stand behind it.
+    for s0, s1 in ((47.5, 59.6), (65.6, 69.6)):
+        scene.fence(fence, kwietna.beside(s0, s1, -5.3), ANTHRACITE_PANELS)
+    scene.fences.gate(fence, kwietna.at(59.6, -5.3)[:2], kwietna.at(65.6, -5.3)[:2], ANTHRACITE_PANELS)
+    ground = scene.model('Kwietna yard', 'ground')
+    yard = kwietna.strip(59.8, 65.4, -15.6, -3.6)
+    scene.pave(ground, yard, 'Pavers:948f84', 0.045)
+    scene.taken.add(yard)
+    for s in (61.0, 64.3):
+        scene.carport(LineString([kwietna.at(s, -7)[:2], kwietna.at(s, -15.6)[:2]]), 'a8784c')
+    for kind, s, off, size in (('pine', 52, -9.5, 1.05), ('spruce', 55, -14, 0.8), ('bush', 49, -7, 1.0), ('bush', 57, -7.2, 0.9), ('shrub', 54, -6.6, 1.1), ('thuja', 67.4, -7, 0.9), ('thuja', 68.4, -7.1, 0.8)):
+        x, z, *_ = kwietna.at(s, off)
+        scene.plant(kind, x, z, size, 0.3, spacing=0.3)
+    # Wild shrubs behind the lay-by and a panel fence at the very end.
+    scene.fence(fence, krotka.beside(480, 503, -8.2), 'panel=Openwork:8f8c84 high=1.8 post=Concrete:88857c step=2.5 wide=0.14')
+    for s in range(462, 504, 5):
+        for off, kinds in ((-10.2, ('thicket', 'thicket', 'bush')), (-14.0, ('ash@0.75', 'acacia@0.8', 'birch@0.9', 'thicket'))):
+            x, z, *_ = krotka.at(s + rng.uniform(-1.4, 1.4), off + rng.uniform(-1.2, 1.2))
+            kind, _, size = rng.choice(kinds).partition('@')
+            scene.plant(kind, x, z, float(size or 1) * rng.uniform(0.85, 1.15), 0.5, spacing=0.35)
+    # The overgrown hedge at the south end of Kwietna, and walnut trees along the lane beside the sheet garage.
+    line = kwietna.beside(186, 207, -5.3)
+    if not scene.land.on_road.intersects(line.buffer(0.5)):
+        scene.fences.hedge(fence, line, '4a6a34', 3.1, 1.3, loose=0.16)
+        scene.taken.add(line.buffer(0.7))
+    for kind, s, off, size in (('oak', 171, 14, 0.6), ('oak', 173, 25, 0.66), ('fruit', 158, 24, 1.1), ('thicket', 168, 30, 0.9), ('bush', 169.5, 10, 0.9)):
+        x, z, *_ = kwietna.at(s, off)
+        scene.plant(kind, x, z, size, 0.3, spacing=0.3)
+    # The zebra crossing over ul. Katowicka, its yellow and black rail and the birches on the meadow opposite.
+    katowicka = Street('Katowicka', [(222.6, -629.4), (236.7, -657.7), (247.8, -695.6), (277.5, -834.1)])
+    s, _ = katowicka.locate(249.6, -704)
+    quarter.crossing(katowicka, s, 4.2, ground=None)
+    scene.fence(fence, katowicka.beside(s + 4, s + 20, 7.0), 'panel=Tubes:d9b12e high=1.05 post=Plain:2b2b2b step=2 wide=0.07')
+    for x, z, size in ((233, -712, 1.0), (229, -704, 0.85), (236, -722, 1.1), (226, -692, 0.9)):
+        scene.plant('birch', x, z, size, 0.5, spacing=0.3)

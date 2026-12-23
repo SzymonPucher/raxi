@@ -6,8 +6,10 @@ description of a house decides the rest:
     fence     style of the front fence (see fences.py), or 'none' for an open forecourt
     sides     style of the fences to the neighbours
     drive     look of the drive, 'Pavers:9a958c'; path the same for the path to the door
+    carport   colour of the posts of a carport over the drive
     yard      look of the ground in front of the house if it is not a lawn
     row       plants in a row behind the front fence: 'thuja:1.1:0.9' (kind, metres apart, size)
+    border    how densely shrubs and flowers grow along the fences, 0 to 1
     plants    'spruce@1.2 fruit*3 bush*4': what else grows in the garden, with size and number
 """
 import math
@@ -26,6 +28,32 @@ def lines_in(geometry):
         return []
     merged = linemerge(parts) if len(parts) > 1 else parts[0]
     return [g for g in shapely.get_parts(merged) if g.length > 0.05]
+
+
+def corners_cut(line, turn=40, least=4.0):
+    """Cuts a line where it turns a street corner, so that each street gets its own front."""
+    points, out, start = list(line.coords), [], 0
+    for k in range(1, len(points) - 1):
+        (ax, az), (bx, bz), (cx, cz) = points[k - 1:k + 2]
+        a, b = math.atan2(bz - az, bx - ax), math.atan2(cz - bz, cx - bx)
+        bend = abs((b - a + math.pi) % (2 * math.pi) - math.pi)
+        if bend > math.radians(turn) and LineString(points[start:k + 1]).length > least and LineString(points[k:]).length > least:
+            out.append(LineString(points[start:k + 1]))
+            start = k
+    return [*out, LineString(points[start:])]
+
+
+def outward(line, house):
+    """The direction square to a line that leads away from a house."""
+    (ax, az), (bx, bz) = line.coords[0], line.coords[-1]
+    n = max(1e-6, math.dist((ax, az), (bx, bz)))
+    nx, nz = -(bz - az) / n, (bx - ax) / n
+    middle = line.interpolate(0.5, normalized=True)
+    return (nx, nz) if (middle.x - house.x) * nx + (middle.y - house.z) * nz > 0 else (-nx, -nz)
+
+
+def dot(a, b):
+    return a[0] * b[0] + a[1] * b[1]
 
 
 def outline_owner(owners):
@@ -52,6 +80,8 @@ class Plot:
         self.house, self.shape = house, shape
         self.fronts, self.sides, self.gates = [], [], []
         self.drive = self.path = self.front = None
+        self.lane = None          # the middle of the drive, from the gate to the garage
+        self.fenced = False
         self.outbuildings = []
 
 
@@ -75,7 +105,7 @@ def divide(scene, houses, area, corridor, reach=22.0):
         plot = Plot(h, shape)
         strip = edge.intersection(shape.buffer(1)).buffer(0.7)
         ring = shape.exterior
-        plot.fronts = [g.simplify(0.35) for g in lines_in(ring.intersection(strip)) if g.length > 1.5]
+        plot.fronts = [part for g in lines_in(ring.intersection(strip)) if g.length > 1.5 for part in corners_cut(g.simplify(0.35))]
         plot.sides = [g.simplify(0.4) for g in lines_in(ring.difference(strip)) if g.length > 1.5]
         plots.append(plot)
     tree = shapely.STRtree([p.shape for p in plots]) if plots else None
@@ -95,7 +125,7 @@ def access(scene, plot, streets):
         return
     # The front line is the one towards the street the house looks at.
     d = h.facing
-    front = max(plot.fronts, key=lambda g: g.length + 0.6 * ((g.centroid.x - h.x) * d[0] + (g.centroid.y - h.z) * d[1]))
+    front = max(plot.fronts, key=lambda g: min(g.length, 14) * (0.35 + max(0, dot(outward(g, h), d))))
     plot.front = front
     want = None
     garages = [w for w in h.walls if w.main and any(c in 'gG' for c in ''.join(h.pattern(w)[:1]))]
@@ -133,8 +163,9 @@ def access(scene, plot, streets):
         s = min(max(front.project(p), width / 2 + 0.3), front.length - width / 2 - 0.3) if front.length > width + 0.8 else front.length / 2
         p = front.interpolate(s)
         road, _, away = land.nearest_road(p.x, p.y)
-        inner = LineString([(p.x + away[0] * 0.1, p.y + away[1] * 0.1), want])
+        inner = LineString([(p.x, p.y), want])
         plot.drive = LineString([(p.x - away[0] * 7, p.y - away[1] * 7), (p.x, p.y), want]).buffer(width / 2, cap_style='flat', join_style='mitre', mitre_limit=2)
+        plot.lane = inner
         plot.gates.append((s - width / 2, s + width / 2, 'drive'))
     doors = [w for w in h.walls if w.main and any(c in 'dD' for c in ''.join(h.pattern(w)[:1]))]
     if doors and h.spec.get('path') != 'none':
@@ -198,6 +229,7 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
             scene.pave(ground, lawn, 'Grass:ffffff', 0.03, lambda x, z, tone=tone: tuple(c * t for c, t in zip(scene.land.turf(x, z), tone)))
         fences = scene.model(f'{h.name} fence')
         style = spec.get('fence', (defaults or (lambda _: 'none'))(h))
+        plot.fenced = bool(style) and style != 'none'
         if plot.front is not None and style and style != 'none':
             front(scene, plot, fences, style, rng)
         for line in plot.sides:
@@ -212,8 +244,12 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
         for line in plot.fronts:
             if line is not plot.front and style and style != 'none' and line.length > 1.5:
                 scene.fence(fences, line, spec.get('fence_side', style), h.id)
+        if spec.get('carport') and plot.lane is not None and plot.lane.length > 5.4:
+            scene.carport(plot.lane, spec['carport'])
     for plot in plots:
         plant(scene, plot)
+    for plot in plots:
+        border(scene, plot)
 
 
 def front(scene, plot, fences, style, rng):
@@ -273,9 +309,39 @@ def plant(scene, plot):
                 continue
             tint = None
             if kind in ('roses', 'flowers'):
-                tint = rng.choice(['e06a86', 'f0c8d2', 'e8e4da', 'd24a4a', 'e8b23c', 'b884c8', 'f2a0b4'])
+                tint = rng.choice(BLOOMS[:7])
             if scene.plant(kind, x, z, size * rng.uniform(0.8, 1.2), {'spruce': 2.2, 'maple': 3.0, 'fruit': 1.6}.get(kind, 0.7), tint):
                 break
+
+
+FRONT_BORDER = ['shrub'] * 4 + ['roses'] * 3 + ['bush'] * 2 + ['flowers', 'ball', 'cone']
+SIDE_BORDER = ['shrub'] * 3 + ['bush'] * 4 + ['thuja'] * 2 + ['thicket', 'roses']
+BLOOMS = ['e06a86', 'f0c8d2', 'e8e4da', 'd24a4a', 'e8b23c', 'b884c8', 'f2a0b4', 'd8d4ec']
+
+
+def border(scene, plot):
+    """Shrubs, flowers and small conifers along the inside of the fences."""
+    spec = plot.house.spec
+    share = spec.get('border', (0.3 if spec.get('row') or spec.get('yard') else 0.7) if plot.fenced else 0)
+    rng = random.Random('border' + plot.house.id)
+    inner = plot.shape.buffer(-0.6)
+    if not share or inner.is_empty:
+        return
+    shapely.prepare(inner)
+    for lines, kinds, chance in ((plot.fronts, FRONT_BORDER, share), (plot.sides, SIDE_BORDER, share * 0.35)):
+        for line in lines:
+            s = rng.uniform(0.6, 2.0)
+            while s < line.length:
+                p, q = line.interpolate(max(0, s - 0.3)), line.interpolate(min(line.length, s + 0.3))
+                n = max(1e-6, p.distance(q))
+                off = rng.uniform(0.8, 1.5)
+                x, z = (p.x + q.x) / 2 - (q.y - p.y) / n * off, (p.y + q.y) / 2 + (q.x - p.x) / n * off
+                if not inner.contains(Point(x, z)):
+                    x, z = (p.x + q.x) - x, (p.y + q.y) - z
+                kind = rng.choice(kinds)
+                if rng.random() < chance and inner.contains(Point(x, z)):
+                    scene.plant(kind, x, z, rng.uniform(0.75, 1.2), 0.25, rng.choice(BLOOMS) if kind in ('roses', 'flowers') else None, spacing=0.5)
+                s += rng.uniform(1.0, 2.4)
 
 
 def default_garden(rng, plot):

@@ -201,6 +201,9 @@ class Fence:
         # Height, half width and sideways shift where two pieces meet.
         knots = [(high * (1 + rng.uniform(-loose, loose)), wide / 2 * (1 + rng.uniform(-loose, loose) * 0.8), rng.uniform(-loose, loose) * 0.5)
                  for _ in range(len(parts) + 1)]
+        if loose:          # it slopes down and tapers off at both ends
+            for k in (0, -1):
+                knots[k] = (knots[k][0] * 0.5, knots[k][1] * 0.45, knots[k][2])
 
         def section(x, z, y, ox, oz, knot):
             h, w, shift = knot
