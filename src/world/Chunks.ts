@@ -155,6 +155,87 @@ export class ChunkBuilder {
     }
   }
 
+  /**
+   * Appends a thin upright bar with three sides and no lid. At a few centimetres across it looks like a box,
+   * but its shared corners make it three times cheaper to draw.
+   */
+  addUprightBar(
+    materialKey: string,
+    x: number,
+    z: number,
+    bottom: number,
+    top: number,
+    radius: number,
+    yaw: number,
+    colorHex: number,
+    uvValue = 0
+  ): void {
+    const corners = [0, 1, 2].map((i) => {
+      const angle = yaw + (i * Math.PI * 2) / 3;
+      return [Math.sin(angle), Math.cos(angle)];
+    });
+    const rings = [bottom, top].map((y) => corners.map(([nx, nz]) => [x + nx * radius, y, z + nz * radius, nx, 0, nz]));
+    this.addTube(x, z, materialKey, rings, colorHex, uvValue);
+  }
+
+  /** Appends a thin rail with four sides through the given points, which lie on a straight line on the map. */
+  addRail(
+    materialKey: string,
+    points: ReadonlyArray<{ x: number; y: number; z: number }>,
+    thickness: number,
+    height: number,
+    colorHex: number,
+    uvValue = 0
+  ): void {
+    const from = points[0];
+    const to = points[points.length - 1];
+    const length = Math.hypot(to.x - from.x, to.z - from.z);
+    if (length < 0.02) return;
+    const sideX = -(to.z - from.z) / length;
+    const sideZ = (to.x - from.x) / length;
+    const slant = Math.SQRT1_2;
+    // Seen along the rail, anticlockwise from below on the left
+    const corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
+    const rings = points.map(({ x, y, z }) =>
+      corners.map(([side, up]) => [
+        x + sideX * side * thickness * 0.5,
+        y + up * height * 0.5,
+        z + sideZ * side * thickness * 0.5,
+        sideX * side * slant,
+        up * slant,
+        sideZ * side * slant,
+      ])
+    );
+    this.addTube((from.x + to.x) * 0.5, (from.z + to.z) * 0.5, materialKey, rings, colorHex, uvValue);
+  }
+
+  /** Joins rings of corners (position and normal) with quads. */
+  private addTube(worldX: number, worldZ: number, materialKey: string, rings: number[][][], colorHex: number, uvValue: number): void {
+    const { positions, normals, uvs, colors, indices } = this.getDirectBuffer(
+      `${Math.floor(worldX / this.chunkSize)}_${Math.floor(worldZ / this.chunkSize)}`,
+      materialKey
+    );
+    const { r, g, b } = this.tmpColor.setHex(colorHex);
+    let first = positions.length / 3;
+    const sides = rings[0].length;
+    for (let ring = 0; ring < rings.length; ring++) {
+      for (const [x, y, z, nx, ny, nz] of rings[ring]) {
+        positions.push(x, y, z);
+        normals.push(nx, ny, nz);
+        uvs.push(uvValue, uvValue);
+        colors.push(r, g, b);
+      }
+      if (ring === 0) continue;
+      for (let side = 0; side < sides; side++) {
+        const next = (side + 1) % sides;
+        const [a0, a1] = [first + side, first + next];
+        const [b0, b1] = [a0 + sides, a1 + sides];
+        indices.push(a0, a1, b1, a0, b1, b0);
+      }
+      first += sides;
+    }
+  }
+
   addGeometry(
     worldX: number,
     worldZ: number,
