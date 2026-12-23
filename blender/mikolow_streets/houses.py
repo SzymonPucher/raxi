@@ -871,6 +871,29 @@ def dots(side, colours, size=0.55):
     return build
 
 
+def ribbon_sections(colours=('e9e7e1', '5d6065'), side='front'):
+    """A modern block: every step of its front is a section of another colour, with one long opening on each floor,
+    half window and half loggia."""
+    def build(h):
+        d = h.facing
+        found = sorted((w for w in h.walls if w.side == side and w.length > 4), key=lambda w: -w.a[0] * d[1] + w.a[1] * d[0])
+        for k, w in enumerate(found):
+            m, colour, p = h.m, colours[k % len(colours)], w.at
+            m.paint('Plaster', colour)
+            top = h.roof.eaves + 0.3
+            m.face([p(0, h.level - 0.3, 0.02), p(w.length, h.level - 0.3, 0.02), p(w.length, top, 0.02), p(0, top, 0.02)])
+            a, middle, b = 0.75, w.length * 0.5, w.length - 0.3
+            for f in range(h.whole):
+                y = h.level + f * h.storey
+                m.paint('Plain', '24272a')
+                w.plate(m, a - 0.08, y + 0.92, b, y + 2.42, 0.03)
+                m.paint('WinW3', 'ffffff')
+                w.pane(m, a, y + 1.0, middle, y + 2.34, 0.045)
+                m.paint('Plaster', scale(colour, 1.05))
+                w.block(m, middle + 0.12, y + 0.08, b, y + 1.12, 0.0, 0.32, 'b')
+    return build
+
+
 def outer_stairs(side='left', colour='e9e7e1', roof='5a4a40', at=0.5, level=1, flights=(-1, 1), rail='e9e7e1'):
     """Steps along a wall up to doors on the first floor, with a landing, solid balustrades and a small roof on posts."""
     def build(h):

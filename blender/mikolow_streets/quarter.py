@@ -2,6 +2,7 @@
 import math
 import random
 
+import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import substring, unary_union
@@ -10,6 +11,7 @@ import plots as gardens
 from fences import bar, pieces
 from houses import look
 
+GROVES = ['8cc070', '7fb468', '9ac878', 'a2c26e', '86b86a', 'c2cc74', 'e6d27a', 'f0c468', 'd8a45c']
 WALLS = ['e6dfcb', 'dcd6c8', 'e9e6de', 'd8cdb4', 'cfc8b8', 'e3d3b0', 'Pebble:a89c88', 'Pebble:9d968a', 'Pebble:b7ab95', 'Brick:94563f', 'Brick:8a4f3d']
 
 
@@ -52,6 +54,7 @@ class Quarter:
         self.forecourts = list(forecourts)
         near = self.area.buffer(80)
         self.roads = [(r, line) for r, line in self.land.roads if line.intersects(near)]
+        self.asphalt = unary_union([line.buffer(r['width'] / 2, quad_segs=5) for r, line in self.roads])
         strips = []
         for r, line in self.roads:
             wide = verge if callable(verge) is False else verge(r, line)
@@ -201,6 +204,17 @@ class Quarter:
             off = (k - (count - 1) / 2) * (2 * half / (count + 0.4))
             self.scene.pave(m, street.strip(s - wide / 2, s + wide / 2, off - 0.26, off + 0.26), 'Plain:e6e6e2', 0.08)
 
+    def hump(self, street, s, half, long=6.4):
+        """A raised crossing: a red table across the road with white teeth at both ends."""
+        m = self.scene.model(f'{self.name} raised crossing', 'paint')
+        self.scene.pave(m, street.strip(s - long / 2, s + long / 2, 0.1 - half, half - 0.1), 'Plain:b5483f', 0.07)
+        count = round(half * 2 / 0.95)
+        for end in (-1, 1):
+            for k in range(count):
+                off = (k - (count - 1) / 2) * 0.95
+                a, b = s + end * long / 2, s + end * (long / 2 - (1.15 if k % 2 else 0.75))
+                self.scene.pave(m, street.strip(min(a, b), max(a, b), off - 0.21, off + 0.21), 'Plain:e6e6e2', 0.08)
+
     def lamps(self, name, street, stations, off):
         """Street lamps whose arms, if they have any, reach over the road."""
         for s in stations:
@@ -215,6 +229,41 @@ class Quarter:
         for kind, x, z in wanted:
             kind, _, size = kind.partition('@')
             self.scene.plant(kind, x, z, float(size or 1), 0.4, spacing=0.3)
+
+    def wood(self, shape, kinds, gap=6.6, deep=30, brush=0.6, near=2.6, seed=''):
+        """Fills a ground with trees: single ones along the road and at its edge, crowns grown together behind them, and brushwood.
+
+        `kinds` is a line of words such as 'maple*3 oak*2 gold', where the number says how often a tree comes up."""
+        rng = random.Random(f'wood{self.name}{seed}')
+        names = [w.split('*')[0] for w in kinds.split() for _ in range(int(w.split('*')[1]) if '*' in w else 1)]
+        shape = shape.intersection(self.area).buffer(0)
+        if shape.is_empty:
+            return
+        x0, z0, x1, z1 = shape.bounds
+        edge = shape.boundary
+        for step in (gap, 9.5):
+            grid = np.array([(x0 + (i + 0.5 * (j % 2) + rng.uniform(-0.2, 0.2)) * step, z0 + (j * 0.866 + rng.uniform(-0.2, 0.2)) * step)
+                             for j in range(int((z1 - z0) / step / 0.866) + 2) for i in range(int((x1 - x0) / step) + 2)])
+            grid = grid[shapely.contains_xy(shape, grid[:, 0], grid[:, 1])]
+            if not len(grid):
+                continue
+            points = shapely.points(grid)
+            for (x, z), away, inside in zip(grid.tolist(), shapely.distance(self.asphalt, points), shapely.distance(edge, points)):
+                if not near <= away < deep or (step == gap) != (away < 12 or inside < 5.5):
+                    continue
+                if step == gap:
+                    kind, _, size = rng.choice(names).partition('@')
+                    self.scene.plant(kind, x, z, float(size or 1) * rng.uniform(0.8, 1.15), 0.7, spacing=0.42)
+                else:
+                    self.scene.plant('grove', x, z, rng.uniform(0.85, 1.15), 1.5, rng.choice(GROVES), spacing=0.1)
+        if brush:
+            for line in gardens.lines_in(self.asphalt.buffer(near + 0.6, quad_segs=3).boundary.intersection(shape)):
+                s = rng.uniform(0, 4)
+                while s < line.length:
+                    p = line.interpolate(s)
+                    if rng.random() < brush:
+                        self.scene.plant(rng.choice(('thicket', 'thicket', 'bush')), p.x + rng.uniform(-0.6, 0.6), p.y + rng.uniform(-0.6, 0.6), rng.uniform(0.7, 1.3), 0.5, spacing=0.3)
+                    s += rng.uniform(2.6, 5.5)
 
     def poles(self, kind, street, stations, off, lamps=(), wires=4, sag=0.5):
         """Power poles beside a street with wires hanging between them."""

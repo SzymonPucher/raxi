@@ -40,7 +40,6 @@ class Roadside(Quarter):
         super().__init__(scene, name, [out, back], looks, verge=verge, area=area, **options)
         self.out, self.back = out, back
         self.main = unary_union([s.line.buffer(5.3, quad_segs=5) for s in (out, back)])
-        self.asphalt = unary_union([line.buffer(r['width'] / 2, quad_segs=5) for r, line in self.roads])
         fast = [line.buffer(r['width'] / 2 + 0.85, quad_segs=5) for r, line in self.roads if r['type'] in FAST and not max(r['left'], r['right'])]
         self.shoulder = unary_union(fast).difference(self.asphalt)
         near = self.area.buffer(20)
@@ -204,41 +203,6 @@ class Roadside(Quarter):
                 self.scene.pave(m, part, text, 0.03, self.land.turf if text == 'Grass:ffffff' else None)
             left = left.difference(shape)
 
-    def wood(self, shape, kinds, gap=6.6, deep=30, brush=0.6, near=2.6, seed=''):
-        """Fills a ground with trees: single ones along the road and at its edge, crowns grown together behind them, and brushwood.
-
-        `kinds` is a line of words such as 'maple*3 oak*2 gold', where the number says how often a tree comes up."""
-        rng = random.Random(f'wood{self.name}{seed}')
-        names = [w.split('*')[0] for w in kinds.split() for _ in range(int(w.split('*')[1]) if '*' in w else 1)]
-        shape = shape.intersection(self.area).buffer(0)
-        if shape.is_empty:
-            return
-        x0, z0, x1, z1 = shape.bounds
-        edge = shape.boundary
-        for step in (gap, 9.5):
-            grid = np.array([(x0 + (i + 0.5 * (j % 2) + rng.uniform(-0.2, 0.2)) * step, z0 + (j * 0.866 + rng.uniform(-0.2, 0.2)) * step)
-                             for j in range(int((z1 - z0) / step / 0.866) + 2) for i in range(int((x1 - x0) / step) + 2)])
-            grid = grid[shapely.contains_xy(shape, grid[:, 0], grid[:, 1])]
-            if not len(grid):
-                continue
-            points = shapely.points(grid)
-            for (x, z), away, inside in zip(grid.tolist(), shapely.distance(self.asphalt, points), shapely.distance(edge, points)):
-                if not near <= away < deep or (step == gap) != (away < 12 or inside < 5.5):
-                    continue
-                if step == gap:
-                    kind, _, size = rng.choice(names).partition('@')
-                    self.scene.plant(kind, x, z, float(size or 1) * rng.uniform(0.8, 1.15), 0.7, spacing=0.42)
-                else:
-                    self.scene.plant('grove', x, z, rng.uniform(0.85, 1.15), 1.5, rng.choice(GROVES), spacing=0.1)
-        if brush:
-            for line in lines_in(self.asphalt.buffer(near + 0.6, quad_segs=3).boundary.intersection(shape)):
-                s = rng.uniform(0, 4)
-                while s < line.length:
-                    p = line.interpolate(s)
-                    if rng.random() < brush:
-                        self.scene.plant(rng.choice(('thicket', 'thicket', 'bush')), p.x + rng.uniform(-0.6, 0.6), p.y + rng.uniform(-0.6, 0.6), rng.uniform(0.7, 1.3), 0.5, spacing=0.3)
-                    s += rng.uniform(2.6, 5.5)
-
     def row(self, street, s0, s1, off, kinds, every, size=1.0, sway=0.5, tint=None, gap=0.6):
         """Trees in a row at a fixed distance from the axis of a carriageway."""
         names, s = kinds.split(), s0 + every / 2
@@ -302,7 +266,6 @@ class Roadside(Quarter):
 
 
 # Tints for the crowns of a wood, from green over olive to straw and rust.
-GROVES = ['8cc070', '7fb468', '9ac878', 'a2c26e', '86b86a', 'c2cc74', 'e6d27a', 'f0c468', 'd8a45c']
 
 
 def canopy(m, land, outline, high, fascia, stripe, pillars):

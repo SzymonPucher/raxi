@@ -8,7 +8,7 @@ import random
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from houses import outer_stairs
+from houses import dots, outer_stairs, ribbon_sections
 from land import Street
 from quarter import Quarter, typical
 
@@ -37,9 +37,9 @@ OLD_BLOCK = dict(floors=4, storey=2.75, wall='Plaster:b3aea2', win='W', edge='6d
                  fence='none', sides='none', drive='none', plants='fruit*3 bush*2 shrub*3')
 
 LOOKS = {
-    '365616cd': dict(name='Stolarska 21', floors=4, storey=2.8, wall='e6e4de', win='A', edge='55585c', over=0.06, plinth=0.35, plinth_look='Plaster:55585c', stripes=('5b5e63', 4.2, 8.6), striped=('front', 'back'),
-                     front='wlwlwwlwdwlwwlwlw/wlwlwwlwzwlwwlwlw/wlwlwwlwzwlwwlwlw/wlwlwwlwzwlwwlwlw', back='wwwwwwwdwwwwwww/wwwwwwwwwwwwwww/wwwwwwwwwwwwwww/wwwwwwwwwwwwwww', side='w.w/w.w/w.w/w.w',
-                     rail_look='Panel:e4e4e0', chimneys=3, chimney='Plaster:d9d8d3', fence=GREEN_MESH, sides='none', drive='none', row='thuja:0.85:0.62', plants='young*4 shrub*3'),
+    '365616cd': dict(name='Stolarska 21', floors=3, storey=2.95, wall='e9e7e1', win='A', edge='4d5054', over=0.04, edge_height=0.35, plinth=0.35, plinth_look='Plaster:55585c', stripes=('5d6065', 4.2, 8.6), striped=('back',),
+                     fronts=[''] * 8, back='wwwwwwwdwwwwwww/wwwwwwwwwwwwwww/wwwwwwwwwwwwwww', side='w.w/w.w/w.w', extras=[ribbon_sections()],
+                     chimneys=3, chimney='Plaster:d9d8d3', fence=GREEN_MESH + ' hedge=48672f:1.55', sides='none', drive='none', border=0, plants='young*4 shrub*3'),
     'b0e24655': dict(name='Stolarska transformer', floors=1, storey=2.7, wall='c9cac6', front='D.D', side='', back='', door='steel', canopy=None, edge='9da09e', plinth=0.12, plinth_look='Concrete:6a6b69', chimneys=0,
                      hatch=False, plot=False),
     '5e2f50a7': dict(name='Stolarska kiosk', floors=1, storey=2.6, wall='d3cfc3', front='D.', side='', back='', door='steel', canopy=None, edge='7d7a74', plinth=0.12, chimneys=0, hatch=False, plot=False),
@@ -64,7 +64,7 @@ LOOKS = {
                      extras=[outer_stairs('right', colour='8a2f34', rail='8a2f34', roof='54423a'), outer_stairs('left', colour='8a2f34', rail='8a2f34', roof='54423a')], fence=REEDS, sides='none', drive='none',
                      plants='birch*2 young*3 shrub*5 bush*3 thuja@1.6*3', apron=1.7),
     '5e5dc844': {**BLUE_BLOCK, 'name': 'Stolarska 2', 'wall': 'b4b8b8'},
-    'd633768e': {**BLUE_BLOCK, 'name': 'Stolarska 4'},
+    'd633768e': {**BLUE_BLOCK, 'name': 'Stolarska 4', 'fence': 'hedge=4a6b34:1.0', 'row': None},
     'a7f270d7': {**BLUE_BLOCK, 'name': 'Stolarska 6'},
     'e083ff42': {**PINK_BLOCK, 'name': 'Stolarska 8'},
     '09824879': {**PINK_BLOCK, 'name': 'Stolarska 10', 'wall': 'Brick:c78a76'},
@@ -118,6 +118,7 @@ def build(scene):
         (main.strip(9, 63, 5.4, 10.6), setts), (main.strip(9, 66, 10.6, 12.6), pavers), (main.strip(12, 72, -10.6, -5.4), setts),
         (north.strip(14, 78, 5.4, 8.6), 'Pavers:9d9992'), (north.strip(84, 128, 3.7, 8.7), grid), (north.strip(82, 136, -7.9, -5.2), grid),
         (loop.strip(142, 194, -8.1, -5.4), grid), (loop.strip(112, 138, -10.2, -5.4), 'Pavers:9b978f'), (loop.strip(152, 188, 3.7, 8.7), 'Pavers:9b978f'), (loop.strip(188, 197, 3.7, 6), pavers),
+        (main.strip(111, 137, 5.4, 10.4), 'Pavers:9d9992'),
         (main.strip(152, 183, -13.5, -3.7), 'Asphalt:8b8a86'), (main.strip(183, 199, -12.0, -3.7), 'Pavers:a09b92'), (main.strip(199, 231, -13.5, -3.7), 'GridPavers:9aa089'),
         (main.strip(231, 249, -14, -3.7), 'Pavers:9c8f86'), (main.strip(249, 281, -14.5, -3.7), 'Asphalt:8f8e8a'), (main.strip(300, 334, -16, -3.7), 'Gravel:aaa69c'),
         (Polygon([(-1222, -127), (-1204, -127), (-1204, -72), (-1213, -72), (-1213, -98), (-1222, -98)]), 'Gravel:a9a59b'), (Polygon([(-1222, -170), (-1190, -168), (-1190, -159), (-1222, -161)]), 'Gravel:a9a59b'),
@@ -158,6 +159,7 @@ def build(scene):
 
     quarter.bays(main, 9, 63, 5.5, 10.5, fill=0.45, blue=(2, 3), line='4b4a48')
     quarter.bays(main, 12, 72, -10.5, -5.5, fill=0.5, line='4b4a48')
+    quarter.bays(main, 111, 137, 5.5, 10.3, fill=0.6, line='6b6964')
     quarter.bays(north, 84, 128, 3.8, 8.6, fill=0.6, line='a05040')
     quarter.bays(loop, 112, 138, -10.1, -5.5, fill=0.5, line='a05040')
     quarter.bays(loop, 152, 188, 3.8, 8.6, fill=0.5, blue=(1,), line='a05040')
@@ -183,7 +185,8 @@ def build(scene):
     x, z, *_ = main.at(79, 6.0)
     scene.put('sign_crossing', x, z, 1.57)
 
-    quarter.crossing(main, 73, 3.5)
+    for s in (73, 168):
+        quarter.hump(main, s, 3.5)
     # The playground between the blocks, with its hedge and the two clothes bins of the Red Cross.
     garden = scene.model('Stolarska playground', 'ground')
     scene.pave(garden, Point(-1262, -48).buffer(6.5), 'Gravel:cdbb94', 0.05)
@@ -194,7 +197,7 @@ def build(scene):
     for x in (-1249, -1247.4):
         scene.put('clothes_bin', x, -38.6, 0.0, 1.0, 'eceae4')
     scene.fence(scene.model('Stolarska playground fence'), LineString([(-1242, -58.5), (-1287, -58.5)]), 'panel=Pickets:6a4a38 high=1.1 post=Plain:5a4032 step=2.4 hedge=5b7a34:1.3')
-    for x, z in ((-1244, -44), (-1246, -52), (-1272, -40.5), (-1280, -47), (-1284, -41), (-1276, -54)):
+    for x, z in ((-1244, -44), (-1246, -52), (-1271, -47), (-1281, -47.5), (-1286, -52), (-1276, -54)):
         scene.plant('young', x, z, 1.0, 0.3)
     for x, z, n in ((-1356, -45.5, 3), (-1410, -40.5, 3)):          # wheeled bins and glass containers
         for k in range(n):
@@ -217,11 +220,22 @@ def build(scene):
                   ('oak', -1404, -160), ('willow', -1414, -168), ('thicket@1.2', -1396, -172), ('thicket@1.2', -1366, -178), ('oak@0.9', -1560, -20), ('maple', -1546, -30), ('birch', -1532, -4), ('ash', -1500, 0), ('fruit', -1552, -50))
     # A mesh fence under creepers and tall thujas between the loop and the terraces west of it.
     hedge = scene.model('Stolarska west hedge')
-    for s0, s1 in ((5, 37), (60, 74)):
+    for s0, s1 in ((5, 37), (72, 78)):
         scene.fence(hedge, loop.beside(s0, s1, -5.2), 'panel=Mesh:4c5a50 high=1.4 post=Plain:7d8480 step=2.5 green=6a5a34')
         for s in range(s0 + 1, s1, 2):
             x, z, *_ = loop.at(s, -6.6)
             scene.plant('tall_thuja', x, z, 1.0, 0.1, spacing=0.05)
+    bushes = loop.beside(46, 64, -5.6)
+    scene.fences.hedge(hedge, bushes, '55783a', 2.1, 1.5, loose=0.15)
+    scene.taken.add(bushes.buffer(0.8))
+    # Where cars park along the loop, a dashed line marks their lane.
+    lines = scene.model('Stolarska parking line', 'paint')
+    for k in range(18):
+        scene.pave(lines, loop.strip(56 + k * 2, 57 + k * 2, 1.35, 1.47), 'Plain:d8d8d2', 0.07)
+    for s in (84, 90):
+        x, z, ux, uz = loop.at(s, 2.55)
+        quarter.stand(x, z, ux, uz, rng)
+    greens(scene, quarter, main, loop, east, lanes)
     # Slim columnar trees in the strip in front of number 7, and a screen of thujas along the western edge.
     for k in range(7):
         x, z, *_ = loop.at(116 + k * 3.6, -11.4)
@@ -230,3 +244,51 @@ def build(scene):
     for k in range(9):
         p = line.interpolate(k * 1.6)
         scene.plant('tall_thuja', p.x, p.y, 1.35, 0.1, spacing=0.1)
+
+
+def greens(scene, quarter, main, loop, east, lanes):
+    """The trees and hedges that close the estate off from the halls and fields around it."""
+    fence = scene.model('Stolarska hedges')
+    rng = random.Random('greens')
+    # A wood between the road and the halls, thick shrubs behind the garages, and trees north of the terraces.
+    quarter.wood(Polygon([(-1312, -26.5), (-1244, -25.5), (-1244, -9), (-1312, -8)]), 'ash*3 acacia*2 maple*2 thicket@1.3*2', gap=6.2, brush=0.7, seed='south')
+    quarter.wood(Polygon([(-1239, -19.5), (-1168, -20), (-1168, -9), (-1239, -8)]), 'ash@0.9*2 maple@0.9 acacia*2 thicket@1.2*2', gap=6.6, brush=0, seed='bank')
+    quarter.wood(Polygon([(-1444, -6), (-1396, -5.5), (-1396, 6), (-1444, 6)]), 'ash@0.9*2 birch acacia thicket@1.5*3', gap=6, brush=0, seed='garages')
+    quarter.wood(Polygon([(-1512, -8), (-1492, -1.5), (-1456, -7), (-1454, 6), (-1512, 8)]), 'ash@0.9*2 oak@0.8 birch thicket@1.5*3', gap=6, brush=0, seed='last garages')
+    quarter.wood(Polygon([(-1396, -4), (-1334, -11.5), (-1334, -6), (-1396, 2)]), 'thicket@1.2*2 bush@1.4 acacia@0.7', gap=6.5, brush=0, seed='low')
+    quarter.wood(Polygon([(-1532, -126), (-1496, -128), (-1494, -88), (-1514, -84)]), 'oak@0.9*2 ash*2 maple birch*2 thicket*2', gap=7, brush=0, seed='north')
+    quarter.wood(Polygon([(-1226, -98), (-1218, -98), (-1214, -52), (-1226, -52)]), 'thicket@1.2*4 bush@1.4*2 ash@0.8', gap=5, brush=0.5, seed='east')
+    # Tall boards, then thujas, along the sidewalk past the pink blocks.
+    scene.fence(fence, main.beside(153, 205, 5.7), 'panel=Boards:7a3430 high=1.45 post=Concrete:bdbab2 step=2.8 wide=0.18 tall=1.52')
+    for s in range(156, 205, 4):
+        kind, size = rng.choice((('tall_thuja', 0.75), ('tall_thuja', 0.95), ('spruce', 0.55), ('thicket', 0.8)))
+        x, z, *_ = main.at(s + rng.uniform(-0.6, 0.6), 7.6)
+        scene.plant(kind, x, z, size, 0.3, spacing=0.3)
+    for k in range(34):
+        x, z, *_ = main.at(211 + k * 1.5, 6.9)
+        scene.plant('thuja', x, z, rng.uniform(0.72, 1.0), 0.2, spacing=0.15)
+    # Spruces lean over the road where it leaves the garages; an overgrown row of thujas follows it to the last terraces.
+    for s, off, size in ((314, 8.6, 1.0), (319, 7.8, 1.15), (324.5, 8.8, 1.05), (330, 7.7, 1.2), (335, 8.6, 1.1), (340, 7.9, 0.95)):
+        x, z, *_ = main.at(s, off)
+        scene.plant('spruce', x, z, size, 0.3, spacing=0.2)
+        x, z, *_ = main.at(s + 2.4, 6.4)
+        scene.plant('thicket', x, z, 0.75, 0.3, spacing=0.2)
+    screen = main.beside(357, 398, -6.0)
+    scene.fences.hedge(fence, screen, '46682f', 4.3, 1.7, loose=0.13)
+    scene.taken.add(screen.buffer(0.9))
+    for x, z, size in ((-1546, -52, 0.95), (-1527, -20, 1.0)):
+        scene.plant('spruce', x, z, size, 0.3, spacing=0.2)
+    for x, z in ((-1527.5, -62), (-1523, -67), (-1531, -70), (-1520, -58)):
+        scene.plant('fruit', x, z, 1.25, 0.4, 'e6d27a', spacing=0.3)
+    # Tall pines beside the lane to the terraces 3 and 5.
+    lane = Street('lane', lanes[1][0])
+    for k in range(12):
+        x, z, *_ = lane.at(9 + k * 4.6, 4.6 + rng.uniform(-0.4, 0.6))
+        scene.plant('pine' if k % 3 else 'spruce', x, z, rng.uniform(1.0, 1.25), 0.3, spacing=0.2)
+    # The lane past the last terraces is paved, with a red strip along its right edge.
+    paint = scene.model('Stolarska paved lane', 'paint')
+    scene.pave(paint, main.strip(371, main.line.length + 3, -3.4, 2.5), 'Pavers:a19d95', 0.07)
+    scene.pave(paint, main.strip(371, main.line.length + 3, 2.5, 3.4), 'Pavers:a06a5c', 0.07)
+    for s, kind in ((262, 'car_hatch'), (266.5, 'car_van'), (322, 'car_estate')):
+        x, z, ux, uz = main.at(s, -8.2)
+        quarter.stand(x, z, uz, -ux, rng, kind)

@@ -13,6 +13,13 @@ float aaBand(float coord, float center, float halfW) {
   return 1.0 - smoothstep(halfW - fw, halfW + fw, d);
 }
 
+// Lines between small stones, one for each unit of v; they blur into the average tone where they get too fine to see
+float seamLines(float v, float halfW) {
+  float fw = max(fwidth(v), 0.004);
+  float line = 1.0 - smoothstep(halfW - fw, halfW + fw, abs(fract(v) - 0.5));
+  return mix(line, halfW * 2.0, smoothstep(0.35, 0.9, fw));
+}
+
 // Analytic anti-aliased interval [lo, hi]
 float aaRange(float coord, float lo, float hi) {
   float fw = max(fwidth(coord), 0.004);
@@ -50,11 +57,20 @@ vec3 evalSidewalkColor(vec2 worldXZ, float distFromCurb, float curbW, float dist
     float edgeBevel = aaBand(distFromCurb, 0.08, 0.08);
     shoulderCol = mix(shoulderCol, vec3(0.24, 0.25, 0.27), edgeBevel);
     return shoulderCol;
+  } else if (styleCode > 1.1 && styleCode < 1.5) {
+    // Small grey concrete pavers between a kerb and an edging, as in the residential streets
+    vec2 stone = vec2(distAlong / 0.2, (distFromCurb - 0.16) / 0.1);
+    stone.x += 0.5 * mod(floor(stone.y), 2.0);
+    float seam = max(seamLines(stone.x, 0.05), seamLines(stone.y, 0.09));
+    vec3 paverCol = vec3(0.49, 0.475, 0.45) + grain * 1.3 + (roadHash(floor(stone)) - 0.5) * 0.05;
+    paverCol -= seam * 0.075;
+    float edging = max(step(distFromCurb, 0.16), step(curbW - 0.08, distFromCurb));
+    return mix(paverCol, vec3(0.60, 0.59, 0.565) + grain * 0.6, edging);
   } else if (styleCode > 2.1 && styleCode < 2.5) {
     // Small grey granite setts with paler fields along the middle, as in ul. Okrzei
     vec2 stone = vec2(distAlong, distFromCurb - 0.18) / 0.12;
     stone.x += 0.5 * mod(floor(stone.y), 2.0);
-    float seam = max(aaBand(fract(stone.x), 0.5, 0.09), aaBand(fract(stone.y), 0.5, 0.09));
+    float seam = max(seamLines(stone.x, 0.09), seamLines(stone.y, 0.09));
     vec3 settCol = vec3(0.56, 0.555, 0.54) + grain * 0.9;
     float across = distFromCurb / max(curbW, 0.1);
     float field = step(0.3, across) * step(across, 0.78) * step(fract(distAlong / 3.4), 0.6);
@@ -560,6 +576,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const rynekX = townhall ? townhall.x + 22 : 0;
   const rynekZ = townhall ? townhall.z - 25 : 0;
 
+  const isWorn = (edge: (typeof map.graph.edges)[number]): boolean => isMikolow && WORN_STREETS.has(edge.name ?? '');
+
   const computeStyleCode = (
     edge: (typeof map.graph.edges)[number],
     ax: number,
@@ -578,10 +596,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     // The part of ul. Okrzei that lies in the old town
     if (edge.name?.includes('Okrzei') && edge.width > 8) return 2.2;
     if (nearRynek || maxCurbW >= 3.0) return 2.0;
-    return 1.0;
+    return isWorn(edge) ? 1.2 : 1.0;
   };
-
-  const isWorn = (edge: (typeof map.graph.edges)[number]): boolean => isMikolow && WORN_STREETS.has(edge.name ?? '');
 
   const getLanesMode = (edge: (typeof map.graph.edges)[number]): number => {
     if (!isMikolow) return edge.lanesPerDir;
