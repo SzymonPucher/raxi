@@ -116,7 +116,8 @@ class Fence:
         with m.seen(by_height(high)):
             self._posts_and_panels(m, line, style)
         if 'green' in style:
-            self.creeper(m, line, style['green'], high, rng)
+            thin = 'panel' in style and look(style['panel'])[0] in CUTOUTS          # what grows on an open fence is seen from both sides
+            self.creeper(m, line, style['green'], high, rng, (0.08,) if thin else (0.12, -0.12))
         if 'hedge' in style:
             colour, tall, loose = (style['hedge'].split(':') + ['1.5', '0'][len(style['hedge'].split(':')) - 1:])[:3]
             off = 0.55 if style.get('hedge_side', 'left') == 'left' else -0.55
@@ -261,18 +262,20 @@ class Fence:
             at += n + rng.uniform(0.3, 3.5)
 
     def climb(self, m, line, colour, high, rng, sides):
-        """One patch of it. The upper edge of the leaf picture is ragged and follows the outline."""
+        """One patch of it: tufts of leaves one above the other."""
         n = line.length
-        m.paint('Thicket', colour)
+        (ax, az), (bx, bz) = line.coords[0], line.coords[-1]
+        w = math.dist((ax, az), (bx, bz)) or 1.0
+        ux, uz = (bx - ax) / w, (bz - az) / w
+        count = max(2, round(n / 0.72))
         for out in sides:
-            count = max(3, round(n / 1.1))
-            tall = [high * (0.12 + 0.98 * math.sin(math.pi * k / count) ** 0.45) * (rng.uniform(0.72, 1.1) if 0 < k < count else 1) for k in range(count + 1)]
-            shift = rng.uniform(0, 1)
             for k in range(count):
-                (ax, az), (bx, bz) = (line.interpolate(n * j / count).coords[0] for j in (k, k + 1))
-                w = math.dist((ax, az), (bx, bz)) or 1.0
-                ox, oz = -(bz - az) / w * out, (bx - ax) / w * out
-                ay, by = self.land.height(ax, az), self.land.height(bx, bz)
-                u0, u1 = shift + n / count * k, shift + n / count * (k + 1)
-                m.face([(ax + ox, ay - 0.05, az + oz), (bx + ox, by - 0.05, bz + oz), (bx + ox, by + tall[k + 1], bz + oz), (ax + ox, ay + tall[k], az + oz)],
-                       [(u0 % 1, 1.0), (u0 % 1 + u1 - u0, 1.0), (u0 % 1 + u1 - u0, 0.0), (u0 % 1, 0.0)], [0.62, 0.62, 0.62 + 0.5 * tall[k + 1] / high, 0.62 + 0.5 * tall[k] / high])
+                s = min(n, (k + rng.uniform(0.25, 0.75)) * n / count)
+                p = line.interpolate(s)
+                top = high * (1.02 - 0.72 * abs(2 * s / n - 1) ** 2.4) * rng.uniform(0.72, 1.08)
+                y = rng.uniform(0.15, 0.35)
+                while y < max(top - 0.25, 0.4):
+                    m.paint(rng.choice(('FruitLeaves', 'OakLeaves')), mix(colour, 'c8c070', rng.uniform(0, 0.16)))
+                    x, z = p.x - uz * out, p.y + ux * out
+                    m.tuft((x, self.land.height(p.x, p.y) + y, z), (ux, uz) if out > 0 else (-ux, -uz), rng.uniform(0.95, 1.35), rng.uniform(0, 6.28), 0.72 + 0.4 * y / high)
+                    y += rng.uniform(0.5, 0.7)

@@ -124,6 +124,13 @@ class Model:
         self.faces.append(([self._point(p) for p in points], uv, colours, self.material,
                            [self._turned(m) for m in normals] if normals else None))
 
+    def tuft(self, centre, right, size, turn, shade=1.0):
+        """A bunch of leaves with an uneven outline on something upright. `right` is where its right side is as seen from the front,
+        `turn` the angle by which the picture is rolled."""
+        (x, y, z), (ux, uz), r = centre, right, size * 0.7071
+        ring = [(x + ux * math.cos(turn + k * math.pi / 2) * r, y + math.sin(turn + k * math.pi / 2) * r, z + uz * math.cos(turn + k * math.pi / 2) * r) for k in range(4)]
+        self.face(ring, [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)], [shade * (1.06 if p[1] > y else 0.86) for p in ring])
+
     def project(self, points, n):
         """Lays the picture on a face at its real size, upright on walls and along the slope on roofs."""
         if abs(n[1]) > 0.999:

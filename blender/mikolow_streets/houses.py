@@ -142,6 +142,7 @@ class House:
         self.floors = spec.get('floors') or source.get('floors') or 2
         self.storey = spec.get('storey', STOREY)
         self.walls, self.rows = [], {}
+        self.holes = []          # windows and doors: (wall, from, to, sill, top)
         ring = list(self.poly.exterior.coords)
         for a, b in zip(ring, ring[1:]):
             if math.dist(a, b) > 0.15:
@@ -395,6 +396,7 @@ class House:
         arch = spec.get('arches') if kind in 'wnahHdD' and floor in spec.get('arch_floors', range(9)) else None
         if arch and y1 + 0.5 < roof:
             y1 = self._arch(w, s, width, y1, arch)
+        self.holes.append((w, s0, s1, y0, y1))
         if kind in 'dDH':
             self._door(w, kind, s, width, y0, y1 - y0, floor)
             return
@@ -1029,6 +1031,7 @@ def round_balconies(x, z, floors, radius=1.7, colour='eeeeea'):
         w, m = nearest_wall(h, x, z), h.m
         s = LineString([w.a, w.b]).project(Point(x, z))
         rim = [(s - math.cos(a) * radius, math.sin(a) * radius) for a in (k * math.pi / 7 for k in range(8))]
+        lip = [(s - math.cos(a) * (radius + 0.06), math.sin(a) * (radius + 0.06)) for a in (k * math.pi / 7 for k in range(8))]
         h.paint(colour)
         for f in floors:
             y = h.level + f * h.storey
@@ -1037,6 +1040,10 @@ def round_balconies(x, z, floors, radius=1.7, colour='eeeeea'):
             for (a, b), (c, d) in zip(rim, rim[1:]):
                 m.quad(w.at(a, y - 0.18, b), w.at(c, y - 0.18, d), w.at(c, y + 0.95, d), w.at(a, y + 0.95, b))
                 m.quad(w.at(c, y, d), w.at(a, y, b), w.at(a, y + 0.95, b), w.at(c, y + 0.95, d))
+            m.paint('Plain', scale(colour, 0.62))          # the coping
+            for (a, b), (c, d), (e, f_), (g, i) in zip(rim, rim[1:], lip, lip[1:]):
+                m.quad(w.at(e, y + 0.9, f_), w.at(g, y + 0.9, i), w.at(g, y + 1.0, i), w.at(e, y + 1.0, f_))
+                m.quad(w.at(e, y + 1.0, f_), w.at(g, y + 1.0, i), w.at(c, y + 1.0, d), w.at(a, y + 1.0, b))
             m.paint(PICTURES[h.spec.get('win', 'W')][3], 'ffffff')
             w.pane(m, s - 0.75, y + 0.03, s + 0.75, y + 2.15, 0.04)
             h.paint(colour)
@@ -1070,13 +1077,43 @@ def windows(side, picture, places):
     return build
 
 
-def ivy(side, share, tint='5a7a34'):
-    """Ivy that has climbed the left part of a wall."""
+def ivy(side, share, tint='5a7a34', low=0.3):
+    """Ivy that has climbed the left part of a wall, from `low` metres above the ground floor on. It thins out to the right, leaves
+    the windows free, and ends in uneven tufts of leaves."""
     def build(h):
-        w = main_wall(h, side)
-        h.m.paint('Foliage', tint)
-        top = h.roof.eaves - 0.2
-        w.plate(h.m, 0.02, h.level + 0.3, w.length * share, top, 0.05)
+        w, m, rng = main_wall(h, side), h.m, random.Random(f'ivy{h.id}{share}{low}')
+        wide, high = w.length * share, h.roof.eaves - 0.15 - h.level
+        count = max(2, round(wide / 0.95))
+        step, rim = wide / count, []
+        for k in range(count):
+            t = (k + 0.5) / count
+            top = high * (1 - 0.7 * max(0.0, (t - 0.45) / 0.55) ** 1.7) * rng.uniform(0.9, 1.0)
+            foot = -0.4 if low < 1 else low + (top - low) * (0.75 * t ** 1.5 + rng.uniform(0, 0.15))
+            rim.append((foot, max(top, foot + 0.5)))
+
+        def tuft(s, y, size=1.0):
+            m.paint(rng.choice(('FruitLeaves', 'OakLeaves')), mix(tint, 'c8c070', rng.uniform(0, 0.14)))
+            m.tuft(w.at(s, h.level + y, rng.uniform(0.11, 0.17)), (w.rx, w.rz), size * rng.uniform(1.05, 1.45), rng.uniform(0, 6.28), rng.uniform(0.9, 1.05))
+        for k, (foot, top) in enumerate(rim):
+            a, b = k * step + (0.01 if not k else 0.0), (k + 1) * step
+            free, low_end = [], foot          # what the windows leave of this column
+            for y0, y1 in sorted((y0 - h.level - 0.14, y1 - h.level + 0.14) for q, s0, s1, y0, y1 in h.holes if q is w and s0 + 0.08 < b and s1 - 0.08 > a):
+                free.append((low_end, min(y0, top)))
+                low_end = max(low_end, y1)
+            free.append((low_end, top))
+            for y0, y1 in free:
+                if y1 - y0 < 0.35:
+                    continue
+                m.paint('Foliage', tint)
+                w.plate(m, a, h.level + y0, b, h.level + y1, 0.09, [0.8, 0.8, 1.04, 1.04])
+                for y in (y0, y1):
+                    if y > 0.2:
+                        tuft((a + b) / 2 + rng.uniform(-0.2, 0.2), y + (0.1 if y == y1 else -0.05), 0.9 if y == y0 else 1.0)
+            y, beside = foot + rng.uniform(0.3, 0.6), rim[k + 1] if k + 1 < count else (99, -99)
+            while y < top:          # the right edge
+                if not beside[0] < y < beside[1] and any(y0 < y < y1 for y0, y1 in free):
+                    tuft(b + rng.uniform(-0.05, 0.2), y)
+                y += rng.uniform(0.6, 0.85)
     return build
 
 

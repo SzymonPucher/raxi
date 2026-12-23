@@ -848,6 +848,102 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     });
   }
 
+  // Precompute non-shortcut, non-roundabout segments for parallel-carriageway side clearance clipping
+  // and for junctions that lie close together
+  interface ParallelSeg {
+    id: string;
+    from: string;
+    to: string;
+    ax: number;
+    az: number;
+    bx: number;
+    bz: number;
+    dx: number;
+    dz: number;
+    lenSq: number;
+    dirX: number;
+    dirZ: number;
+    halfW: number;
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  }
+  const parallelSegs: ParallelSeg[] = [];
+  if (isMikolow) {
+    for (const e of map.graph.edges) {
+      if (e.isShortcut || e.isRoundabout) continue;
+      const a = map.graph.getNode(e.from);
+      const b = map.graph.getNode(e.to);
+      if (!a || !b) continue;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lenSq = dx * dx + dz * dz;
+      const len = Math.sqrt(lenSq);
+      if (len < 0.5) continue;
+      const pad = e.width * 0.5 + 14;
+      parallelSegs.push({
+        id: e.id,
+        from: e.from,
+        to: e.to,
+        ax: a.x,
+        az: a.z,
+        bx: b.x,
+        bz: b.z,
+        dx,
+        dz,
+        lenSq,
+        dirX: dx / len,
+        dirZ: dz / len,
+        halfW: e.width * 0.5,
+        minX: Math.min(a.x, b.x) - pad,
+        maxX: Math.max(a.x, b.x) + pad,
+        minZ: Math.min(a.z, b.z) - pad,
+        maxZ: Math.max(a.z, b.z) + pad,
+      });
+    }
+  }
+
+  /** Whether a spot lies on the asphalt of a road, at least `margin` metres from its edge */
+  const onAsphalt = (x: number, z: number, margin: number): boolean =>
+    parallelSegs.some((ps) => {
+      if (x < ps.minX || x > ps.maxX || z < ps.minZ || z > ps.maxZ) return false;
+      const t = Math.min(1, Math.max(0, ((x - ps.ax) * ps.dx + (z - ps.az) * ps.dz) / ps.lenSq));
+      return Math.hypot(x - ps.ax - ps.dx * t, z - ps.az - ps.dz * t) < ps.halfW - margin;
+    });
+
+  /** Roads shorter than this lie between two junctions so close together that one reaches into the other */
+  const CROWDED = 14;
+
+  /** Ground beside such short links that is asphalt instead of sidewalk, because a side road joins there */
+  const wideAsphalt = new Map<string, { corners: Array<[number, number]>; isWorn: boolean }>();
+
+  /** Width of the sidewalks on both sides of a road, seen from its start */
+  const sidewalksOf = (e: (typeof map.graph.edges)[number]): { left: number; right: number } => {
+    const either =
+      e.sidewalkWidth !== undefined ? Math.max(0, e.sidewalkWidth) : e.roadType === 'country' ? 0.65 : 1.55;
+    const left = e.sidewalkLeftWidth !== undefined ? Math.max(0, e.sidewalkLeftWidth) : either;
+    const right = e.sidewalkRightWidth !== undefined ? Math.max(0, e.sidewalkRightWidth) : either;
+    const a = map.graph.getNode(e.from);
+    const b = map.graph.getNode(e.to);
+    const len = a && b ? Math.hypot(b.x - a.x, b.z - a.z) : 0;
+    if (!isMikolow || !a || !b || len < 0.5 || len > CROWDED) return { left, right };
+    const isTaken = (width: number, side: number): boolean => {
+      const at = (t: number, off: number): [number, number] => [
+        a.x + (b.x - a.x) * t - ((b.z - a.z) * off * side) / len,
+        a.z + (b.z - a.z) * t + ((b.x - a.x) * off * side) / len,
+      ];
+      const half = e.width * 0.5;
+      if (!onAsphalt(...at(0.5, half + width * 0.5), 0.3)) return false;
+      wideAsphalt.set(e.id + side, {
+        corners: [at(0, half - 0.3), at(1, half - 0.3), at(1, half + width), at(0, half + width)],
+        isWorn: isWorn(e),
+      });
+      return true;
+    };
+    return { left: isTaken(left, -1) ? 0 : left, right: isTaken(right, 1) ? 0 : right };
+  };
+
   for (const node of map.graph.nodes.values()) {
     const seenEdges = new Set<string>();
     const arms: NodeArm[] = [];
@@ -869,16 +965,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       const ux = dx / len;
       const uz = dz / len;
       const halfW = e.width * 0.5;
-      const defaultCurbW =
-        e.sidewalkWidth !== undefined
-          ? Math.max(0, e.sidewalkWidth)
-          : e.roadType === 'country'
-            ? 0.65
-            : 1.55;
-      const edgeLeftCurbW =
-        e.sidewalkLeftWidth !== undefined ? Math.max(0, e.sidewalkLeftWidth) : defaultCurbW;
-      const edgeRightCurbW =
-        e.sidewalkRightWidth !== undefined ? Math.max(0, e.sidewalkRightWidth) : defaultCurbW;
+      const { left: edgeLeftCurbW, right: edgeRightCurbW } = sidewalksOf(e);
       const isForwardFromNode = e.from === node.id;
       const leftCurbW = isForwardFromNode ? edgeLeftCurbW : edgeRightCurbW;
       const rightCurbW = isForwardFromNode ? edgeRightCurbW : edgeLeftCurbW;
@@ -1084,61 +1171,6 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     }
   }
 
-  // Precompute non-shortcut, non-roundabout segments for parallel-carriageway side clearance clipping
-  interface ParallelSeg {
-    id: string;
-    from: string;
-    to: string;
-    ax: number;
-    az: number;
-    bx: number;
-    bz: number;
-    dx: number;
-    dz: number;
-    lenSq: number;
-    dirX: number;
-    dirZ: number;
-    halfW: number;
-    minX: number;
-    maxX: number;
-    minZ: number;
-    maxZ: number;
-  }
-  const parallelSegs: ParallelSeg[] = [];
-  if (isMikolow) {
-    for (const e of map.graph.edges) {
-      if (e.isShortcut || e.isRoundabout) continue;
-      const a = map.graph.getNode(e.from);
-      const b = map.graph.getNode(e.to);
-      if (!a || !b) continue;
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const lenSq = dx * dx + dz * dz;
-      const len = Math.sqrt(lenSq);
-      if (len < 0.5) continue;
-      const pad = e.width * 0.5 + 14;
-      parallelSegs.push({
-        id: e.id,
-        from: e.from,
-        to: e.to,
-        ax: a.x,
-        az: a.z,
-        bx: b.x,
-        bz: b.z,
-        dx,
-        dz,
-        lenSq,
-        dirX: dx / len,
-        dirZ: dz / len,
-        halfW: e.width * 0.5,
-        minX: Math.min(a.x, b.x) - pad,
-        maxX: Math.max(a.x, b.x) + pad,
-        minZ: Math.min(a.z, b.z) - pad,
-        maxZ: Math.max(a.z, b.z) + pad,
-      });
-    }
-  }
-
   // --- 1. Main Vector Roads + Curved 2-Arm Bend Bridges (1 merged BufferGeometry = 1 draw call!) ---
   const positions: number[] = [];
   const roadData: number[] = [];
@@ -1161,16 +1193,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const rz = dirX;
 
     const halfW = e.width * 0.5;
-    const defaultCurbW =
-      e.sidewalkWidth !== undefined
-        ? Math.max(0, e.sidewalkWidth)
-        : e.roadType === 'country'
-          ? 0.65
-          : 1.55;
-    const leftCurbW =
-      e.sidewalkLeftWidth !== undefined ? Math.max(0, e.sidewalkLeftWidth) : defaultCurbW;
-    const rightCurbW =
-      e.sidewalkRightWidth !== undefined ? Math.max(0, e.sidewalkRightWidth) : defaultCurbW;
+    const { left: leftCurbW, right: rightCurbW } = sidewalksOf(e);
     const maxCurbW = Math.max(leftCurbW, rightCurbW);
     const leftTotalHalf = halfW + leftCurbW;
     const rightTotalHalf = halfW + rightCurbW;
@@ -1510,6 +1533,18 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const filletStyle: number[] = [];
   const filletIdx: number[] = [];
 
+  /** Asphalt just below the roads, so that it only shows where they leave a gap */
+  const pushAsphalt = (corners: Array<[number, number]>): void => {
+    const base = hubPos.length / 3;
+    for (const [x, z] of corners) hubPos.push(x, hm.sample(x, z) + visualLift - 0.012, z);
+    pushUpTri(hubIdx, hubPos, base, base + 1, base + 2);
+    pushUpTri(hubIdx, hubPos, base, base + 2, base + 3);
+  };
+  for (const { corners, isWorn: worn } of wideAsphalt.values()) {
+    hubLooks.push([hubPos.length / 3, worn ? 1 : 0]);
+    pushAsphalt(corners);
+  }
+
   for (const node of map.graph.nodes.values()) {
     if (roundaboutNodeIds.has(node.id)) continue;
     const arms = nodeArms.get(node.id) ?? [];
@@ -1659,6 +1694,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     } else {
       // 3+ Way Intersection Polygon with Outward C1-Smooth Bezier Curb Fillets
       const boundaryAsphalt: Array<[number, number]> = [];
+      const isCrowded = isMikolow && arms.some((arm) => arm.edgeLen < CROWDED);
       const cornerSteps = 6;
       let arcLenAcc = 0;
 
@@ -1764,6 +1800,16 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
           for (let s = 0; s < cornerSteps; s++) {
             const i0 = fBase + s * 2;
             const i1 = fBase + (s + 1) * 2;
+            if (isCrowded) {
+              const at = [i0, i0 + 1, i1, i1 + 1];
+              const corners = at.map((i): [number, number] => [filletPos[i * 3], filletPos[i * 3 + 2]]);
+              const mx = corners.reduce((sum, corner) => sum + corner[0], 0) / 4;
+              const mz = corners.reduce((sum, corner) => sum + corner[1], 0) / 4;
+              if (onAsphalt(mx, mz, 0.25)) {
+                pushAsphalt([corners[0], corners[2], corners[3], corners[1]]);
+                continue;
+              }
+            }
             pushUpTri(filletIdx, filletPos, i0, i1, i1 + 1);
             pushUpTri(filletIdx, filletPos, i0, i1 + 1, i0 + 1);
           }

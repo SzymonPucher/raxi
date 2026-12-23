@@ -11,6 +11,7 @@ description of a house decides the rest:
     row       plants in a row behind the front fence: 'thuja:1.1:0.9' (kind, metres apart, size)
     border    how densely shrubs and flowers grow along the fences, 0 to 1
     drive_to  where the drive ends, for a drive that leads past the house
+    ground    outline of the garden, for a house far back from the street whose ground would go to the neighbours opposite
     patches   parts of the garden that are paved: [('Pavers:a9a396', outline), ...]
     plants    'spruce@1.2 fruit*3 bush*4': what else grows in the garden, with size and number
 """
@@ -96,8 +97,10 @@ def divide(scene, houses, area, corridor, reach=22.0):
     edge = corridor.boundary
     shapely.prepare(edge)
     plots = []
+    known = {h.id: Polygon(h.spec['ground']).buffer(0) for h in homes if 'ground' in h.spec}
     for h, cell in zip(homes, cells):
-        shape = cell.intersection(h.poly.buffer(h.spec.get('reach', reach), join_style='mitre')).intersection(area).difference(corridor)
+        shape = known.get(h.id) or cell.intersection(h.poly.buffer(h.spec.get('reach', reach), join_style='mitre')).difference(unary_union(list(known.values())))
+        shape = shape.intersection(area).difference(corridor)
         shape = max((g for g in shapely.get_parts(shape) if g.geom_type == 'Polygon'), key=lambda g: g.intersection(h.poly).area + g.area * 1e-3, default=None)
         if shape is None or shape.area < h.poly.area + 20:
             continue
@@ -274,28 +277,32 @@ def before(h, wide, start=0.0):
     return Polygon([(h.x + d[0] * a - d[1] * b, h.z + d[1] * a + d[0] * b) for a, b in ((start, -wide), (60, -wide), (60, wide), (start, wide))])
 
 
+def garden_left(line, shape):
+    """Whether the garden lies on the left of its fence, as shapely counts it (south of a line that runs east)."""
+    p, q = line.interpolate(0.48, normalized=True), line.interpolate(0.52, normalized=True)
+    n = max(1e-6, p.distance(q))
+    return shape.contains(Point(p.x - (q.y - p.y) / n * 0.8, p.y + (q.x - p.x) / n * 0.8))
+
+
 def hedge_inside(style, line, shape):
     """A hedge grows behind the fence, on the side of the garden."""
     if 'hedge=' not in style or 'hedge_side=' in style:
         return style
-    p, q = line.interpolate(0.48, normalized=True), line.interpolate(0.52, normalized=True)
-    n = max(1e-6, p.distance(q))
-    left = Point(p.x - (q.y - p.y) / n * 0.8, p.y + (q.x - p.x) / n * 0.8)
-    return style + (' hedge_side=left' if shape.contains(left) else ' hedge_side=right')
+    return style + (' hedge_side=left' if garden_left(line, shape) else ' hedge_side=right')
 
 
 def front(scene, plot, fences, style, rng):
     """The front fence with its gates."""
     line, at = plot.front, 0.0
     style = hedge_inside(style, line, plot.shape)
-    height = None
+    inwards = 78 if garden_left(line, plot.shape) else -78
     for a, b, kind in [*plot.gates, (line.length, line.length, 'end')]:
         a = max(a, at)
         if a - at > 0.4:
             scene.fence(fences, substring(line, at, a), style, plot.house.id)
         if kind != 'end' and b > a + 0.4:
             p, q = line.interpolate(a), line.interpolate(min(b, line.length))
-            opened = 78 if kind == 'drive' and rng.random() < plot.house.spec.get('open', 0.3) else 0
+            opened = inwards if kind == 'drive' and rng.random() < plot.house.spec.get('open', 0.3) else 0
             if plot.house.spec.get('gates', True):
                 scene.fences.gate(fences, (p.x, p.y), (q.x, q.y), style, None, opened)
         at = max(at, b)

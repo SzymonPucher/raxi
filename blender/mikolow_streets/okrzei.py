@@ -29,12 +29,14 @@ GREEN_PICKETS = 'panel=Pickets:2f8f66 high=1.3 post=Plain:e6e6e0 step=2.4 green=
 GREEN_LATTICE = 'panel=Lattice:3f8f5a high=1.35 post=Plain:377d4f step=2.2 base=Concrete:aeaba2 low=0.2'
 WAVY_BARS = 'panel=BarsOrnate:5e4030 high=1.4 post=Plain:4e3426 step=2.4 base=Concrete:a7a49b low=0.5'
 RUSTY_MESH = 'panel=Mesh:7a5a44 high=1.3 post=Plain:6a4a38 step=2.5'
-PALISADE = 'panel=BarsSpear:1b1d20 high=1.35 post=Plain:1b1d20 step=2.4 base=Plaster:cdc6b6 low=0.4'
+PALISADE = 'panel=BarsSpear:1b1d20 high=1.75 post=Plain:1b1d20 step=2.4 base=Plaster:cdc6b6 low=0.5'
 BLOCK_PICKETS = 'panel=PicketsArch:4a3a34 high=1.65 post=SplitStone:cfc9ba step=2.6 wide=0.42 tall=1.75 cap=aaa496 base=SplitStone:cfc9ba low=0.45'
 OPENWORK = 'panel=Openwork:d5d2c8 high=1.4 post=Concrete:d8d5cb step=2.6 wide=0.3 tall=1.5 cap=c4c1b7 base=Concrete:cfccc2 low=0.2'
 GREEN_BARS_STONE = 'panel=Bars:2c4a3a high=1.5 post=Plain:2c4a3a step=2.4 base=SplitStone:a39b8b low=0.4 gate=BarsOrnate:24332b'
 WORN_PICKETS = 'panel=Pickets:857767 high=1.25 post=Brick:a4553f step=3.4 wide=0.45 tall=1.5 cap=7e4634 base=Concrete:aeaba2 low=0.15'
-BLACK_CURLS = 'panel=BarsOrnate:1f2124 high=1.5 post=Plain:1f2124 step=2.4 base=Brick:9a6352 low=0.35'
+BLACK_CURLS = 'panel=Bars:1f2124 high=1.5 post=Plain:1f2124 step=2.4 base=Brick:9a6352 low=0.35 gate=BarsOrnate:1f2124'
+CLARET_BOARDS = 'panel=Boards:6e3a2e high=1.45 post=Plain:5a3026 step=2.4 base=Concrete:aeaba2 low=0.25 hedge=4a6a34:1.9:0.12'
+BROWN_PICKETS = 'panel=Pickets:5a4034 high=1.4 post=Plain:4a3428 step=2.5 base=Concrete:aeaba2 low=0.2'
 DARK_PICKETS = 'panel=Pickets:3c4044 high=1.45 post=Plain:33373b step=2.5 base=Plaster:e4e2da low=0.35'
 GREEN_STEEL = 'panel=Mesh:3f9a6b high=1.45 post=Plain:3f9a6b step=2.6 gate=Bars:2f8f66 wide=0.12'
 GREY_WELDED = 'panel=Mesh:aeb2b2 high=1.25 post=Plain:9da1a1 step=2.5 base=Concrete:b0ada5 low=0.2'
@@ -65,43 +67,46 @@ LOOKS = {
     'aa34071a': dict(name='Okrzei flower kiosk', floors=1, storey=2.6, wall='Boards:5a3c28', roof='gable', pitch=32, roof_look='RoofTile:7c3a36', win='B', front='Hh', side='', back='', plinth=0.15, chimneys=0, plot=False, canopy=None, over=0.6,
                      extras=[lettering('front', 'KWIATY', 0.5, 2.0, 2.2)]),
     'okrzei14': dict(name='Okrzei 14a', floors=3, storey=3.5, wall='Pebble:a8a090', win='B', edge='4a4846', over=0.04, edge_height=0.18, plinth=0.3, front='', side='', back='WWW/WWW/...', chimneys=0, hatch=False, fence=PALISADE, sides='none', drive='none', path='none', reach=16,
-                     plants='cone*2 ball*4 shrub*6 spruce@0.6*2', extras=[panes('WinB1', 0.85, 1.5, ((217.0, 31.6), (218.2, 31.6)), (1.3, 4.7))]),
-    'okrzei14h': dict(name='Okrzei 14a hall', floors=2, storey=2.95, wall='Pebble:a8a090', win='B', edge='4a4846', over=0.04, edge_height=0.18, plinth=0.3, front='', side='', back='WWWW/WWWW', chimneys=0, hatch=False, fence=PALISADE, sides='none', drive='Pavers:a9a396', drive_to=(225.6, 36.5),
+                     plants='cone*2 ball*4 shrub*6 spruce@0.6*2', extras=[panes('WinW1', 0.85, 1.5, ((217.0, 31.6), (218.2, 31.6)), (1.3, 4.7))]),
+    'okrzei14h': dict(name='Okrzei 14a hall', face=22, floors=2, storey=2.95, wall='Pebble:a8a090', win='B', edge='4a4846', over=0.04, edge_height=0.18, plinth=0.3, front='', side='', back='WWWW/WWWW', chimneys=0, hatch=False, fence=PALISADE, sides='none', drive='Pavers:a9a396', drive_to=(225.6, 36.5),
                       drive_wide=4.6, path='none', reach=16, plants='ball*3 shrub*3', patches=[('Pavers:a9a396', [(219.5, 20), (247, 28), (236, 44), (222, 38)])], extras=[panes('Shop', 1.9, 2.5, ((222.7, 37.4), (224.7, 37.8), (226.5, 37.9)), (0.1,))]),
-    '6dbba05e': dict(OLD_WALLS, name='Okrzei 14', floors=3, wall='Brick:a5523c', roof='gable', pitch=32, roof_look='RoofTile:6e4438', win='W', arches='Brick:7a3a2c', corners='Concrete:d8d2c6', front='ahHahDa/aaaaaaa/aaaaaaa', side='a.a/a.a/a.a', back='aadaa/aaaaa/aaaaa', over=0.35,
-                     extras=[patch('left', 'Plaster:ebe6d8', 0, 1, -0.6, 5.4), lettering('front', 'SKLEP', 0.36, 3.05, 2.2)]),
-    '5ef04d2c': dict(OLD_WALLS, name='Okrzei 16', floors=2.6, wall='Brick:7d4034', win='B', roof='gable', pitch=36, roof_look='RoofTile:4f3f3a', arches='Brick:5a2e25', bands=[(3.15, 3.4, 'Brick:9a5a44'), (6.4, 6.65, 'Brick:9a5a44')], front='aaDhh/aaaaa', side='aaaa/aaaa', back='aaa/aaa', over=0.35,
-                     extras=[lettering('front', 'BARBER', 0.5, 3.0, 2.2)]),
+    '6dbba05e': dict(OLD_WALLS, name='Okrzei 14', floors=3, wall='Brick:a5523c', roof='gable', pitch=32, roof_look='RoofTile:6e4438', win='W', arches='Brick:7a3a2c', corners='Concrete:d8d2c6', front='ahHahDa/aaaaaaa/aaaaaaa', left='', right='a.a/a.a/a.a', back='aadaa/aaaaa/aaaaa', over=0.35,
+                     extras=[patch('left', 'Plaster:ebe6d8', 0, 1, -0.6, 5.4), windows('left', 'WinW1', [(0.5, 0.5, 0.5, 4.5), (0.86, 0.5, 0.5, 4.5), (0.7, 1.1, 0.8, 3.4)]), lettering('front', 'SKLEP', 0.36, 3.05, 2.2)]),
+    '5ef04d2c': dict(OLD_WALLS, name='Okrzei 16', floors=2.6, wall='Brick:7d4034', win='B', roof='gable', pitch=36, roof_look='RoofTile:4f3f3a', arches='Brick:5a2e25', bands=[(3.15, 3.4, 'Brick:9a5a44'), (6.4, 6.65, 'Brick:9a5a44')], front='aaDhh/aaaaa', left='aaaa/aaaa', right='', right_wall='Brick:b0704c', back='aaa/aaa', over=0.35,
+                     extras=[lettering('front', 'BARBER', 0.5, 3.0, 2.2), patch('right', 'Plaster:b98a74', 0.4, 1, -0.6, 1.3)]),
     'bb405fd4': {**OLD_WALLS, 'name': 'Okrzei 16 rear', 'floors': 2, 'wall': '8a4442', 'roof': 'mono', 'pitch': 9, 'roof_look': 'RoofSheet:4a4442', 'win': 'W', 'front': 'dw/ww', 'side': 'w/w', 'chimneys': 1},
-    '087ee1a9': dict(OLD_WALLS, name='Okrzei 18', floors=2.6, storey=3.2, wall='Brick:7c423b', win='A', roof='gable', pitch=30, roof_look='RoofTile:5a4038', arches='Brick:5e322c', arch_floors=(0,), front='ww.Dw/wwwww', side='w.w.w/w.w.w', back='www/www', over=0.35,
-                     extras=[lettering('front', 'APARATY SŁUCHOWE', 0.3, 2.85, 4.4), bay('right', 0.56, 0.97, 3.0, 6.1, 1.0, 'Brick:7c423b')]),
-    '9f9254ed': dict(OLD_WALLS, name='Okrzei 20', floors=2.5, storey=3.6, wall='Brick:a5563f', ground_floor='SplitStone:c3baa8', left_wall='Brick:ab6843', win='B', roof='gable', pitch=33, roof_look='RoofTile:5e4238', arches='Brick:7e3a2a', front='DaaaHa/aaaaaa', left='', right='aa.aa/aa.aa',
-                     back='aaaa/aaaa', over=0.35, extras=[patch('left', 'Concrete:a58a72', 0.35, 1, -0.6, 1.5), lettering('right', 'APTEKA', 0.7, 3.6, 4.6)]),
+    '087ee1a9': dict(OLD_WALLS, name='Okrzei 18', floors=2.6, storey=3.2, wall='Brick:7c423b', win='A', roof='gable', pitch=30, roof_look='RoofTile:5a4038', arches='Brick:5e322c', arch_floors=(0,), front='dww.ww/wwwwww', side='w.w.w/w.w.w', back='www/www', over=0.35,
+                     extras=[lettering('front', 'APARATY SŁUCHOWE', 0.52, 2.85, 5.2), bay('left', 0.03, 0.45, 3.0, 6.1, 1.0, 'Brick:7c423b')]),
+    '9f9254ed': dict(OLD_WALLS, name='Okrzei 20', floors=2.5, storey=3.4, wall='Brick:a5563f', plinth=2.0, plinth_look='SplitStone:c3baa8', left_wall='Brick:ab6843', win='B', roof='gable', pitch=33, roof_look='RoofTile:5e4238', arches='Brick:7e3a2a', bands=[(-0.12, 0.08, 'Concrete:b9ae9a'), (3.1, 3.3, 'Brick:8a4634')],
+                     front='aaDaaa/aaaaaa', left='', right='aa.aa/aa.aa', back='aaaa/aaaa', over=0.35, door='wood',
+                     extras=[patch('left', 'Concrete:a58a72', 0.35, 1, -2.2, 0), lettering('right', 'APTEKA', 0.7, 3.05, 4.6), windows('front', 'WinB1', [(0.083, 0.95, 0.95, -1.5), (0.25, 0.95, 0.95, -1.5), (0.583, 0.95, 0.95, -1.5), (0.75, 0.95, 0.95, -1.5)]),
+                             windows('right', 'WinB1', [(k, 0.95, 0.8, -1.4) for k in (0.1, 0.3, 0.7, 0.9)])]),
     'a7bb2032': {**OLD_WALLS, 'name': 'Okrzei rear hall', 'floors': 1, 'storey': 4.0, 'wall': 'c9c1b0', 'front': 'S.G.S.S', 'back': 'SSSS', 'side': 'S', 'roof': 'mono', 'pitch': 5, 'roof_look': 'Felt:63615f', 'garage': '6a5a4c', 'chimneys': 0},
     'd48a7eef': {**OLD_WALLS, 'name': 'Okrzei rear house', 'floors': 1, 'storey': 3.4, 'wall': 'Brick:9c6a52', 'front': 'wdww', 'back': 'www', 'side': 'w', 'roof': 'gable', 'pitch': 28, 'roof_look': 'RoofTile:6a4236', 'chimneys': 1},
     '2edbf6f7': dict(name='Presbytery', floors=2, storey=3.2, wall='e9dfc6', roof='hip', pitch=30, roof_look='RoofTile:7a4a3c', win='W', front='wwwdwww/wwwwwww', side='w.w.w/w.w.w', back='wwwwwww/wwwwwww', trim='f0ece0', chimneys=3, over=0.5,
                      fence='panel=BarsSpear:26282a high=1.4 post=Plaster:e6dcc2 step=3 wide=0.4 tall=1.55 cap=b9ae98 base=Plaster:e6dcc2 low=0.5', plants='maple oak spruce*2 fruit*3 bush*4 roses*4', reach=16),
     '49e4c1c8': dict(OLD_WALLS, name='Wyszyńskiego 1', floors=2.6, wall='Brick:9c513c', plinth=0.8, plinth_look='Concrete:5e6270', win='W', roof='gable', pitch=34, roof_look='RoofTile:5e4238', trim='d5cbb2', heads='d5cbb2', front='aaaDa/aaaaa', side='a.a.a/a.a.a', back='aaa/aaa', over=0.35,
                      extras=[lettering('front', 'USŁUGI POGRZEBOWE', 0.32, 2.75, 5.0)]),
-    '5f98def3': dict(name='Wyszyńskiego 3', floors=2, storey=3.0, wall='ebdfc4', roof='gable', pitch=36, roof_look='RoofTile:6e4838', win='W', front='wHw/www', side='ww/ww', back='wdw/www', plants='shrub*3 roses*2 thuja*2', fence='none', fence_side=BLOCK_PICKETS, sides='none',
+    '5f98def3': dict(name='Wyszyńskiego 3', floors=2, storey=3.0, wall='ebdfc4', roof='gable', pitch=36, roof_look='RoofTile:6e4838', win='W', front='wHw/www', side='ww/ww', back='wdw/www', plants='shrub*3 roses*2 thuja*2', fence='none', fence_side=BLOCK_PICKETS, sides='none', drive='none', path='none',
                      extras=[lettering('front', 'APTEKA', 0.5, 2.6, 2.8)]),
     'c2afad49': dict(name='Wyszyńskiego 5', floors=2.5, storey=3.0, wall='d6d1c6', left_wall='77747f', right_wall='77747f', back_wall='77747f', roof='gable', pitch=40, roof_look='RoofTile:5a463e', win='W', front='wwdw/wwww', side='', back='',
                      plants='shrub*3 bush*2 fruit', fence=BLOCK_PICKETS),
     'f7585063': dict(name='Wyszyńskiego 7', floors=2, wall='eeebe4', ground_floor='Brick:a5614a', roof='gable', pitch=38, roof_look='RoofTile:6a4238', win='B', front='wdw/www', side='ww/ww', plants='fruit*2 thuja*3 shrub*3', fence=BLOCK_PICKETS),
     '6a763c4b': dict(name='Wyszyńskiego 9', floors=2, wall='e3d9c2', roof='hip', pitch=28, roof_look='RoofTile:6a4238', win='W', front='wdw/www', side='ww/ww', plants='fruit*3 thuja*2 shrub*3', fence=BLOCK_PICKETS),
     'edf3db6e': dict(name='Wyszyńskiego garages', floors=1, storey=2.6, wall='c9c2b2', front='g.g.g.g', side='', back='', edge='5a4a40', plinth=0.05, chimneys=0, plot=False, canopy=None, garage='6a4a38'),
-    'b2d1d002': dict(name='Okrzei 28', floors=2, storey=3.0, wall='ebe3cf', roof='hip', pitch=27, roof_look='RoofTile:7a4638', win='B', fronts=('hHh/.b.', 'wd/ww'), side='w.w/w.w', back='www/www', rail_look='Plaster:e2dccb', fence='none', sides='none', drive='none', path='none',
-                     yard='Pavers:a39e94', yard_wide=11, door='white', plants='tall_thuja@1.3*3 roses*2 shrub*3 fruit*2 spruce', chimneys=2, extras=[section(1, 'Brick:c08a76'), lettering('front', 'APTEKA', 0.82, 2.65, 2.0)]),
-    '43273f54': dict(OLD_WALLS, name='Okrzei 32', floors=3, storey=2.95, wall='e0e3e8', win='B', roof='gable', pitch=34, roof_look='RoofTile:5e4438', bands=[(2.95, 3.12, 'c3c8d0')], front='ww.dww/wwwwww/wwwwww', left='', right='w.w/w.w/w.w', back='wwww/wwww/wwww', door='dark',
+    'b2d1d002': dict(name='Okrzei 28', floors=2, storey=3.0, wall='ebe3cf', roof='hip', pitch=27, roof_look='RoofTile:7a4638', win='B', fronts=('HDh../.bb.', 'wd/ww'), side='w.w/w.w', back='www/www', rail_look='Railing:5a4634', flowers='7f9a5a', fence='none', sides='none', drive='none', path='none',
+                     yard='Pavers:a39e94', yard_wide=11, door='white', plants='tall_thuja@1.3*3 roses*2 shrub*3 fruit*2 spruce', chimneys=2, extras=[section(1, 'Brick:c08a76'), lettering('front', 'KWIATY', 0.81, 1.75, 2.0)]),
+    '43273f54': dict(OLD_WALLS, name='Okrzei 32', lawn=None, floors=3, storey=2.95, wall='e0e3e8', win='B', roof='gable', pitch=34, roof_look='RoofTile:5e4438', bands=[(2.95, 3.12, 'c3c8d0')], front='ww.dww/wwwwww/wwwwww', left='', right='w.w/w.w/w.w', back='wwww/wwww/wwww', door='dark',
                      trim='eef0f3', over=0.4, extras=[lettering('front', 'FRYZJER', 0.88, 2.35, 1.6)]),
-    '6a65a976': dict(OLD_WALLS, name='Okrzei 33', floors=3.4, storey=3.1, wall='Plaster:857d6e', right_wall='9f9686', win='W', roof='gable', pitch=30, roof_look='RoofTile:544a46', front='dwhhH/wwWww/wwWww', left='w.w/w.w/w.w', right='', back='www/www/www', over=0.35, plinth=0.6,
+    '6a65a976': dict(OLD_WALLS, name='Okrzei 33', floors=3.4, storey=3.1, wall='Plaster:857d6e', right_wall='c4b9a6', win='W', roof='gable', pitch=30, roof_look='RoofTile:544a46', front='dwhhH/wwWww/wwWww', left='w.w/w.w/w.w', right='', back='www/www/www', over=0.35, plinth=0.6,
                      door='dark', extras=[patch('front', 'Plain:46536e', 0.36, 1.0, 0, 3.0), lettering('front', 'MARKET', 0.55, 2.45, 2.2)]),
-    'bd21cf1c': dict(OLD_WALLS, name='Podleska 1', floors=3, storey=3.2, wall='Brick:a0583f', ground_floor='e8e5de', win='W', edge='4a4442', over=0.25, front='hHhdh/wbwbw/wbwbw', side='n.n/n.n/n.n', back='www/www/www', rail_look='Railing:26282a', heads='Brick:7e4634'),
+    'bd21cf1c': dict(OLD_WALLS, name='Podleska 1', floors=4, storey=3.0, wall='Brick:a0583f', win='W', edge='4a4442', over=0.25, front='.hH.w.w.w/.bb.w.w.w/.bb.w.w.w/.ww.w.w.w', left='', right='w.w/w.w/w.w/w.w', back='www/www/www/www', rail_look='Railing:26282a', flowers='8fa468', face=141,
+                     extras=[patch('front', 'Plaster:e4e0d6', 0, 0.42, -0.6, 11.6)]),
     # Between Podleska and the blocks of os. Kochanowskiego
-    'ef108ff4': dict(name='Okrzei 35', floors=3, storey=2.7, wall='f0eade', win='B', front='gdw/bww/bww', side='w.w/w.w/w.w', back='www/www/www', edge='4a3a30', over=0.15, rail_look='Boards:6a4632', garage='6a4636', fence=CLARET_WAVES,
-                     drive='Pavers:9d988e', plants='willow@0.7 spruce@1.1 shrub*4 bush*2'),
-    'ee93e819': dict(name='Okrzei 37', floors=2, storey=2.85, plinth=1.7, wall='efefec', win='B', front='w.d.bw/w.z.bw', side='w.w/w.w', back='wwww/wwww', edge='4a3a30', over=0.7, soffit='5a4636', plinth_look='Plaster:d9d7d1',
-                     extras=[patch('front', 'Plaster:a99f8c', 0.5, 1.0, -1.9), patch('left', 'Plaster:a99f8c', 0, 1, -1.9), round_balconies(479.6, 106.9, (0, 1))], rail_look='Plaster:b5ab99', fence=WORN_PICKETS, drive='Pavers:9d988e',
+    'ef108ff4': dict(name='Okrzei 35', floors=3, storey=2.7, wall='f0eade', win='B', front='gdw/bww/bww', side='w.w/w.w/w.w', back='www/www/www', edge='4a3a30', over=0.15, rail_look='Boards:6a4632', garage='6a4636', fence=CLARET_WAVES, fence_side=CLARET_BOARDS, open=0,
+                     drive='Pavers:9d988e', plants='spruce@0.7 shrub*4 bush@1.4*5'),
+    'ee93e819': dict(name='Okrzei 37', push=3.0, floors=2, storey=2.85, plinth=1.7, wall='efefec', win='B', front='w.d.bw/w.z.bw', side='w.w/w.w', back='wwww/wwww', edge='4a3a30', over=0.7, soffit='5a4636', plinth_look='Plaster:d9d7d1',
+                     extras=[patch('front', 'Plaster:a99f8c', 0.5, 1.0, -1.9), round_balconies(479.6, 106.9, (0, 1), 1.8, 'd9dad6')], rail_look='Plaster:b5ab99', door_low=True, fence=WORN_PICKETS, drive='Pavers:9d988e',
                      plants='spruce@0.8 fruit*2 shrub*4 bush*2', chimneys=2),
     'bdb3dfc5': dict(name='Okrzei 40', floors=1, storey=3.0, plinth=1.5, wall='e9e0d2', plinth_look='Brick:9a6352', roof='gable', pitch=20, over=0.75, roof_look='RoofTile:3f3b3a', edge='34302e', win='B', front='.d.', side='w.w', back='wwww', steps='none', canopy=None,
                      extras=[side_steps(0.5, -1), windows('front', 'WinB1', [(0.12, 0.95, 1.45, 0.95), (0.27, 0.95, 1.45, 0.95), (0.71, 0.95, 1.45, 0.95), (0.86, 0.95, 1.45, 0.95), (0.71, 0.8, 0.5, -0.95), (0.86, 0.8, 0.5, -0.95), (0.12, 0.8, 0.5, -0.95)]),
@@ -111,7 +116,7 @@ LOOKS = {
     'dbabaac1': dict(name='Okrzei 39 rear', floors=2, wall='e6e2d8', win='W', front='ww/ww', side='w/w', edge='4a4440', chimneys=1, plot=False),
     'd6e3a38f': dict(name='Okrzei 39 garage', floors=1, storey=2.5, wall='d9d2c2', roof='gable', pitch=28, roof_look='RoofTile:7a4638', front='g', side='', back='', garage='6a4a38', chimneys=0, plot=False, plinth=0.05, canopy=None),
     '5421deea': dict(name='Okrzei 36', floors=1, storey=3.0, wall='Brick:a0644e', roof='mono', pitch=8, roof_look='Felt:63615f', front='gdw', side='', back='n', garage='5a3c2c', garage_boards=True, chimneys=0, plot=False, canopy=None),
-    'd28c740f': {**COTTAGE, 'name': 'Okrzei 42', 'fence': 'panel=Pickets:7d7264 high=1.2 post=Concrete:a9a69d step=2.6 wide=0.12'},
+    'd28c740f': {**COTTAGE, 'name': 'Okrzei 42', 'fence': 'panel=Pickets:7d7264 high=1.2 post=Concrete:a9a69d step=2.6 wide=0.12', 'open': 0},
     'd5a7a88c': {**COTTAGE, 'name': 'Okrzei 44', 'wall': 'Plaster:c9bfa8', 'roof_look': 'RoofTile:5e463c', 'fence': 'panel=Pickets:7d7264 high=1.2 post=Concrete:a9a69d step=2.6 wide=0.12'},
     '00632257': dict(name='Okrzei 46', floors=3, storey=2.75, wall='Brick:9a5a45', win='W', bands=[(7.75, 8.2, 'Brick:b0705a')], front='wd/ww/ss', side='w.w/w.w/s.s', back='ww/ww/ss', edge='5a4a40', over=0.22, fence=GREEN_MESH, plants='flowers*4 roses*3 fir shrub*3 fruit*2',
                      drive='Pavers:9d988e'),
@@ -132,49 +137,49 @@ LOOKS = {
                  'rail_look': 'Panel:58b083'},
     '6ab54819': {**BLOCK, 'name': 'Os. Kochanowskiego 12a', 'wall': 'e9e4d2', 'front': 'wbdwbwbdwbw/wbzwbwbzwbw/wbzwbwbzwbw/wbzwbwbzwbw', 'back': 'wwwwwwwwww/wwwwwwwwww/wwwwwwwwww/wwwwwwwwww', 'side': '.w./.w./.w./.w.', 'rail_look': 'Panel:58b083'},
     'd136d3d5': dict(name='Okrzei 48', floors=2, storey=3.0, wall='eae6da', win='B', front='wdw/www', side='w.w/w.w', back='www/www', edge='5a524a', over=0.15, canopy='3a3c3e', fence=OPENWORK, sides='none', drive='Pavers:a79a90', plants='spruce@1.1*2 shrub*3 bush*2', chimneys=2),
-    '0344e520': dict(name='Okrzei 52', floors=3, storey=3.0, wall='Plaster:cbbfa8', win='B', front='wwdwd/wwbww/wwwww', side='w.w/w.w/w.w', back='wwwww/wwwww/wwwww', edge='5a524a', over=0.15, canopy=None, rail_look='Railing:4a4d50', fence='none', drive='none', path='none',
-                     plants='shrub*2 bush*2', chimneys=3, yard='Pavers:9f9b92', yard_wide=9, extras=[ivy('front', 0.3, '7d7a3c'), awning('front', 0.7, 1.0, 'RoofSheet:4a5862', 2.55, 1.9)]),
+    '0344e520': dict(name='Okrzei 52', floors=3, storey=3.0, wall='Plaster:d8d0bc', win='B', door_low=True, plinth=0.6, front='wwdwd/wwbww/wwwww', side='w.w/w.w/w.w', back='wwwww/wwwww/wwwww', edge='5a524a', over=0.15, canopy=None, rail_look='Railing:4a4d50', fence='none', drive='none', path='none',
+                     plants='shrub*2 bush*2', chimneys=3, yard='Pavers:9f9b92', yard_wide=9, extras=[ivy('front', 0.27, '6f8040', 3.6), ivy('front', 0.13, '9c5038', 5.4), patch('front', 'Plaster:e4d6a8', 0.42, 0.66, -0.6, 2.75), awning('front', 0.7, 1.0, 'RoofSheet:4a5862', 2.55, 1.9)]),
     'df5852cf': dict(name='Okrzei 48A', floors=1, storey=4.4, wall='c9c4b8', front='S.G.S', side='S.S', back='S.S', edge='6d7375', over=0.1, garage='7d8082', garage_wide=True, chimneys=0, plot=False, roof_look='Felt:6f7070', canopy=None,
                      extras=[lettering('left', 'WARSZTAT', 0.5, 3.2, 3.6)]),
-    '502f420f': dict(name='Okrzei 58', floors=3, storey=2.7, wall='Brick:92594a', win='W', front='wd./w.w/w..', side='w.w/w.w/w.w', back='www/www/www', edge='4a403a', over=0.15, fence=RUSTY_MESH, drive='Pavers:a5796a', plants='shrub*4 fruit*2 bush', chimneys=1),
+    '502f420f': dict(name='Okrzei 58', floors=3, storey=2.55, wall='Brick:92594a', win='W', front='wd./w.w/s.s', side='w.w/w.w/w.w', back='www/www/www', edge='4a403a', over=0.15, fence=RUSTY_MESH, drive='Pavers:a5796a', plants='shrub*4 fruit*2 bush', chimneys=1),
     '5972a242': dict(name='Okrzei 60', floors=3, storey=2.7, wall='Plaster:a9a79b', win='W', front='w.ws/w.wn/w.wn', side='w.w/w.w/w.w', back='www/www/www', edge='5a5754', over=0.15, fence=RUSTY_MESH, drive='Pavers:a5796a', plants='shrub*4 roses*2 fruit*2', chimneys=1),
     '3874f49e': dict(name='Okrzei 62', floors=3, storey=2.7, wall='Brick:9c614e', win='W', front='wdw/w.w/w.w', side='w.w/w.w/w.w', back='www/www/www', edge='4a403a', over=0.15, fence=RUSTY_MESH, drive='Pavers:a5796a', plants='shrub*4 fruit*2 bush', chimneys=1),
     'b9ecc7b2': dict(name='Okrzei 64', floors=2, storey=2.85, plinth=1.7, plinth_look='Pebble:b7ab95', wall='Pebble:b7ab95', win='W', roof='hip', pitch=14, roof_look='RoofSheet:5a463a', soffit='6a5040', over=1.0, front='.g.w./.w.w.', left='.w.w/.w.w', right='w.w/w.w', back='www/www', garage='6a4636',
-                     fence=STONE_SLATS, fence_side='hedge=3f5f33:2.5:0.05 base=Concrete:b3b1ab low=0.4', drive='Pavers:9d988e', plants='ball*3 shrub*3 fruit*2', edge='4a382e', face=0, extras=[windows('front', 'WinW2', [(0.3, 1.5, 1.45, 0.88)])]),
-    '5ea61f4a': dict(name='Okrzei 47', floors=2, wall='f1f0ec', win='W', front='wdww/wbbw', side='w.w/w.w', back='wwww/wwww', edge='5a5a58', over=0.1, rail_look='RailingOrnate:eceae4', fence=GREEN_BARS_STONE + ' hedge=8c9a48:1.85', drive='Pavers:a39e94', plants='ball*4 roses*3 shrub*3 fruit*2'),
-    '5c44f77c': dict(name='Okrzei 49', floors=2, wall='e6e0d0', win='B', front='wdww/wwbw', side='w.w/w.w', back='wwww/wwww', edge='4a3a30', over=0.3, fence=STONE_BOARDS, drive='Pavers:a39e94', plants='tall_thuja@1.4*2 pine*2 shrub*2 bush*2'),
+                     fence=STONE_SLATS, fence_side='hedge=3f5f33:2.5:0.05 base=Concrete:b3b1ab low=0.4', drive='Pavers:9d988e', open=0, plants='ball*3 shrub*3 fruit*2', edge='4a382e', face=0, extras=[windows('front', 'WinW2', [(0.3, 1.5, 1.45, 0.88)])]),
+    '5ea61f4a': dict(name='Okrzei 47', floors=2, wall='f1f0ec', win='W', front='wdww/wbbw', side='w.w/w.w', back='wwww/wwww', edge='5a5a58', over=0.1, rail_look='RailingOrnate:eceae4', fence=GREEN_BARS_STONE + ' hedge=8c9a48:1.85', open=0, drive='Pavers:a39e94', plants='ball*4 roses*3 shrub*3 fruit*2'),
+    '5c44f77c': dict(name='Okrzei 49', floors=2, wall='e6e0d0', win='B', front='wdww/wwbw', side='w.w/w.w', back='wwww/wwww', edge='4a3a30', over=0.3, fence=STONE_BOARDS, open=0, drive='Pavers:a39e94', plants='tall_thuja@1.4*2 shrub*2 bush*2'),
     # The branch to the south and the eastern part
     'bae5bf97': dict(name='Okrzei 66', floors=3, storey=2.7, wall='Brick:b98d7a', win='W', roof='gable', pitch=17, roof_look='RoofSheet:4e3a32', front='w.w/w.w/s.s', side='w.w/w.w/s.s', back='www/www/www', edge='5a4032', over=0.45, fence=GREEN_STEEL, drive='Slabs:a19d94', drive_to=(777, 205.6),
                      drive_wide=4.4, path='none', open=0, plants='fruit*3 bush*3 shrub*3', face=270),
     '36f82f58': dict(name='Okrzei 66 garage', floors=1, storey=2.5, wall='2f7f5c', front='g', side='', back='', garage='6a4a38', edge='4a3a30', face=270, plinth=0.03, chimneys=0, plot=False, canopy=None),
     '4fc27220': dict(name='Okrzei 66 garage south', floors=1, storey=2.5, wall='2f7f5c', front='g', side='', back='', garage='6a4a38', edge='4a3a30', face=270, plinth=0.03, chimneys=0, plot=False, canopy=None),
     '3b024753': dict(name='Okrzei 64A', floors=1.6, storey=2.9, wall='efe3b8', roof='gable', pitch=40, roof_look='RoofTile:5e4438', win='B', front='gd/bb', side='ww', back='wbw', roof_back='k.k', garage='7a5038', rail_look='Boards:3c2c26', edge='4a3428', soffit='7a5a44', over=0.9, fence='none',
-                     yard='Pavers:8f8f8c', drive='none', path='none', plants='thuja@1.2*5 ball*2 shrub*2', face=90),
-    '9f2829d2': dict(name='Okrzei 70', floors=2, wall='Pebble:9d9b93', win='W', trim='e6e4de', front='wdw/www', side='w.w/w.w', edge='3a302a', over=0.2, fence=GREY_WELDED, plants='bush*4 shrub*6 fruit*2', drive='Pavers:9d988e', face=270),
+                     yard='Pavers:8f8f8c', yard_wide=4.6, drive='none', path='none', plants='thuja@1.2*5 ball*2 shrub*2', face=90),
+    '9f2829d2': dict(name='Okrzei 70', floors=2, wall='Pebble:b0a48e', win='W', trim='e6e4de', front='wdw/www', side='w.w/w.w', edge='3a302a', over=0.2, fence=GREY_WELDED, plants='bush*3 shrub*4', border=0.15, drive='Pavers:9d988e', face=270),
     '0d62defa': dict(name='Okrzei 70 annex', floors=2, wall='9aa4b0', win='W', front='w/w', side='w/w', edge='3a302a', chimneys=0, plot=False),
     '857be8fa': dict(name='Okrzei 70 porch', floors=1, storey=2.7, wall='9aa4b0', win='W', front='ww', side='', edge='3a302a', chimneys=0, plot=False),
     'e84355cc': dict(name='Okrzei 70 garage', floors=1, storey=2.5, wall='b5b1a6', front='g', side='', back='', garage='7d8082', edge='3a302a', face=270, plinth=0.03, chimneys=0, plot=False, canopy=None),
     '9fcb15f4': dict(name='Okrzei 61', floors=1, storey=2.7, wall='ead9cd', roof='gable', pitch=33, roof_look='RoofTile:3f6b4e', win='B', front='w.w.', side='w.w', back='wwww', roof_front='kkk..', edge='4a5a48', soffit='6a4a36', plinth=0.25, canopy=None, chimneys=1, chimney='Plaster:e6e3dc',
-                     fence='none', sides='none', drive='none', path='none', yard=SETTS, plants='ball*3 flowers*3', over=1.0, gutter='3f5a46'),
+                     fence='none', sides='none', drive='none', path='none', yard=SETTS, yard_wide=9.6, plants='ball*3 flowers*3', over=1.0, gutter='3f5a46'),
     'b6e94ef3': dict(name='Okrzei 61 west wing', floors=1, storey=3.0, wall='e9decc', roof='skirt', roof_look='RoofTile:3f6b4e', skirt_height=1.1, win='B', front='ww', side='w', chimneys=0, plot=False),
     'c5200f5b': dict(name='Okrzei 61 east wing', floors=1, storey=2.0, wall='ead9cd', roof='mono', fall='front', pitch=17, roof_look='RoofTile:3f6b4e', win='B', front='', side='w', back='', edge='4a5a48', soffit='6a4a36', plinth=0.1, over=0.5, over_end=0.25, chimneys=0, plot=False, canopy=None),
     '4f4dd5e9': dict(name='Okrzei 72', floors=2, wall='Brick:84523f', win='W', front='...../.....', side='w.w/w.w', roof='gable', pitch=30, over=0.6, roof_look='RoofTile:4e3c36', edge='3a2e28', extras=[ivy('front', 0.64, '4f6e33')], fence=GREEN_LATTICE, plants='fruit*2 bush*4', drive='Pavers:9d988e', chimneys=1),
     '059e71a7': dict(name='Okrzei 72 shed', floors=1, storey=2.8, wall='Brick:8e5a46', roof='mono', pitch=8, roof_look='Felt:5f5d5a', front='d', side='n', back='', chimneys=0, plot=False, canopy=None),
     'af673d39': dict(name='Okrzei 72 garages', floors=1, storey=2.8, wall='Brick:8e5a46', front='gg', side='', back='', garage='5a4032', garage_boards=True, edge='4a3a30', chimneys=0, plot=False, canopy=None, plinth=0.05),
-    '33a70f8c': dict(name='Okrzei 65', floors=2, wall='f1eee4', win='B', front='wdw/wbw', side='w.w/w.w', back='www/www', edge='4a4440', over=0.12, plinth_look='Concrete:8f8f8c', fence=PINK_STONE_CURLS, drive='Pavers:a39e94', plants='ball*6 roses*3 cone*3 fruit*2'),
+    '33a70f8c': dict(name='Okrzei 65', ground=[(848.6, 128), (896, 138), (886, 179), (884, 199), (842, 190), (843, 177)], floors=2, wall='f1eee4', win='B', front='wdw/wbw', side='w.w/w.w', back='www/www', edge='4a4440', over=0.12, plinth_look='Concrete:8f8f8c', fence=PINK_STONE_CURLS, drive='Pavers:a39e94', plants='ball*6 roses*3 cone*3 fruit*2'),
     'a8ba1848': dict(name='Okrzei 65 porch', floors=1, storey=2.9, wall='e9dfc6', win='B', front='W', side='w', edge='4a4440', chimneys=0, plot=False),
     'fdae0fef': dict(name='Okrzei 74', floors=2, storey=2.95, plinth=1.7, wall='97ab5c', plinth_look='Plaster:7f8f50', win='W', front='wn/wn', side='w.w/w.w', back='ww/ww', edge='e6e4c8', edge_height=0.35, over=0.1, extras=[patch('front', 'Plaster:eae8cc', 0.1, 0.4), patch('front', 'Plaster:eae8cc', 0.64, 0.86)],
-                     fence='panel=Pickets:5a3c2c high=1.25 post=Brick:a4553f step=2.7 wide=0.4 tall=1.4 cap=7e4634 base=Concrete:aeaba2 low=0.3 gate=BarsOrnate:1f2226', plants='fruit*2 bush*3 roses*2', drive='Pavers:9d988e', canopy=None),
+                     fence='panel=Pickets:5a3c2c high=1.25 post=Brick:a4553f step=2.7 wide=0.4 tall=1.4 cap=7e4634 base=Concrete:aeaba2 low=0.3 gate=BarsOrnate:1f2226', plants='fruit*3 bush@1.3*8 roses*2 thicket*2', drive='Pavers:9d988e', canopy=None),
     '451a3c18': dict(name='Okrzei 74 annex', floors=1, storey=2.7, wall='97ab5c', win='W', front='', side='w', back='w', edge='e6e4c8', chimneys=0, plot=False),
     '199cc9a6': dict(name='Okrzei 76', floors=1, storey=3.1, plinth=1.8, wall='Pebble:a39d92', plinth_look='Pebble:9a9488', win='W', front='g.', side='w.w', back='www', edge='4a4440', over=0.1, garage='6e2f2c', extras=[windows('front', 'WinW2', [(0.52, 1.5, 1.4, 0.95), (0.75, 1.5, 1.4, 0.95)]), side_fins()],
                      fence='panel=Pickets:5a4032 high=1.3 post=Plain:4a3428 step=2.5 base=SplitStone:c9bd96 low=0.35', plants='fruit*3 roses*3 shrub*3 bush', drive='Slabs:9d988e'),
-    '5c2e94d2': dict(name='Okrzei 78', floors=2, wall='dcd8cc', win='W', front='wdw/w.w', side='w.w/w.w', back='ww/ww', edge='e4e0d4', over=0.12, fence='panel=Bars:4a3a30 high=1.6 post=Plain:4a3a30 step=2.4 base=Concrete:b8b3a5 low=0.65', plants='shrub*3 roses*2', drive='Pavers:9d988e'),
-    '2a4132f6': dict(name='Okrzei 69', floors=2, wall='cdbfa4', win='B', front='wdw/wbw', side='w.w/w.w', back='ww/ww', edge='4a3a30', over=0.2, canopy='RoofTile:7a4638', fence=PINK_STONE_CURLS + ' hedge=a5a03c:1.3', plants='ball*6 cone*3 roses*2 fruit*2', drive='Pavers:a39e94'),
+    '5c2e94d2': dict(name='Okrzei 78', floors=2, wall='dcd8cc', win='W', front='wdw/w.w', side='w.w/w.w', back='ww/ww', edge='e4e0d4', over=0.12, fence='panel=Bars:4a3a30 high=1.6 post=Plain:4a3a30 step=2.4 base=Concrete:b8b3a5 low=0.65', path='none', plants='shrub*2', border=0.1, drive='Pavers:9d988e'),
+    '2a4132f6': dict(name='Okrzei 69', reach=40, floors=2, wall='cdbfa4', win='B', front='wdw/wbw', side='w.w/w.w', back='ww/ww', edge='4a3a30', over=0.2, canopy='RoofTile:7a4638', fence=PINK_STONE_CURLS + ' hedge=a5a03c:1.3', plants='ball*6 cone*3 roses*2 fruit*2', drive='Pavers:a39e94'),
     'okrzei64b': dict(name='Okrzei 64B', floors=1.4, storey=2.8, wall='f0f0ee', roof='gable', pitch=42, roof_look='RoofTile:3f4245', win='A', front='.dW.', side='ww', back='wbw', edge='3a3d40', soffit='3a3d40', over=0.8, canopy=None, fence=BLOCK_SLATS, drive='Pavers:93938f', drive_to=(735.5, 226.4),
                      plants='young*2 ball*3', row='thuja:1.0:0.7:1.1', door='dark', plinth=0.2, face=90, extras=[patch('front', 'Plain:6d7680', 0.42, 0.86, 0.55, 2.4), windows('front', 'WinA3', [(0.5, 2.6, 1.3, 3.7)])]),
-    '21aba6ab': dict(name='Okrzei hall', floors=1, storey=4.6, wall='d8ccb0', plinth=0.2, edge='c4b896', over=0.1, win='A', front='S.S.S', left='S.G.ss', side='S.S', back='S.S', garage='8d9294', garage_wide=True, roof_look='Felt:7a7872', chimneys=0, plot=False, canopy=None),
+    '21aba6ab': dict(name='Okrzei hall', floors=1, storey=4.6, wall='d8ccb0', plinth=0.1, edge='c4b896', over=0.1, win='A', front='S.S.S', left='s.sGss', side='S.S', back='S.S', garage='8d9294', garage_wide=True, roof_look='Felt:7a7872', chimneys=0, plot=False, canopy=None),
     '70b599da': dict(name='Okrzei 61 porch', floors=1, storey=1.5, wall='ead9cd', roof='mono', fall='front', pitch=33, roof_look='RoofTile:3f6b4e', edge='4a5a48', soffit='6a4a36', front='', side='', back='', plinth=0.1, over=0.5, over_end=0.2, chimneys=0, plot=False, canopy=None),
-    '1c214cc4': dict(name='Okrzei 63', floors=2, wall='f1f0ea', win='B', front='wdw/w.w', side='w.w/w.w', back='www/www', edge='4a4440', over=0.12, plinth_look='Concrete:8f8f8c', fence='none', sides='none', drive='Pavers:a39e94', plants='fruit*3 roses*3 ball*3 birch', border=0),
+    '1c214cc4': dict(name='Okrzei 63', ground=[(813, 122), (848.6, 128), (843, 177), (842, 190), (817, 186), (820, 176), (815, 165), (812, 154), (804, 140)], floors=2, wall='f1f0ea', win='B', front='wdw/w.w', side='w.w/w.w', back='www/www', edge='4a4440', over=0.12, plinth_look='Concrete:8f8f8c', fence='none', sides='none', drive='Pavers:a39e94', plants='fruit*3 roses*3 ball*3 birch', border=0),
     '490c3ada': dict(name='Okrzei 52 garage', floors=1, storey=2.25, wall='Corrugated:8e9498', front='g', side='', back='', garage='878d92', edge='6d7478', plinth=0.05, chimneys=0, plot=False, canopy=None),
     'b8088ec8': dict(name='Okrzei 32 garage', floors=1, storey=2.6, wall='Brick:7a5048', front='G', side='', back='', garage='3a3432', edge='3a3230', plinth=0.05, chimneys=0, plot=False, canopy=None),
 }
@@ -278,7 +283,7 @@ def by_the_garden(scene, quarter, west):
     scene.fences.solid(LineString([at(67.4), at(78.4)]), 2.0)
     low = 'panel=Bars:2f5a48 high=1.3 post=Plaster:c9c6bb step=4.9 wide=0.7 tall=1.5 cap=b5b2a7 base=Plaster:c9c6bb low=0.5'
     for s0, s1 in ((78.8, 101), (103.4, 118)):
-        scene.fence(m, west.beside(s0, s1, -8.6), low + ' hedge=567a38:0.9')
+        scene.fence(m, west.beside(s0, s1, -8.6), low + ' hedge=567a38:0.9 hedge_side=right')
     scene.fences.gate(m, at(101, -8.6), at(103.4, -8.6), low)
     for k in range(8):
         x, z, *_ = west.at(81 + k * 4.9, -10.3)
@@ -324,16 +329,17 @@ def build(scene):
         # The gardens and forecourts of the old town. The first one that covers a spot counts.
         (Polygon([(238.8, 17.7), (247.2, 8.8), (250, 5), (263, 9), (262, 16.5), (259.6, 21.6), (257.4, 25.6)]), None), (Polygon([(229.7, 16.8), (240.4, 5.2), (243, 1.5), (250, 5), (247.2, 8.8), (238.8, 17.7), (231, 16)]), 'Pavers:a39e94'),
         (west.strip(40, 49, 6.3, 8.8), None), (Polygon([west.at(40, 8.8)[:2], west.at(49, 8.8)[:2], west.at(49, 27)[:2], (238.6, 46.5), (233.9, 40.2)]), 'Gravel:b1ab9f'), (west.strip(49, 54.4, 3, 34), 'Setts:86837d'),
-        (west.strip(103.2, 114.8, 3, 23), 'Setts:c9b98a'), (Polygon([(271.5, 30.5), (274, 20), (281, 21), (279, 28), (277.5, 33)]), SETTS), (west.strip(45, 172, 3, 14), SETTS),
+        (west.strip(82.5, 91, 6.3, 36), 'Setts:c9b98a'), (Polygon([(271.5, 30.5), (274, 20), (281, 21), (279, 28), (277.5, 33)]), SETTS), (west.strip(45, 164, 3, 14), SETTS), (west.strip(164, 167.6, 6.3, 22), 'Gravel:a39d90'),
         (west.strip(6, 36, -14, -3), 'Pavers:a58d80'), (west.strip(54.5, 71, -14, -3), SETTS), (west.strip(71, 86, -8.6, -3), 'Pavers:a5796a'), (west.strip(86, 120, -8.6, -3), 'Pavers:a5796a'), (west.strip(120, 141, -14, -3), 'Pavers:a5796a'),
         (west.strip(141, 163, -14, -3), SETTS), (Polygon([(374, 31), (412, 42), (407, 53), (395, 62), (384, 63), (363, 58)]), 'Asphalt:8d8c88'), (west.strip(163, 206, -9.6, -6.3), 'Asphalt:8d8c88'),
         # Bays and drives further out
-        (middle.strip(57, 69, -10.6, -5.5), 'Gravel:a89f90'), (middle.strip(178, 204, -9.8, -5.5), 'Slabs:aaa79e'), (middle.strip(208, 246, -9.8, -5.5), 'Slabs:a5a299'), (middle.strip(172.5, 180, 5.5, 9.5), 'Pavers:b3a598'),
-        (eastern.strip(42, 68, -10, -4.6), SETTS), (branch.strip(50, 60.5, -10.6, -5.6), 'Slabs:a19d94'), (branch.strip(100, 113, 5.6, 14), 'Gravel:b0aca1'),
+        (middle.strip(57, 69, -10.6, -5.5), 'Gravel:a89f90'), (middle.strip(197.5, 206, -9.8, -5.5), 'Slabs:aaa79e'), (middle.strip(208, 246, -9.8, -5.5), 'Slabs:a5a299'), (middle.strip(172.5, 180, 5.5, 9.5), 'Pavers:b3a598'),
+        (eastern.strip(41, 61.5, -10, -4.6), SETTS), (branch.strip(50, 60.5, -10.6, -5.6), 'Slabs:a19d94'), (branch.strip(100, 113, 4.8, 14), 'Gravel:b0aca1'),
     ]
     lanes = [
-        ([(397.5, 75.5), (393.5, 85), (383, 104)], 3.0, 'Asphalt:8d8c88'), ([(655.5, 187), (658, 208), (656, 232), (650, 268)], 3.4, 'Gravel:b0aca1'), ([(666, 187), (670.5, 208), (671, 250)], 1.8, 'Pavers:c9bfa6'),
-        ([(636, 178), (640, 166), (628, 152), (639, 118)], 1.8, 'Pavers:a49f95'), ([(691, 173), (693, 158), (664, 151), (648, 168)], 1.8, 'Pavers:a49f95'),
+        ([(397.5, 75.5), (393.5, 85), (383, 104)], 3.0, 'Asphalt:8d8c88'), ([(655.2, 184.6), (658, 208), (656, 232), (650, 268)], 3.6, 'Gravel:8f8a7e'), ([(666, 187), (670.5, 208), (671, 250)], 1.8, 'Pavers:c9bfa6'),
+        ([(606.6, 175), (607.7, 172.4), (611.1, 161.6), (621.5, 146.3), (630.5, 132.2), (639.7, 118.1)], 1.8, 'Pavers:a49f95'), ([(612.6, 174.6), (617.5, 169.7), (627.0, 160.4), (630.5, 150.1)], 2.8, SETTS),
+        ([(687, 174), (687.8, 164.6), (690.2, 158.3), (695.4, 143.8), (690.5, 134.2)], 1.6, 'Pavers:a49f95'),
     ]
     quarter = Quarter(scene, 'Okrzei', streets, LOOKS, area=area, lanes=lanes, forecourts=forecourts, verge=1.3, without=('e9201dea', '6cf38a2f', 'ff2e4d30'), extra=MISSING)
     quarter.raise_houses(look_of)
@@ -361,18 +367,18 @@ def build(scene):
 
     # Rails at the corners, fences and hedges on ground that belongs to no house.
     m = scene.model('Okrzei rails and walls')
-    for street, s0, s1, off in ((west, 128, 136.5, 6.55), (west, 146, 156, 6.55), (west, 236, 247, -6.55), (middle, 3, 13, -5.9)):
+    for street, s0, s1, off in ((west, 128, 136.5, 6.55), (west, 146, 156, 6.55)):
         scene.fence(m, street.beside(s0, s1, off), 'panel=Tubes:e2b52c high=1.05 post=Plain:2a2a28 step=1.5 wide=0.07')
     wild = 'panel=Mesh:8d9088 high=1.25 post=Plain:7d8280 step=2.5 base=Concrete:a9a59a low=0.25'
     for street, s0, s1, off, style in (
-            (west, 172.5, 196, 7.0, BLOCK_PICKETS), (west, 201, 203.5, 7.0, wild), (west, 206.4, 211.5, 7.0, wild), (west, 232, 249, 6.95, BRICK_ARCHED),
-            (middle, 24, 34, 6.3, 'panel=Pickets:b9a878 high=1.3 post=Brick:6b4a42 step=2.6 wide=0.4 tall=1.45 cap=4e3630 base=Brick:6b4a42 low=0.45 hedge=4a6638:3.7 hedge_side=right'), (middle, 34.4, 52.3, 5.75, 'hedge=48663a:2.4 hedge_side=right'),
-            (middle, 53.2, 62.5, 6.4, 'hedge=48663a:2.4 hedge_side=right'), (middle, 97, 124, -6.15, DARK_PICKETS), (middle, 122, 156, 6.4, OPENWORK), (middle, 199.5, 229, 6.4, 'panel=Mesh:4c6a52 high=1.2 post=Plain:4c6a52 step=2.5 hedge=5b7a34:1.35 hedge_side=right'),
-            (branch, 83, 110, 6.4, 'panel=Mesh:4f6a4a high=1.7 post=Plain:4c6a52 step=2.5 green=547a38'), (eastern, 9, 40, -5.2, 'panel=Pickets:5a4a3c high=1.3 post=Plain:4a3e34 step=2.5 hedge=77753c:2.2'),
+            (west, 168, 196, 7.0, BLOCK_PICKETS), (west, 201, 203.5, 7.0, wild), (west, 206.4, 211.5, 7.0, wild), (west, 233.5, 250, 6.95, BRICK_ARCHED),
+            (middle, 24, 34, 6.3, 'panel=Pickets:b9a878 high=1.3 post=Brick:6b4a42 step=2.6 wide=0.4 tall=1.45 cap=4e3630 base=Brick:6b4a42 low=0.45 hedge=4a6638:3.7 hedge_side=left'), (middle, 34.4, 52.3, 5.75, 'hedge=48663a:2.4 hedge_side=left'),
+            (middle, 53.2, 62.5, 6.4, 'hedge=48663a:2.4 hedge_side=left'), (middle, 97, 124, -6.15, DARK_PICKETS), (middle, 122, 156, 6.4, OPENWORK), (middle, 199.5, 229, 6.4, 'panel=Mesh:4c6a52 high=1.2 post=Plain:4c6a52 step=2.5 hedge=5b7a34:1.35 hedge_side=left'),
+            (branch, 83, 110, 6.4, 'hedge=5f8a42:1.9:0.1'), (branch, 70.5, 82, 6.4, BROWN_PICKETS),
     ):
-        line = street.beside(s0, s1, off)
-        if scene.taken.free(line, 0.1):
-            scene.fence(m, line, style)
+        quarter.fence(m, street.beside(s0, s1, off), style)
+    scene.fence(m, eastern.beside(9, 41, -5.2), 'panel=Pickets:5a4a3c high=1.3 post=Plain:4a3e34 step=2.5 hedge=77753c:2.2:0.08 hedge_side=right')          # the beech hedge before the beer garden
+    scene.fence(m, LineString([eastern.at(62.4, -5.4)[:2], eastern.at(63.4, -9)[:2], eastern.at(65.6, -21)[:2]]), 'hedge=8a9a44:2.6:0.06')          # between the restaurant and number 63
     # The corner with ul. Dąbrowskiego: a wall and a clipped hedge, with a willow, an ash and a red maple behind them.
     scene.fence(m, LineString([(753.6, 236.6), (753.7, 244.0), (756.6, 247.0), (767.3, 248.2)]), 'base=Concrete:b7b2a6 low=0.45 hedge=8c9c44:2.3 hedge_side=left')
 
@@ -396,16 +402,23 @@ def build(scene):
 
     # Parked cars, in bays and beside the road.
     rng = random.Random('okrzei')
-    quarter.bays(middle, 178, 204, -9.7, -5.6, fill=0.7, line='8d8a82')
+    quarter.bays(middle, 197.7, 205.8, -9.7, -5.6, fill=0.3, line='8d8a82', wide=2.7, blue=(1,))
     quarter.bays(middle, 208, 246, -9.7, -5.6, fill=0.65, line='8d8a82')
     x, z, ux, uz = west.at(44.4, 10.8)
     quarter.stand(x, z, ux, uz, rng, 'car_suv', 'eceeee')
     for street, s, off, across, kind, tint in (
-            (middle, 183, 8.4, 0, 'car_hatch', '6d7377'), (middle, 188.6, 8.4, 0, 'car_estate', '27406a'), (middle, 194.4, 8.4, 0, 'car_hatch', 'd9dbdc'), (middle, 60, -8.0, 1, 'car_hatch', '7a1f22'), (middle, 63.1, -8.1, 1, 'car_suv', 'd9dbdc'),
+            (middle, 60, -8.0, 1, 'car_hatch', '7a1f22'), (middle, 63.1, -8.1, 1, 'car_suv', 'd9dbdc'),
             (middle, 66.2, -8.0, 1, 'car_saloon', '24303c'), (eastern, 47, -7.4, 1, None, None), (eastern, 53, -7.4, 1, None, None), (eastern, 61, -7.4, 1, None, None), (branch, 56, -8.2, 1, 'car_estate', '9ea3a6'), (eastern, 88, 5.6, 0, None, None),
             (west, 213.4, 13.5, 1, 'car_saloon', 'b9bcbc'), (branch, 65, 11.5, 1, 'car_suv', '2a2d30')):
         x, z, ux, uz = street.at(s, off)
         quarter.stand(x, z, *((-uz, ux) if across else (ux, uz)), rng, kind, tint)
+    for s, kind, tint in ((183, 'car_hatch', '6d7377'), (188.6, 'car_estate', '27406a'), (194.4, 'car_hatch', 'd9dbdc')):          # half on the sidewalk in front of the tenement
+        x, z, ux, uz = middle.at(s, 8.2)
+        quarter.park(x, z, math.atan2(ux, uz), rng, kind, tint)
+    quarter.park(408.4, 82.2, math.atan2(0.52, -0.85), rng, 'car_saloon', 'b9b2a2')
+    for street, s, off, kind, tint in ((middle, 51.5, -4.75, 'car_hatch', '3f7ad0'), (middle, 270.5, -4.75, 'car_hatch', '2f5f66'), (eastern, 71.5, 4.4, 'car_hatch', 'e6e6e2')):          # on the verge
+        x, z, ux, uz = street.at(s, off)
+        quarter.park(x, z, math.atan2(ux, uz), rng, kind, tint)
     quarter.stand(236.6, 13.4, 0.68, -0.73, rng, 'car_van', '2c5fa8')
     quarter.stand(243.2, 6.6, 0.68, -0.73, rng, 'car_suv', '1f2224')
 
@@ -420,7 +433,9 @@ def build(scene):
     quarter.crossing(west, 22, 4.2, None)
     quarter.crossing(middle, 150, 3.5, None)
     paint = scene.model('Okrzei worn paving', 'paint')
-    scene.pave(paint, middle.strip(232, 241, 3.55, 5.7), 'Pavers:a5604c', 0.075)
+    scene.pave(paint, middle.strip(232, 241, 3.55, 5.7), 'Pavers:94675a', 0.075)
+    for s0, s1, near, far in ((4, 140, -5.75, -3.55), (247, 327, -5.75, -3.55), (243, 327, 3.55, 5.75)):          # only one side of the street has a sidewalk
+        quarter.grass_verge(middle, s0, s1, near, far)
     scene.pave(paint, branch.strip(92, 137, -4.9, 4.9), 'Gravel:aaa69b', 0.075)          # the last stretch is a gravel track
 
     # The garden restaurant has a white tent on its lawn.
@@ -444,38 +459,50 @@ def greenery(scene, quarter, west, middle, eastern, branch):
     """Trees and bushes. Most of the street is greener than the gardens of its houses alone would make it."""
     quarter.trees(
         # The parish house and the garden beside number 25, the churchyard, the clinic
-        ('column@2.1', 238.5, 64), ('column@2', 223, 59.5), ('column@1.9', 228, 60.5), ('column@1.8', 241.5, 70), ('tall_thuja@0.8', 234.6, 38.6), ('tall_thuja@0.8', 237.4, 42.2), ('tall_thuja@0.75', 238.6, 43.4), ('rust@0.95', 216.8, 6.8),
+        ('column@2.1', 238.5, 64), ('column@2', 223, 59.5), ('column@1.9', 228, 60.5), ('column@1.8', 241.5, 70), ('tall_thuja@0.8', 234.6, 38.6), ('tall_thuja@0.8', 237.4, 42.2), ('tall_thuja@0.75', 238.6, 43.4), ('rust@0.8', 216.8, 6.8),
         ('oak@1.15', 255.5, 14), ('oak@1.15', 248.5, 13), ('oak@1.15', 261, 12.5), ('column@0.6', 254.6, 22.3), ('bush@0.8', 252.5, 20.5), ('bush@0.7', 257.2, 23.6), ('oak@1.1', 237, -8), ('ash@1.1', 246, -22), ('oak', 285, -12), ('maple@1.1', 292, -4),
         ('oak@1.05', 395.5, 47.4), ('oak@1.1', 403.2, 49.2), ('maple', 412, 38), ('birch', 416, 46), ('oak@0.9', 384, 22), ('maple', 368, 24), ('spruce@0.8', 420.6, 63.5), ('fruit', 425, 100), ('spruce@1.1', 421, 96),
         # Between Podleska and the blocks
-        ('willow@0.95', 474.5, 100.6), ('spruce@0.9', 459, 90.5), ('fir@1.2', 463, 93), ('spruce@0.8', 455.5, 87.6), ('spruce@0.75', 485.6, 117), ('fruit', 460, 125), ('fruit', 477, 136), ('birch@0.9', 500.5, 119.5), ('acacia@0.75', 495.5, 116.5),
-        ('birch@0.8', 505.5, 123.5), ('oak', 548, 124), ('birch', 545, 140), ('birch', 554, 110), ('acacia@1.1', 590, 120), ('maple', 584, 148), ('acacia@1.1', 578, 157), ('gold@1.1', 586.5, 160.5), ('birch', 588, 137),
+        ('willow@0.9', 475.5, 97.7), ('spruce@0.85', 463.5, 88), ('bush@2', 456.6, 88.2), ('thicket@1.3', 459.4, 90.4), ('bush@2.1', 462, 93), ('thicket@1.2', 455.8, 85.4), ('spruce@0.75', 485.6, 117), ('fruit', 460, 125), ('fruit', 477, 136), ('birch@0.9', 500.5, 119.5), ('acacia@0.75', 495.5, 116.5),
+        ('birch@0.8', 505.5, 123.5), ('oak', 548, 124), ('birch', 545, 140), ('birch', 554, 110), ('acacia@1.1', 590, 120), ('maple', 584, 148), ('acacia@1.1', 578, 157), ('birch@1.1', 586.5, 160.5), ('ash@1.15', 590.5, 183.5), ('birch', 588, 137),
         # The lawns between the blocks
-        ('pine@0.9', 645, 168.2), ('pine@0.95', 661, 160), ('pine@1.1', 622, 160), ('birch@1.1', 620, 148), ('birch', 634, 167), ('birch@1.1', 672, 157), ('pine', 678, 163), ('pine', 697, 150), ('maple', 648, 118), ('birch', 634, 108), ('ash', 662, 126),
-        ('maple@1.1', 700, 136), ('acacia', 720, 138), ('acacia@1.05', 689.4, 161.5), ('willow@0.85', 694.6, 164.0), ('acacia@0.9', 692, 154),
+        ('pine@1.1', 622, 160), ('birch@1.1', 620, 148), ('birch', 634, 167), ('birch@1.1', 672, 157), ('pine', 678, 163), ('pine', 697, 150), ('maple', 648, 118), ('birch', 634, 108), ('ash', 662, 126),
+        ('maple@1.1', 700, 136), ('acacia', 720, 138), ('ash@0.9', 690.6, 163.2), ('willow@0.85', 694.6, 165.4), ('acacia@0.9', 692, 154),
         # South of the road: the lane to the allotments between dark spruces and a row of red maples
-        ('spruce@1.05', 648.6, 192.5), ('spruce@1.15', 644, 194.6), ('spruce@0.9', 640.3, 190.4), ('spruce', 649.6, 200.5), ('spruce@1.1', 643, 203), ('fir@1.1', 646.5, 208), ('gold@0.65', 662, 197.5), ('fruit@1.1', 675, 216), ('birch', 680, 234), ('fruit', 700, 214),
+        ('spruce@0.9', 640.3, 190.4), ('spruce', 649.6, 200.5), ('spruce@1.1', 643, 203), ('fir@1.1', 646.5, 208), ('ash@0.8', 651, 212), ('birch', 649, 220), ('acacia', 650.5, 229), ('ash@0.9', 646.5, 238), ('birch@1.1', 662.5, 222), ('acacia@0.9', 663.5, 236), ('ash', 662, 248), ('fruit@1.1', 675, 216), ('birch', 680, 234), ('fruit', 700, 214),
         ('fruit@1.1', 712, 230), ('fruit', 724, 210), ('fruit', 735, 254), ('fruit@1.1', 722, 268), ('fruit', 738, 276), ('fruit@1.1', 734, 283), ('fruit', 719, 283),
         # The southern branch
-        ('willow@1.05', 757.8, 235.4), ('rust@0.85', 761.6, 243.2), ('ash@1.1', 766.2, 240.5), ('fruit', 758, 186), ('spruce@1.1', 764, 184.5), ('birch@0.9', 757.6, 192.5), ('ash@1.2', 787, 200), ('spruce@0.8', 772, 230), ('pine@0.9', 733.6, 247.4), ('thuja@1.7', 731, 249),
+        ('willow@0.8', 716, 226), ('fruit', 758, 186), ('spruce@1.1', 764, 184.5), ('birch@0.9', 757.6, 192.5), ('ash@1.2', 787, 200), ('spruce@0.8', 772, 230), ('pine@0.9', 733.6, 247.4), ('thuja@1.7', 731, 249),
         # The eastern part
-        ('birch@1.1', 784, 186), ('fruit@1.2', 808, 206), ('fruit@1.1', 828, 180), ('fruit', 846, 176), ('birch', 832, 150), ('spruce', 842, 156), ('fruit', 852, 170), ('pine', 878, 172), ('maple', 890, 176), ('spruce@1.2', 904, 188), ('thicket', 916, 204), ('ash@1.1', 802, 156),
+        ('birch@1.1', 784, 186), ('fruit@1.2', 808, 206), ('fruit@1.1', 828, 180), ('fruit', 846, 176), ('birch', 832, 150), ('spruce', 842, 156), ('fruit', 852, 170), ('pine', 878, 172), ('pine@0.9', 740.4, 246.2), ('thuja@1.7', 738.6, 250.4), ('thuja@1.6', 737.2, 251.6), ('maple', 890, 176), ('spruce@1.2', 904, 188), ('thicket', 916, 204), ('ash@1.1', 802, 156),
         ('maple', 788, 152), ('birch', 770, 152), ('fir@1.2', 829, 203), ('thicket', 834, 200))
     # Wild corners: beside the church, behind the openwork wall, along the fences of the blocks and at the end of the southern branch.
     quarter.wood(Polygon([(367, 70.5), (391.5, 77), (391, 85), (386, 92), (376, 82), (366, 76)]), 'acacia*3 ash spruce thicket*2 willow@0.8', gap=4.4, near=2.4, brush=0.9, seed='church')
-    quarter.wood(middle.strip(124, 163, 7.8, 17.5), 'spruce*4 fir*2 tall_thuja*3 gold@0.8', gap=3.7, near=2.6, brush=0, seed='openwork')
-    quarter.wood(middle.strip(97, 123, -15, -7.2), 'maple@0.85*2 acacia*2 birch thicket*2', gap=4.6, near=2.6, brush=0.4, seed='kochanowskiego')
+    quarter.wood(middle.strip(124, 163, 7.8, 17.5), 'spruce*4 fir*2 tall_thuja*3 birch@0.8 acacia@0.8', gap=3.2, near=2.6, brush=0, seed='openwork')
+    quarter.wood(middle.strip(97, 123, -15, -7.2), 'maple@0.9*4 birch thicket*2', gap=4.6, near=2.6, brush=0.4, seed='kochanowskiego')
+    quarter.wood(middle.strip(56, 77, -16, -10.8), 'acacia@0.8*2 birch@0.8 thicket@1.3*2 maple@0.7', gap=3.2, near=2.6, brush=0, seed='gravel')
+    quarter.wood(west.strip(168, 197, 9.6, 21), 'maple@0.8*2 acacia@0.9*2 spruce@0.8 thicket@1.2*2', gap=3.4, near=2.4, brush=0, seed='pickets')
+    quarter.wood(Polygon([(722, 262), (738, 262), (738, 284), (722, 284)]), 'birch*2 acacia maple@0.9 thicket@1.3', gap=4, near=2.4, brush=0, seed='hall')
     quarter.wood(middle.strip(303, 325, -13, -7.4), 'thicket@1.3*3 maple@0.8 spruce acacia@0.9', gap=3.6, near=2.6, brush=0, seed='49')
     quarter.wood(branch.strip(106, 137, -20, -6), 'thicket@1.3*3 acacia@0.7 birch@0.8 fruit@1.2', gap=4.2, near=2.4, brush=0.8, seed='thicket')
-    quarter.wood(branch.strip(76, 99, 7.2, 14), 'thicket@1.2*3 fruit@1.2*2 birch@0.8', gap=4.4, near=2.4, brush=0, seed='creeper')
+    quarter.wood(branch.strip(83, 99, 7.2, 16), 'thicket@1.2*2 maple@0.8*2 spruce@0.8 birch@0.8 fruit@1.2', gap=3.2, near=2.4, brush=0, seed='creeper')
+    for x, z, size in ((650.2, 190.6, 1.05), (646.2, 193.4, 1.2)):          # two dry spruces hang over the lane
+        scene.plant('spruce', x, z, size, 0.2, tint='c8a080', force=True)
     for k in range(8):          # red-leaved maples between the lane and the path
         scene.plant('maple', 661.4 + k * 0.72, 203 + k * 5.2, 0.55, 0.3, tint='b8584a', spacing=0.2)
     for street, stations, off, kind, size, tint in (
-            (eastern, (107.8, 110.8, 113.9, 117.0, 120.2), 7.4, 'tall_thuja', 1.0, None), (eastern, (143, 150, 157), -7.0, 'fruit', 1.45, '8a3440'), (branch, [11.5 + k * 1.05 for k in range(20)], 7.3, 'thuja', 0.95, None),
-            (eastern, [70 + k * 1.1 for k in range(17)], -6.1, 'reeds', 0.85, 'b7ab72'), (eastern, [70.5 + k * 2.3 for k in range(8)], -6.9, 'grass', 1.7, '9aa65c')):
+            (eastern, (143, 150, 157), -7.0, 'fruit', 1.45, 'f060d8'), (middle, [125.5 + k * 2.6 for k in range(15)], 10.4, 'spruce', 0.85, '8fa88a'), (middle, [127 + k * 5.2 for k in range(7)], 14.0, 'maple', 0.95, '86a070'),
+            (middle, [57.5 + k * 3.1 for k in range(6)], -12.2, 'ash', 0.7, 'd0a878'), (middle, [59 + k * 3.1 for k in range(6)], -15.4, 'maple', 0.8, 'c89a70'), (west, [170 + k * 2.9 for k in range(9)], 9.0, 'thicket', 0.8, None), (west, (202.2,), 8.4, 'thicket', 0.8, None), (west, (200.6,), 9.0, 'acacia', 0.6, None), (west, (198,), 11, 'maple', 0.9, '7f9a6a'),
+            (middle, [303 + k * 2.4 for k in range(9)], -7.6, 'maple', 0.75, None), (branch, [11.5 + k * 1.05 for k in range(29)], 7.0, 'thuja', 1.05, None),
+            (eastern, [64 + k * 1.7 for k in range(6)] + [78 + k * 1.7 for k in range(6)], -6.1, 'reeds', 0.85, 'a9b86a'), (eastern, [64.8 + k * 3.4 for k in range(3)] + [78.8 + k * 3.4 for k in range(3)], -7.0, 'grass', 1.7, '9aa65c')):
         for s in stations:
             x, z, *_ = street.at(s, off)
             scene.plant(kind, x, z, size, 0.15, tint=tint, spacing=0.1)
+    for s in (107.8, 110.8, 113.9, 117.0, 120.2):          # five clipped thujas in front of number 78
+        x, z, *_ = eastern.at(s, 7.4)
+        scene.plant('tall_thuja', x, z, 1.35, 0.1, tint='8fae8c', tall=0.74, force=True)
+    for kind, x, z, size, tint in (('oak', 645, 166.5, 0.68, '7d9468'), ('oak', 661, 160, 0.68, '7d9468'), ('willow', 757.6, 239.0, 0.95, None), ('maple', 762.8, 242.6, 0.72, 'd07a80'), ('ash', 767.6, 241.0, 1.1, None), ('spruce', 490.6, 115.6, 0.62, None), ('tall_thuja', 425.4, 70.8, 0.9, None), ('bush', 753.9, 221, 0.95, None), ('bush', 754.2, 223, 0.8, None)):
+        scene.plant(kind, x, z, size, 0.2, tint=tint, force=True)
     # Clipped golden hedge blocks in the garden of number 65.
     m = scene.model('Okrzei golden hedges')
     for s in (97, 102.4, 122, 127.4):

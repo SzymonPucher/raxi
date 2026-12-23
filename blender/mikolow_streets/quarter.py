@@ -76,22 +76,29 @@ class Quarter:
         self._keep_off_the_road()
 
     def _keep_off_the_road(self):
-        """The game's streets are a little wider than the real ones; pushes houses back that would stand on them."""
+        """The game's streets are a little wider than the real ones; pushes houses back that would stand on them. A look with `push`
+        moves its house that many metres further, for the sake of the garden in front of it."""
         room = self.land.street_area.buffer(0.45)
         shapely.prepare(room)
         for key, (b, poly) in list(self.sources.items()):
-            if not room.intersects(poly):
+            push = self.looks.get(key, {}).get('push')
+            if not room.intersects(poly) and not push:
                 continue
             x, z = poly.centroid.x, poly.centroid.y
             _, _, away = self.land.nearest_road(x, z)
-            for step in range(1, 13):
-                moved = shapely.affinity.translate(poly, away[0] * step * 0.25, away[1] * step * 0.25)
-                if not room.intersects(moved):
-                    break
-            else:
-                moved = poly.difference(room)
-                moved = max(shapely.get_parts(moved), key=lambda g: g.area, default=None)
+            if push:
+                poly = shapely.affinity.translate(poly, away[0] * push, away[1] * push)
+            def pushed(steps):
+                for step in steps:          # quarters of a metre
+                    moved = shapely.affinity.translate(poly, away[0] * step * 0.25, away[1] * step * 0.25)
+                    if not room.intersects(moved):
+                        return moved
+            moved = pushed(range(0, 13))
+            if moved is None:          # too far; cut off what stands on the road, unless little would be left
+                moved = max(shapely.get_parts(poly.difference(room)), key=lambda g: g.area, default=None)
                 if moved is None or moved.area < 0.6 * poly.area:
+                    moved = pushed(range(13, 18)) if poly.area > 60 else None
+                if moved is None:
                     del self.sources[key]
                     continue
             self.sources[key] = ({**b, 'poly': [list(p) for p in moved.exterior.coords[:-1]]}, moved)
@@ -181,13 +188,27 @@ class Quarter:
                 m.paint('Concrete', colour)
                 bar(m, piece, -0.05, high, 0.15, shades=[0.75, 0.75, 1, 1])
 
+    def fence(self, m, line, style, gap=0.1):
+        """A fence on ground that belongs to no house, left open where a drive, a wall or a parked car is already."""
+        gone = [t for t in self.scene.taken.near(line, gap) if t.area > 0.4]
+        if gone:
+            line = line.difference(unary_union([t.buffer(gap) for t in gone]))
+        for part in gardens.lines_in(line):
+            if part.length > 0.8:
+                self.scene.fence(m, part, style)
+
     def grass_verge(self, street, s0, s1, near, far):
         """Grass instead of the sidewalk that the game draws, left open where drives, paths and lanes cross it."""
         shape = street.strip(s0, s1, near, far)
         gaps = [g for p in self.plots for g in (p.drive, p.path) if g is not None and g.intersects(shape)]
         gaps += [line.buffer(w / 2, cap_style='square') for line, w, _ in self.lanes] + [p.buffer(1.6) for p in self.land.spots if p.distance(shape) < 1]
+        m = self.scene.model(f'{self.name} grass verge', 'paint')
+        for p in self.plots:          # drives and paths go on across it
+            for g, look_text in ((p.drive, p.house.spec.get('drive', 'Pavers:9c978e')), (p.path, p.house.spec.get('path', 'Pavers:a8a297'))):
+                if g is not None and g.intersects(shape) and look_text not in ('none', ''):
+                    self.scene.pave(m, shape.intersection(g), look_text, 0.075)
         shape = shape.difference(unary_union(gaps)) if gaps else shape
-        self.scene.pave(self.scene.model(f'{self.name} grass verge', 'paint'), shape, 'Grass:ffffff', 0.075, self.land.turf)
+        self.scene.pave(m, shape, 'Grass:ffffff', 0.075, self.land.turf)
 
     def bays(self, street, s0, s1, near, far, wide=2.5, line='8f4a3e', fill=0.5, blue=(), seed=''):
         """Parking bays across a street: the lines between them and some cars. The paving under them is a forecourt."""
