@@ -96,7 +96,7 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
     fogColor: SKY_HAZE,
     // Pavements and pale walls brighten the shaded side of the houses.
     skyLight: { sky: 0xdfeffa, ground: 0x9c967f, strength: 1.0 },
-    updateVisibility(x, z, drawDistance, _shadowRange, view) {
+    updateVisibility(x, z, drawDistance, shadowRange = 150, view) {
       updateDistanceCulling(culled, x, z, drawDistance);
       updateGarageVisibility(garages, x, z, drawDistance, shadowRange);
       const reach = (LOOSE_RANGE * drawDistance) / 620;
