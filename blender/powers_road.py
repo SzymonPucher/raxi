@@ -5,7 +5,10 @@ The game places each of these itself; the names start with road_. Fronts look to
 
 import math
 
-from powerkit import Part, arc, coarse, fine, lerp
+import bmesh
+from mathutils import Vector
+
+from powerkit import Part, coarse, fine, lerp
 
 
 def coin():
@@ -313,9 +316,6 @@ def ice_block():
     # An uneven crystal: a box with its corners broken off at different depths
     cut = {(-1, -1, -1): 0.1, (1, -1, -1): 0.14, (-1, -1, 1): 0.12, (1, -1, 1): 0.09,
            (-1, 1, -1): 0.24, (1, 1, -1): 0.16, (-1, 1, 1): 0.18, (1, 1, 1): 0.27}
-    import bmesh
-    import bpy
-    from mathutils import Vector
     pts = []
     for (sx, sy, sz), c in cut.items():
         for axis in range(3):

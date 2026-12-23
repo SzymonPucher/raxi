@@ -83,12 +83,12 @@ def smooth_operator():
     return [p.done(), glass.done(pivot=(0, 0.186, 0)), vase.done(), candle.done()]
 
 
-def heap(p, count, y0, y1, radius, seed=1.0, size=0.045):
-    """Coins thrown into a round pile."""
+def heap(p, count, y0, y1, radius, seed=1.0, size=0.045, deep=1.0):
+    """Coins thrown into a pile, round or `deep` times as deep as it is wide."""
     for i in range(count):
         a, t = i * 2.399 + seed, (i + 0.5) / count
         r = radius * math.sqrt(1 - t * 0.85) * (0.35 + 0.6 * ((i * 0.618) % 1))
-        p.cylinder((r * math.cos(a), lerp(y0, y1, t), r * math.sin(a)), size, 0.012, 'Gold' if i % 3 else 'OldGold', segs=7)
+        p.cylinder((r * math.cos(a), lerp(y0, y1, t), r * math.sin(a) * deep), size, 0.012, 'Gold' if i % 3 else 'OldGold', segs=7)
         obj = p.parts[-1]
         tilt(obj, (30 * math.sin(i * 1.7), 0, 30 * math.cos(i * 2.9)))
 
@@ -334,8 +334,10 @@ def piggy_bank():
             pig.extrude([(-0.04, 0), (0.04, 0), (0.005, 0.075)], 0.018, 'Rose', (s * 0.06, 0.29, 0.13), rot=(-20, 0, -s * 24), bevel=0.004)
         pig.torus((0, 0.23, -0.185), 0.022, 0.008, 'Rose', axis='z', segs=9, sides=5, a0=-40, a1=280)
         pig.box((0, 0.328, -0.01), (0.075, 0.012, 0.014), 'Ink', bevel=0)
-        with pig.at((0, 0.37, -0.01), (0, 0, 0)):
-            pig.cylinder((0, 0, 0), 0.05, 0.012, 'Gold', axis='z', segs=14)
+        with pig.at((0, 0.372, -0.01)):
+            pig.cylinder((0, 0, 0), 0.056, 0.01, 'OldGold', axis='z', segs=14)
+            pig.torus((0, 0, 0), 0.052, 0.009, 'Gold', axis='z', segs=14, sides=4)
+            pig.letters('$', 0.068, 0.018, 'Gold', bold=0.05)
     return [pig.done(pivot=(0, 0, 0))]
 
 
@@ -374,7 +376,7 @@ def coin_trail():
         p.box((x, 0.095, 0), (0.035, 0.2, 0.25), 'Brass', bevel=0.006)
     p.box((0, 0.185, 0), (0.39, 0.018, 0.25), 'Brass', bevel=0.004)
     p.lathe([(0, 0.18), (0.1, 0.18), (0.075, 0.23), (0, 0.245)], 'OldGold', segs=10)
-    heap(p, 16, 0.2, 0.25, 0.15, 1.3)
+    heap(p, 16, 0.2, 0.235, 0.15, 1.3, deep=0.5)
     p.extrude(rounded(0.05, 0.06, 0.012), 0.02, 'Gold', (0, 0.15, 0.13), bevel=0.004)
     p.cylinder((0, 0.155, 0.142), 0.009, 0.006, 'Ink', axis='z', segs=6)
     lid = Part('coin_trail__lid')
@@ -766,7 +768,6 @@ def disco_ball():
     ball = Part('disco_ball__ball')
     r, c = 0.19, 0.37
     rows = 11
-    n_total = 0
     for j in range(rows):
         t0, t1 = math.pi * j / rows, math.pi * (j + 1) / rows
         tm = (t0 + t1) / 2
@@ -780,7 +781,6 @@ def disco_ball():
             quad = list(dict.fromkeys(quad))
             if len(quad) > 2:
                 ball.add(quad, [list(range(len(quad)))[::-1]], mat, angle=1)
-            n_total += 1
     ball.ball((0, c, 0), r * 0.985, 'GunMetal', segs=14, rings=8)
     return [p.done(), ball.done(pivot=(0, c, 0), samples=6)]
 
@@ -970,12 +970,11 @@ def flux_capacitor():
     p.box((0, 0.2, 0.035), (0.29, 0.35, 0.02), 'Coal', bevel=0.012)
     p.box((0, 0.2, 0.046), (0.24, 0.3, 0.01), 'Ink', bevel=0.01)
     for a in (90, 210, 330):
-        x, y = 0.115 * math.cos(math.radians(a + 60 * 0)), 0.115 * math.sin(math.radians(a))
+        x, y = 0.115 * math.cos(math.radians(a)), 0.115 * math.sin(math.radians(a))
         p.box((x * 0.95, 0.205 - y * 0.98, 0.058), (0.05, 0.035, 0.03), 'Silver', bevel=0.006)
     for s in (-1, 1):
         p.limb([(s * 0.1, 0.37, 0.05), (s * 0.2, 0.36, 0.03), (s * 0.2, 0.2, 0.0), (s * 0.18, 0.06, 0.0)], 0.012, 'Red' if s > 0 else 'Yellow', segs=5, steps=3)
-        for z in (-0.02,):
-            p.cylinder((s * 0.12, 0.42, z), 0.018, 0.05, 'GunMetal', segs=8)
+        p.cylinder((s * 0.12, 0.42, -0.02), 0.018, 0.05, 'GunMetal', segs=8)
     p.box((0, 0.4, 0.036), (0.2, 0.03, 0.012), 'Red', bevel=0.004)
     p.letters('88', 0.02, 0.004, 'Snow', (0, 0.4, 0.044))
     flow = Part('flux_capacitor__flow')
@@ -997,7 +996,7 @@ def pocket_ramp():
     for s in (-1, 1):
         p.cylinder((s * 0.19, 0.06, 0), 0.02, 0.04, 'Chrome', axis='x', segs=8)
     folded = Part('pocket_ramp__folded')
-    for k, (z, lean) in enumerate(((0.05, 12), (-0.01, -9), (-0.06, 8))):
+    for z, lean in ((0.05, 12), (-0.01, -9), (-0.06, 8)):
         with folded.at((0, 0.04, z), (lean, 0, 0)):
             folded.box((0, 0.2, 0), (0.36, 0.38, 0.018), 'Coal', bevel=0.005)
             for i in range(4):
@@ -1076,10 +1075,9 @@ def deep_freeze():
     p = Part('deep_freeze')
     p.box((0, 0.14, 0), (0.38, 0.27, 0.26), 'Snow', bevel=0.022, segs=2)
     p.box((0, 0.015, 0), (0.36, 0.03, 0.24), 'DarkGrey', bevel=0)
-    snowflake_at = (0, 0.14, 0.135)
-    with p.at(snowflake_at):
+    with p.at((0, 0.14, 0.135)):
         snowflake(p, 0.085, 0.014, 'Blue')
-    for i, (x, h) in enumerate(((-0.17, 0.09), (-0.12, 0.14), (-0.065, 0.07), (0.07, 0.08), (0.125, 0.13), (0.17, 0.07))):
+    for x, h in ((-0.17, 0.09), (-0.12, 0.14), (-0.065, 0.07), (0.07, 0.08), (0.125, 0.13), (0.17, 0.07)):
         p.cone((x, 0.262 - h / 2, 0.137), 0.002, 0.018, h, 'Ice', segs=5)
     p.box((0, 0.268, 0), (0.33, 0.012, 0.21), 'Ink', bevel=0)
     for x, z in ((-0.1, 0.03), (0.02, -0.03), (0.11, 0.04), (-0.03, 0.05)):

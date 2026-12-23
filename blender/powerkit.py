@@ -124,6 +124,12 @@ def arc(radius, a0, a1, steps=8, x=0.0, y=0.0):
             for i in range(steps + 1)]
 
 
+def swell(points, by):
+    """Pushes the points of a shape out from its middle by a hair, so that no two shapes share a surface and flicker."""
+    middle = sum(points, Vector()) / max(1, len(points))
+    return [Vector([c + math.copysign(by, c - m) for c, m in zip(p, middle)]) for p in points]
+
+
 class Part(Vehicle):
     """One piece of a power. Shapes are added one by one; done() bakes them into a single object."""
 
@@ -188,7 +194,7 @@ class Part(Vehicle):
     def raw_lathe(self, profile, mats, axis, segs, angle=35, centre=(0, 0, 0)):
         return super().lathe(profile, mats, centre=centre, axis=axis, segs=segs, angle=angle)
 
-    def lathe(self, profile, mats, centre=(0, 0, 0), axis='y', segs=16, angle=35, flip=False):
+    def lathe(self, profile, mats, centre=(0, 0, 0), axis='y', segs=16, angle=35):
         return self.raw_lathe(profile, mats, axis, fine(segs), angle, centre)
 
     def cylinder(self, centre, radius, length, mat, axis='y', segs=14, angle=40, bevel=0.0):
@@ -373,12 +379,12 @@ class Part(Vehicle):
     def done(self, pivot=(0, 0, 0), shade=0.62, reach=0.3, samples=20, parent=None, blocked_by=()):
         """Bakes the piece. pivot is the point it stands on or turns around; it becomes its origin."""
         verts, faces, names, sharp = [], [], [], []
-        for obj in self.parts:
+        for k, obj in enumerate(self.parts):
             mesh = obj.data
             mesh.set_sharp_from_angle(angle=math.radians(mesh['angle']))
             flags = mesh.attributes.get('sharp_edge')
             base = len(verts)
-            verts += [v.co.copy() for v in mesh.vertices]
+            verts += swell([v.co for v in mesh.vertices], (k % 7) * 4e-5)
             if flags:
                 sharp += [(base + e.vertices[0], base + e.vertices[1]) for e in mesh.edges if flags.data[e.index].value]
             for poly in mesh.polygons:

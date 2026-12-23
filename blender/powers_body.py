@@ -10,7 +10,7 @@ import math
 
 from mathutils import Vector
 
-from powerkit import RAINBOW, Part, arc, coarse, disc, fine, lerp, rounded, star
+from powerkit import RAINBOW, Part, disc, fine, lerp, rounded, star
 
 NOSE, TAIL = -2.42, 2.47
 WHEEL_Z = 1.42
@@ -323,11 +323,9 @@ def quick_hands():
 def chain_link(p, centre, direction, turn, radius=0.042, tube=0.013, mat='Gold'):
     d = Vector(direction).normalized()
     pitch = math.degrees(math.asin(max(-1, min(1, d.y))))
-    yaw = math.degrees(math.atan2(-d.z, d.x))
     with p.at(centre, (0, 0, pitch)):
         with p.at(rot=(turn, 0, 0), scale=(1.4, 1, 1)):
             p.torus((0, 0, 0), radius, tube, mat, axis='z', segs=8, sides=5)
-    del yaw
 
 
 def chain_reaction():
@@ -353,18 +351,19 @@ def frequent_flyer():
     for name, s, lamp in (('l', -1, 'GlowRed'), ('r', 1, 'GlowGreen')):
         p = Part(f'frequent_flyer__wing_{name}')
         root = (s * 0.88, 0.42, 0.25)
-        outline = [(0, -0.3), (0.52, 0.02), (0.55, 0.16), (0, 0.26)]
+        outline = [(0, -0.42), (0.8, 0.06), (0.84, 0.24), (0, 0.36)]
         n = len(outline)
-        verts = [(s * (0.86 + x), 0.445 + x * 0.12 - 0.012 * (x > 0.1), 0.2 + z) for x, z in outline] + \
-                [(s * (0.86 + x), 0.395 + x * 0.12 + 0.012 * (x > 0.1), 0.2 + z) for x, z in outline]
+        verts = [(s * (0.86 + x), 0.45 + x * 0.12 - 0.014 * (x > 0.1), 0.2 + z) for x, z in outline] + \
+                [(s * (0.86 + x), 0.39 + x * 0.12 + 0.014 * (x > 0.1), 0.2 + z) for x, z in outline]
         faces = [list(range(n)), list(range(n, 2 * n))] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
         p.add(verts, faces, 'Snow', angle=30, fix_normals=True)
-        p.extrude([(-0.13, 0), (0.13, 0), (0.0, 0.17), (-0.13, 0.19)], 0.018, 'Red', (s * 1.41, 0.5, 0.29), rot=(0, 90, 0), bevel=0.004)
-        p.ball((s * 1.43, 0.505, 0.19), 0.024, lamp, segs=7, rings=5)
+        p.extrude([(-0.17, 0), (0.15, 0), (0.0, 0.25), (-0.17, 0.28)], 0.022, 'Red', (s * 1.7, 0.51, 0.34), rot=(0, 90, 0), bevel=0.004)
+        p.ball((s * 1.71, 0.52, 0.2), 0.03, lamp, segs=7, rings=5)
         # A jet under each wing
-        p.lathe([(0.0, -0.2), (0.05, -0.2), (0.075, -0.19), (0.08, -0.12), (0.075, 0.05), (0.045, 0.15), (0.03, 0.15), (0, 0.12)],
-                ['Ink', 'Chrome', 'Chrome', 'Snow', 'Snow', 'Iron', 'Ink'], centre=(s * 1.12, 0.36, 0.12), axis='z', segs=14)
-        p.box((s * 1.12, 0.43, 0.14), (0.02, 0.06, 0.18), 'Silver', bevel=0)
+        p.lathe([(0.0, -0.27), (0.075, -0.27), (0.105, -0.25), (0.11, -0.15), (0.1, 0.08), (0.06, 0.2), (0.04, 0.2), (0, 0.16)],
+                ['Ink', 'Chrome', 'Chrome', 'Snow', 'Snow', 'Iron', 'Ink'], centre=(s * 1.26, 0.335, 0.12), axis='z', segs=16)
+        p.box((s * 1.26, 0.43, 0.16), (0.024, 0.06, 0.22), 'Silver', bevel=0)
+        p.cone((s * 1.26, 0.335, -0.13), 0.004, 0.03, 0.09, 'Snow', axis='z', segs=8)
         parts.append(p.done(pivot=root))
     return parts
 
@@ -397,7 +396,6 @@ def drift_king():
 
 
 def duct_tape():
-    parts = []
     first = Part('duct_tape')
     second = Part('duct_tape__2')
 
@@ -419,10 +417,7 @@ def duct_tape():
     second.strip((0.15, 0.6, 2.9), (0.62, 0.42, 2.9), 0.09, (0, 0, -1), 'Silver', off=0.014)
     second.strip((-1.1, 0.85, 0.1), (-1.1, 0.5, 0.45), 0.09, (1, 0, 0), 'Silver', off=0.014)
     second.strip((-0.4, 1.9, 1.2), (0.05, 1.9, 0.95), 0.09, (0, -1, 0), 'Silver', off=0.014)
-    for p in (first, second):
-        # Wrinkles
-        parts.append(p.done(shade=0.2))
-    return parts
+    return [p.done(shade=0.2) for p in (first, second)]
 
 
 def bubble_wrap():
@@ -471,6 +466,18 @@ def barrel_roll():
             for z in (-0.1, 0.1):  # nozzles look down and out
                 with p.at((0.06, -0.05, z), (0, 0, 35)):
                     p.lathe([(0.03, 0.03), (0.04, -0.02), (0.062, -0.08), (0.05, -0.08), (0.02, 0.0), (0, 0.0)], ['Chrome', 'Chrome', 'Chrome', 'Ink', 'Ink'], segs=12)
+        # Nobody looks under a taxi, unless it rolls over
+        p.limb([(0.24, 0.165, 1.0), (0.3, 0.165, 1.35), (0.62, 0.2, 1.95), (0.65, 0.26, 2.3)], 0.034, 'Iron', segs=6, steps=2)
+        for z in (-1.42, 1.42):
+            p.limb([(0.06, 0.27, z), (0.72, 0.36, z)], 0.035, 'GunMetal', segs=6)
+    p.box((0, 0.178, 0), (1.5, 0.024, 2.0), 'Coal', bevel=0.01)
+    for z in (-1.62, 1.62):
+        p.box((0, 0.178, z), (0.98, 0.024, 1.16), 'Coal', bevel=0.01)
+        p.ball((0, 0.21, 1.42 if z > 0 else -1.42), (0.13, 0.1, 0.13), 'GunMetal', segs=10, rings=6)
+    p.box((0, 0.15, 0.86), (0.72, 0.07, 0.26), 'Iron', bevel=0.03, segs=2)
+    p.limb([(0, 0.16, -1.42), (0, 0.16, -0.62)], 0.032, 'Iron', segs=6)
+    for i, word in enumerate(('THIS', 'SIDE', 'DOWN')):
+        p.letters(word, 0.3, 0.012, 'Yellow', (0, 0.162, -0.4 + i * 0.4), rot=(90, 180, 0), bold=0.05)
     return [p.done()]
 
 
@@ -880,7 +887,7 @@ def borrowed_siren():
     p.limb([(x + 0.08, y, z + 0.05), (x + 0.1, y - 0.03, z + 0.2), (x - 0.05, y - 0.06, z + 0.3)], 0.008, 'Ink', segs=4, steps=3)
     lamp = Part('borrowed_siren__lamp')
     lamp.cylinder((x, y + 0.1, z), 0.03, 0.09, 'GlowBlue', segs=8)
-    lamp.extrude([(-0.045, -0.045), (0.045, -0.045), (0.045, 0.045), (-0.045, 0.045)], 0.012, 'GlowWhite', (x, y + 0.1, z + 0.032))
+    lamp.extrude(disc(0.045, 12), 0.012, 'GlowWhite', (x, y + 0.1, z + 0.032))
     return [p.done(), lamp.done(pivot=(x, y + 0.1, z))]
 
 
