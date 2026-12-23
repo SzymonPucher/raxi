@@ -109,12 +109,14 @@ class Street:
         return s, (x - q.x) * -uz + (z - q.y) * ux
 
     def at(self, s, off=0.0):
-        """Point `s` metres along the street, `off` metres to the right, and the direction of travel there."""
-        a, b = self.line.interpolate(max(0, s - 0.5)), self.line.interpolate(min(self.line.length, s + 0.5))
+        """Point `s` metres along the street, `off` metres to the right, and the direction of travel there.
+        Before the start and past the end the street goes on straight."""
+        t = min(max(s, 0.0), self.line.length)
+        a, b = self.line.interpolate(max(0, t - 0.5)), self.line.interpolate(min(self.line.length, t + 0.5))
         n = max(1e-6, a.distance(b))
         ux, uz = (b.x - a.x) / n, (b.y - a.y) / n
-        q = self.line.interpolate(s)
-        return q.x - uz * off, q.y + ux * off, ux, uz
+        q = self.line.interpolate(t)
+        return q.x + ux * (s - t) - uz * off, q.y + uz * (s - t) + ux * off, ux, uz
 
     def beside(self, s0, s1, off):
         """The line that runs beside the street at a fixed distance to its right (negative: left)."""

@@ -118,11 +118,11 @@ class Fence:
         if 'green' in style:
             self.creeper(m, line, style['green'], high, rng)
         if 'hedge' in style:
-            colour, _, tall = style['hedge'].partition(':')
+            colour, tall, loose = (style['hedge'].split(':') + ['1.5', '0'][len(style['hedge'].split(':')) - 1:])[:3]
             off = 0.55 if style.get('hedge_side', 'left') == 'left' else -0.55
-            behind = line.parallel_offset(abs(off), 'left' if off > 0 else 'right')
+            behind = line.simplify(0.2).parallel_offset(abs(off), 'left' if off > 0 else 'right', join_style='mitre', mitre_limit=2)
             if behind.geom_type == 'LineString' and behind.length > 1:
-                self.hedge(m, behind, colour, float(tall or 1.5), 0.8, seed)
+                self.hedge(m, behind, colour, float(tall), 1.3 if float(loose) else 0.8, seed, float(loose))
         self.solid(line, max(1.0, high))
 
     def _posts_and_panels(self, m, line, style):
@@ -202,8 +202,16 @@ class Fence:
         knots = [(high * (1 + rng.uniform(-loose, loose)), wide / 2 * (1 + rng.uniform(-loose, loose) * 0.8), rng.uniform(-loose, loose) * 0.5)
                  for _ in range(len(parts) + 1)]
         if loose:          # it slopes down and tapers off at both ends
+            end = 1 - min(0.5, loose * 2.5)
             for k in (0, -1):
-                knots[k] = (knots[k][0] * 0.5, knots[k][1] * 0.45, knots[k][2])
+                knots[k] = (knots[k][0] * end, knots[k][1] * end * 0.95, knots[k][2])
+        # Which way is sideways: across a piece, and halfway between two pieces where they meet.
+        across = [(-(bz - az) / n, (bx - ax) / n) for ax, az, _, bx, bz, _, n, _ in parts]
+        turns = [across[0]]
+        for p, q in zip(across, across[1:]):
+            k = max(0.55, (1 + p[0] * q[0] + p[1] * q[1]) / 2)
+            turns.append(((p[0] + q[0]) / 2 / k, (p[1] + q[1]) / 2 / k))
+        turns.append(across[-1])
 
         def section(x, z, y, ox, oz, knot):
             h, w, shift = knot
@@ -213,9 +221,9 @@ class Fence:
         with m.seen('' if high >= 1.7 else 'mid'):
             for k, piece in enumerate(parts):
                 ax, az, ay, bx, bz, by, n, at = piece
-                ox, oz = -(bz - az) / n, (bx - ax) / n
+                (ox, oz), (px, pz) = turns[k], turns[k + 1]
                 m.paint('Foliage', colour)
-                a, b = section(ax, az, ay, ox, oz, knots[k]), section(bx, bz, by, ox, oz, knots[k + 1])
+                a, b = section(ax, az, ay, ox, oz, knots[k]), section(bx, bz, by, px, pz, knots[k + 1])
                 u0, u1 = at / m.tile % 1, at / m.tile % 1 + n / m.tile
                 v = [0.0]
                 for p, q in zip(a, a[1:]):
@@ -233,14 +241,14 @@ class Fence:
                 r = n / 1.0
                 for i, j, d in ((0, 2, -1), (5, 7, 1)):
                     p, q, s, t = a[i], b[i], b[j], a[j]
-                    lift = [(e[0] + ox * d * 0.1, e[1], e[2] + oz * d * 0.1) for e in (p, q, s, t)]
+                    lift = [(e[0] + x * d * 0.1, e[1], e[2] + z * d * 0.1) for e, x, z in ((p, ox, oz), (q, px, pz), (s, px, pz), (t, ox, oz))]
                     lift = lift if d < 0 else [lift[3], lift[2], lift[1], lift[0]]
                     tall = max(1.0, high * 0.86)
                     m.face([lift[0], lift[1], lift[2], lift[3]], [(at % 1, tall), (at % 1 + r, tall), (at % 1 + r, 0), (at % 1, 0)], [0.6, 0.6, 1.1, 1.1])
                 for i, d in ((3, -1), (4, 1)):
                     p, q = a[i], b[i]
                     top = [(p[0], p[1] - 0.1, p[2]), (q[0], q[1] - 0.1, q[2]),
-                           (q[0] + ox * d * 0.12, q[1] + 0.17, q[2] + oz * d * 0.12), (p[0] + ox * d * 0.12, p[1] + 0.17, p[2] + oz * d * 0.12)]
+                           (q[0] + px * d * 0.12, q[1] + 0.17, q[2] + pz * d * 0.12), (p[0] + ox * d * 0.12, p[1] + 0.17, p[2] + oz * d * 0.12)]
                     m.face(top, [(at % 1, 0.3), (at % 1 + r, 0.3), (at % 1 + r, 0.0), (at % 1, 0.0)], [0.9, 0.9, 1.2, 1.2])
         self.solid(line, high)
 

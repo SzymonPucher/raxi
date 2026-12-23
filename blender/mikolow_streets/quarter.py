@@ -45,9 +45,10 @@ def typical(source, poly, rng):
 class Quarter:
     """A residential street (or several that belong together) with everything within `reach` metres of it."""
 
-    def __init__(self, scene, name, streets, looks, reach=60, verge=1.7, without=(), area=None, lanes=(), forecourts=()):
+    def __init__(self, scene, name, streets, looks, reach=60, verge=1.7, without=(), area=None, lanes=(), forecourts=(), extra=()):
         """`verge` is the width of the grass beside roads without a sidewalk, or a function of road and line. `forecourts` are
-        paved areas that no garden may take: (outline, look). `lanes` are paths of (points, width, look)."""
+        paved areas that no garden may take: (outline, look). `lanes` are paths of (points, width, look). `extra` are houses
+        that the map does not show."""
         self.scene, self.land, self.name, self.streets, self.looks = scene, scene.land, name, streets, looks
         scene.street = name
         self.area = scene.claim(area or unary_union([s.line.buffer(reach) for s in streets]))
@@ -65,7 +66,7 @@ class Quarter:
         self.corridor = unary_union(strips + [shape for shape, _ in self.forecourts])
         self.without = set(without)
         self.sources = {}
-        for b in self.land.osm['buildings']:
+        for b in [*self.land.osm['buildings'], *extra]:
             poly = Polygon(b['poly']).buffer(0)
             if poly.area < 7 or not self.area.contains(poly.centroid) or b['id'] in self.without or b['id'] in scene.houses:
                 continue
@@ -308,6 +309,13 @@ class Quarter:
             return False
         self.park(x, z, math.atan2(ux, uz) + (math.pi if rng.random() < 0.3 else 0), rng, kind, tint)
         return True
+
+    def on_drive(self, house, rng, kind=None, tint=None, share=0.55):
+        """A car in front of a garage."""
+        lane = next((p.lane for p in self.plots if p.house.id.startswith(house)), None)
+        if lane is not None:
+            (ax, az), (bx, bz) = lane.coords[0], lane.coords[-1]
+            self.park(ax + (bx - ax) * share, az + (bz - az) * share, math.atan2(bx - ax, bz - az), rng, kind, tint)
 
     def kerbside(self, street, stations, off, rng):
         """Cars parked beside the carriageway. Each moves along the street until it blocks no drive."""

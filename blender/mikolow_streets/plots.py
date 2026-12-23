@@ -137,6 +137,10 @@ def access(scene, plot, streets):
         x, _, z = w.at(s, 0, 0.2)
         want, facing = (x, z), (w.nx, w.nz)
         width = 3.0 if row[i] == 'g' else 5.2
+    elif h.steps:          # a garage that became a room still has its drive
+        w = h.steps[0]
+        x, _, z = w.at(w.length / 2, 0, 0.2)
+        want, facing, width = (x, z), (w.nx, w.nz), 3.0
     else:
         sheds = [o for o in plot.outbuildings if o.poly.area > 14]
         if sheds:
@@ -216,9 +220,7 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
                 lawn = lawn.difference(shape)
         yard = spec.get('yard')
         if yard:
-            d = h.facing
-            before = Polygon([(h.x + d[0] * a - d[1] * b, h.z + d[1] * a + d[0] * b) for a, b in ((0, -40), (60, -40), (60, 40), (0, 40))])
-            part = lawn.intersection(before)
+            part = lawn.intersection(before(h, spec.get('yard_wide', 40)))
             scene.pave(ground, part, yard, 0.04)
             scene.taken.add(part)
             lawn = lawn.difference(part)
@@ -235,6 +237,8 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
         for line in plot.sides:
             strip = line.buffer(0.7, cap_style='flat')
             free = line.difference(unary_union([s for s in done if s.intersects(line)] + [o.buffer(0.3) for o in built]))
+            if not plot.fenced and h.steps:          # an open forecourt has no fence towards the neighbours either
+                free = free.difference(before(h, 40, 2.0))
             for g in lines_in(free):
                 if g.length > 2.0:
                     text = spec.get('sides') or side_styles[rng.randrange(len(side_styles))]
@@ -242,14 +246,22 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
                         scene.fence(fences, g, text, h.id)
                     done.append(strip)
         for line in plot.fronts:
-            if line is not plot.front and style and style != 'none' and line.length > 1.5:
-                scene.fence(fences, line, spec.get('fence_side', style), h.id)
+            if line is not plot.front and style and style != 'none':
+                for part in lines_in(line.difference(h.poly.buffer(spec['fence_clear'])) if 'fence_clear' in spec else line):
+                    if part.length > 1.5:
+                        scene.fence(fences, part, spec.get('fence_side', style), h.id)
         if spec.get('carport') and plot.lane is not None and plot.lane.length > 5.4:
             scene.carport(plot.lane, spec['carport'])
     for plot in plots:
         plant(scene, plot)
     for plot in plots:
         border(scene, plot)
+
+
+def before(h, wide, start=0.0):
+    """The ground in front of a house, from `start` metres before its middle, `wide` metres to either side."""
+    d = h.facing
+    return Polygon([(h.x + d[0] * a - d[1] * b, h.z + d[1] * a + d[0] * b) for a, b in ((start, -wide), (60, -wide), (60, wide), (start, wide))])
 
 
 def front(scene, plot, fences, style, rng):

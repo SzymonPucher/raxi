@@ -5,7 +5,7 @@ written floor by floor from the ground up, one letter per opening, spread evenly
 
     front='dgw/bww'      ground floor: door, garage, window; upper floor: balcony, two windows
 
-    w window   n narrow window   s small window   t three-part window   W wide window
+    w window   n narrow window   s small window   t three-part window   W wide window   r low, wide window
     a tall old window   b balcony door with balcony   f balcony door with railing   l loggia
     d door   D wide door   g garage   G double garage   h shop window   H shop door   z stair window
     S strip of workshop windows   . nothing
@@ -24,7 +24,7 @@ from pictures import WORDS
 
 STOREY = 2.8
 OPENINGS = {          # width, height, height of the sill above the floor
-    'w': (1.5, 1.45, 0.88), 'n': (0.9, 1.45, 0.88), 's': (0.7, 0.8, 1.5), 't': (2.2, 1.45, 0.88), 'W': (2.7, 1.5, 0.85),
+    'w': (1.5, 1.45, 0.88), 'n': (0.9, 1.45, 0.88), 's': (0.7, 0.8, 1.5), 't': (2.2, 1.45, 0.88), 'W': (2.7, 1.5, 0.85), 'r': (2.0, 0.72, 1.5),
     'a': (1.05, 1.75, 0.8), 'b': (2.1, 2.25, 0.06), 'f': (1.5, 2.25, 0.06), 'l': (2.1, 2.25, 0.06), 'd': (1.0, 2.1, 0.0),
     'D': (1.6, 2.2, 0.0), 'g': (2.5, 2.1, 0.0), 'G': (4.6, 2.15, 0.0), 'h': (2.4, 2.1, 0.35), 'H': (1.3, 2.3, 0.0),
     'z': (0.8, 2.0, 0.5), 'S': (3.4, 1.3, 1.5),
@@ -409,7 +409,7 @@ class House:
             picture = family[4][0]
         elif kind in 'nsz':
             picture = family[0][0]
-        elif kind in 'tW':
+        elif kind in 'tWr':
             picture = family[2][0]
         else:
             picture = self.rng.choice(family[1])
@@ -418,7 +418,7 @@ class House:
         if kind == 'z' and spec.get('win', 'W') == 'W':
             m.paint('WinA2', 'ffffff')
         w.pane(m, s0, y0, s1, y1, out)
-        if kind in 'wntaW':
+        if kind in 'wntaWr':
             with m.seen('near'):
                 m.paint('Plain', spec.get('sill', 'c9c7c1'))
                 w.block(m, s0 - 0.08, y0 - 0.06, s1 + 0.08, y0, 0.0, 0.14, 'dblr')
@@ -809,10 +809,11 @@ class House:
         for s in (-1, 1):
             m.towards([at(s * half, face, y0), at(s * half, face, y1), at(s * half, back, y1)], (f.ux * s, 0, f.uz * s))
         m.paint(PICTURES[spec.get('win', 'W')][1][0], 'ffffff')
-        wide = min(half - 0.15, 1.1)
-        pts = [at(-wide, face, y0 + 0.25), at(wide, face, y0 + 0.25), at(wide, face, y1 - 0.2), at(-wide, face, y1 - 0.2)]
-        pts = [(x + out[0] * 0.04, y, z + out[1] * 0.04) for x, y, z in pts]
-        m.towards(pts, (out[0], 0, out[1]), [(0, 1), (1, 1), (1, 0), (0, 0)])
+        wide = min(half - 0.15, 1.1) if half < 1.9 else 0.75
+        for middle in (0,) if half < 1.9 else (-half * 0.48, half * 0.48):
+            pts = [at(middle - wide, face, y0 + 0.25), at(middle + wide, face, y0 + 0.25), at(middle + wide, face, y1 - 0.2), at(middle - wide, face, y1 - 0.2)]
+            pts = [(x + out[0] * 0.04, y, z + out[1] * 0.04) for x, y, z in pts]
+            m.towards(pts, (out[0], 0, out[1]), [(0, 1), (1, 1), (1, 0), (0, 0)])
         m.paint(*self._tiles())
         reach = 0.3 / r.half
         if kind == 'D':          # a small gable of its own
@@ -868,6 +869,109 @@ def dots(side, colours, size=0.55):
             r, s, y = size * rng.uniform(0.5, 1.2), rng.uniform(0.8, w.length - 0.8), h.level + rng.uniform(0.5, h.roof.eaves - h.level - 0.9)
             h.m.paint('Plain', rng.choice(colours))
             h.m.face([w.at(s + math.cos(a) * r, y + math.sin(a) * r, 0.02 + k * 0.002) for a in (j * math.pi / 4 for j in range(8))])
+    return build
+
+
+def vents(h):
+    """The row of small round holes that airs the flat roof of a terrace house."""
+    with h.m.seen('near'):
+        h.m.paint('Plain', '4a4744')
+        for w in h.steps:
+            y = h.roof.eaves - 0.42
+            for k in range(round(w.length / 1.3)):
+                s = (k + 0.5) * w.length / round(w.length / 1.3)
+                w.plate(h.m, s - 0.06, y - 0.06, s + 0.06, y + 0.06, 0.02)
+
+
+def garage_frame(text):
+    """A surround of bricks or tiles around the garage door."""
+    def build(h):
+        for w in h.steps:
+            row = (h.pattern(w) or [''])[0]
+            if 'g' in row:
+                s, high = (row.index('g') + 0.5) * w.length / len(row), h.level + 2.2
+                h.paint(text)
+                w.plate(h.m, max(0.02, s - 1.55), h.level - 0.35, min(w.length - 0.02, s + 1.55), high, 0.02)
+    return build
+
+
+def awning(side, start, end, text, up=2.45, deep=1.1):
+    """A tiled lean-to roof above the ground floor, from `start` to `end` as shares of the wall."""
+    def build(h):
+        w, m = main_wall(h, side), h.m
+        a, b, y, p = w.length * start, w.length * end, h.level + up, w.at
+        h.paint(text)
+        m.towards([p(a, y, deep), p(b, y, deep), p(b, y + 0.45, 0.02), p(a, y + 0.45, 0.02)], (w.nx, 1, w.nz))
+        m.paint('Plain', '4d3c33')
+        w.block(m, a, y - 0.12, b, y, 0.0, deep, 'ub')
+    return build
+
+
+def front_gable(at=0.5, half=1.8, out=0.7, rise=0.9, balcony=None, frame='5a3d2c'):
+    """A gabled bay in the middle of a front, with a round-headed window; or, with the colour of its railing given,
+    a balcony on posts under the gable."""
+    def build(h):
+        w, m, r, p = main_wall(h, 'front'), h.m, h.roof, main_wall(h, 'front').at
+        s, eaves = w.length * at, r.eaves
+        top, ridge = eaves + rise, eaves + rise + half * 0.8
+        inner = lambda y: -(y - eaves) / r.tan          # where the roof of the house reaches this height
+        face = 0.02 if balcony else out
+        foot = eaves - 0.4 if balcony else h.low - 0.3
+        h.paint(':'.join(h.wall_look))
+        m.towards([p(s - half, foot, face), p(s + half, foot, face), p(s + half, top, face), p(s, ridge, face), p(s - half, top, face)], (w.nx, 0, w.nz))
+        for k in (-1, 1):
+            q = s + k * half
+            m.towards([p(q, foot, face), p(q, eaves, face), p(q, eaves, 0), p(q, foot, 0)], (w.rx * k, 0, w.rz * k))
+            m.towards([p(q, eaves, face), p(q, top, face), p(q, top, inner(top)), p(q, eaves, 0)], (w.rx * k, 0, w.rz * k))
+        reach, low = max(out, face) + 0.35, top - 0.28
+        for k in (-1, 1):
+            q = s + k * (half + 0.35)
+            m.paint(*h._tiles())
+            m.towards([p(q, low, reach), p(s, ridge + 0.06, reach), p(s, ridge + 0.06, inner(ridge)), p(q, low, inner(low))], (w.rx * k, 1, w.rz * k))
+            m.paint('Boards', h.spec.get('soffit', '6d5342'))
+            m.towards([p(q, low - 0.12, reach), p(s, ridge - 0.06, reach), p(s, ridge - 0.06, 0), p(q, low - 0.12, 0)], (-w.rx * k, -1, -w.rz * k))
+            m.paint('Plain', h.spec.get('edge', '5b4a40'))
+            m.towards([p(q, low - 0.16, reach), p(s, ridge - 0.1, reach), p(s, ridge + 0.06, reach), p(q, low, reach)], (w.nx, 0, w.nz))
+        round_head = lambda size: [p(s + math.cos(a) * size, eaves - 0.1 + max(0.0, math.sin(a)) * size, face) for a in (j * math.pi / 8 for j in range(9))]
+        for size, colour, lift in ((half * 0.62, frame, 0.03), (half * 0.55, '2b3138', 0.045)):
+            m.paint('Plain', colour)
+            m.face([(x + w.nx * lift, y, z + w.nz * lift) for x, y, z in round_head(size)])
+        if balcony:
+            y = h.level + h.storey
+            m.paint('Concrete', 'b9b2a6')
+            w.block(m, s - half, y - 0.18, s + half, y, 0, 1.5, 'b')
+            m.paint(PICTURES[h.spec.get('win', 'W')][3], 'ffffff')
+            w.pane(m, s - 0.95, y + 0.02, s + 0.95, y + 2.1, 0.04)
+            m.paint('RailingOrnate', balcony)
+            m.pane(p(s - half, y, 1.46), p(s + half, y, 1.46), p(s + half, y + 1.0, 1.46), p(s - half, y + 1.0, 1.46), 3.0)
+            for k in (-1, 1):
+                m.pane(p(s + k * half, y, 0.05), p(s + k * half, y, 1.46), p(s + k * half, y + 1.0, 1.46), p(s + k * half, y + 1.0, 0.05), 1.2)
+                m.paint('Plaster', 'dcd4c4')
+                m.tube(p(s + k * (half - 0.2), h.low - 0.2, 1.3), p(s + k * (half - 0.2), y - 0.15, 1.3), 0.13, 6)
+                m.paint('RailingOrnate', balcony)
+    return build
+
+
+def windows(side, picture, places):
+    """Single windows that follow no floor: (share of the wall, width, height, height of the sill above the ground floor)."""
+    def build(h):
+        w = main_wall(h, side)
+        for share, wide, tall, sill in places:
+            s, y = w.length * share, h.level + sill
+            h.m.paint('Plain', '3a3230')
+            w.plate(h.m, s - wide / 2 - 0.08, y - 0.08, s + wide / 2 + 0.08, y + tall + 0.08, 0.02)
+            h.m.paint(picture, 'ffffff')
+            w.pane(h.m, s - wide / 2, y, s + wide / 2, y + tall, 0.035)
+    return build
+
+
+def ivy(side, share, tint='5a7a34'):
+    """Ivy that has climbed the left part of a wall."""
+    def build(h):
+        w = main_wall(h, side)
+        h.m.paint('Foliage', tint)
+        top = h.roof.eaves - 0.2
+        w.plate(h.m, 0.02, h.level + 0.3, w.length * share, top, 0.05)
     return build
 
 

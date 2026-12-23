@@ -135,6 +135,22 @@ class Scene:
                 self.fences.boxes.append((px - ux * 0.1, pz - uz * 0.1, px + ux * 0.1, pz + uz * 0.1, 2.2))
         self.taken.add(LineString([(x - ux * 2.6, z - uz * 2.6), (x + ux * 2.6, z + uz * 2.6)]).buffer(1.6, cap_style='flat'))
 
+    def gate_house(self, lane, wall, roof, half=1.75, deep=2.4):
+        """A flat roof over the gate of a drive, on two walls beside it."""
+        (ax, az), (bx, bz) = lane.coords[0], lane.coords[-1]
+        ux, uz = (bx - ax) / lane.length, (bz - az) / lane.length
+        m, y = self.model('gate house'), max(self.land.height(ax, az), self.land.height(ax + ux * deep, az + uz * deep))
+        m.place(ax, y, az, math.atan2(ux, uz))
+        for k in (-1, 1):
+            x0, x1 = sorted((k * half, k * (half + 0.42)))
+            m.paint(*wall.split(':'))
+            m.box(x0, -0.6, 0.0, x1, 2.35, deep)
+            q = k * (half + 0.21)
+            self.fences.boxes.append((ax - uz * -q, az - ux * q, ax - uz * -q + ux * deep, az - ux * q + uz * deep, 2.4))
+        m.paint(*roof.split(':'))
+        m.box(-half - 1.3, 2.35, -0.45, half + 1.3, 2.85, deep + 0.5, '')
+        m.place()
+
     # -- Blender ------------------------------------------------------------------------------------
 
     def to_blender(self, path):

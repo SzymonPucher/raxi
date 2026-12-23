@@ -592,11 +592,11 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const nearRynek =
       Math.hypot(midX - rynekX, midZ - rynekZ) < 165 ||
       Boolean(edge.name && edge.name.toLowerCase().includes('rynek'));
+    // The part of ul. Okrzei that lies in the old town has setts, all other old residential streets have pavers.
+    if (isWorn(edge)) return edge.name?.includes('Okrzei') && edge.width > 8 ? 2.2 : 1.2;
     if (edge.roadType === 'highway' || edge.roadType === 'country') return 3.0;
-    // The part of ul. Okrzei that lies in the old town
-    if (edge.name?.includes('Okrzei') && edge.width > 8) return 2.2;
     if (nearRynek || maxCurbW >= 3.0) return 2.0;
-    return isWorn(edge) ? 1.2 : 1.0;
+    return 1.0;
   };
 
   const getLanesMode = (edge: (typeof map.graph.edges)[number]): number => {
