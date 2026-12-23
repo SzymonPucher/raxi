@@ -17,6 +17,9 @@ export class StyleTracker {
   public comboCount = 0;
   public comboMult = 1.0;
   public bestCombo = 0;
+  /** Seconds until a combo ends, and how far it can climb: more of both with a Disco Ball */
+  public comboWindow: number = BALANCE.styleComboWindow;
+  public comboMax: number = BALANCE.styleComboMax;
   private comboTimer = 0;
 
   // Stunt Show (#26): each jump grants x1.5 style for 5s (stacks up to x3)
@@ -86,7 +89,7 @@ export class StyleTracker {
     const gained = rawPoints * mult;
     this.totalPoints += gained;
     this.farePoints += gained;
-    this.comboTimer = BALANCE.styleComboWindow;
+    this.comboTimer = this.comboWindow;
 
     if (kind === 'drift') {
       this.driftPopupAccum += gained;
@@ -135,11 +138,8 @@ export class StyleTracker {
 
   private incrementCombo(): void {
     this.comboCount += 1;
-    this.comboTimer = BALANCE.styleComboWindow;
-    this.comboMult = Math.min(
-      BALANCE.styleComboMax,
-      1.0 + (this.comboCount - 1) * BALANCE.styleComboStep
-    );
+    this.comboTimer = this.comboWindow;
+    this.comboMult = Math.min(this.comboMax, 1.0 + (this.comboCount - 1) * BALANCE.styleComboStep);
     if (this.comboCount > this.bestCombo) {
       this.bestCombo = this.comboCount;
     }

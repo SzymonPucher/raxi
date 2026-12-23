@@ -3,35 +3,14 @@ import { Rng } from '../src/core/Rng';
 import { generateDraftOffer } from '../src/powers/Draft';
 import { PowerManager } from '../src/powers/PowerManager';
 import { defaultPowerRegistry } from '../src/powers/PowerRegistry';
-import { PowerCtx } from '../src/powers/PowerTypes';
 import { StatSystem } from '../src/powers/StatSystem';
+import { delivered, makeMockCtx } from './helpers/powerCtx';
 
-function makeMockCtx(): PowerCtx {
-  return {
-    addTime: vi.fn(),
-    subtractTime: vi.fn(),
-    addCash: vi.fn(),
-    repairCar: vi.fn(),
-    addStyle: vi.fn(),
-    addStyleRating: vi.fn(),
-    activateStuntBoost: vi.fn(),
-    showPopup: vi.fn(),
-    pushTrafficAround: vi.fn(() => 3),
-    setGhost: vi.fn(),
-    setTimeScale: vi.fn(),
-    setNitroActive: vi.fn(),
-    playNitroGrunt: vi.fn(),
-    hopCar: vi.fn(),
-    reduceActiveCooldowns: vi.fn(),
-    rng: new Rng(99),
-  };
-}
-
-describe('Powers (34 total), PowerManager & Draft (§10)', () => {
-  it('registers all 34 powers with unique IDs and valid definitions', () => {
+describe('Powers, PowerManager & Draft (§10)', () => {
+  it('registers all 90 powers with unique IDs and valid definitions', () => {
     const all = defaultPowerRegistry.all();
-    expect(all.length).toBe(34);
-    expect(defaultPowerRegistry.byRarity('cursed').length).toBe(3);
+    expect(all.length).toBe(90);
+    expect(defaultPowerRegistry.byRarity('cursed').length).toBe(8);
   });
 
   it('dispatches hooks, handles active slots, and cleanses cursed downsides while keeping upsides', () => {
@@ -42,24 +21,7 @@ describe('Powers (34 total), PowerManager & Draft (§10)', () => {
     // Acquire Coffee Thermos -> +8s immediately + +1s on delivery
     pm.acquire('coffee_thermos', ctx);
     expect(ctx.addTime).toHaveBeenCalledWith(8, 'Coffee Thermos');
-    pm.dispatch(
-      'fare:delivered',
-      {
-        fareId: 'f1',
-        passengerType: 'regular',
-        destinationName: 'Mall',
-        grade: 'A',
-        quality: 0.8,
-        cash: 50,
-        tip: 20,
-        timeBonus: 15,
-        parTime: 40,
-        actualTime: 30,
-        deliveryNumber: 1,
-        perfectDrive: false,
-      },
-      ctx
-    );
+    pm.dispatch('fare:delivered', delivered(), ctx);
     expect(ctx.addTime).toHaveBeenCalledWith(1, 'Coffee Thermos');
 
     // Acquire Glass Cannon -> speed up +25%, damageTaken +50% + crash loses 2s

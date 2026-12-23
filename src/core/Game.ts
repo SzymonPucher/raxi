@@ -12,6 +12,7 @@ import { DebugPanel } from '../debug/DebugPanel';
 import { applyShaderTweaks } from './ShaderTweaks';
 import { GARAGE_COLOR, StopMarker } from '../fx/StopMarker';
 import { EffectsManager } from '../fx/EffectsManager';
+import { PowerFx } from '../fx/PowerFx';
 import {
   ActiveFare,
   addFareStyleFraction,
@@ -30,8 +31,10 @@ import { InputManager } from '../input/InputManager';
 import { CollisionContactEvent, PhysicsWorld } from '../physics/PhysicsWorld';
 import { DraftOffer, generateDraftOffer } from '../powers/Draft';
 import { PowerManager } from '../powers/PowerManager';
-import { PowerCtx, PowerDef } from '../powers/PowerTypes';
+import { PowerPicker, eligiblePowers } from '../powers/PowerOdds';
+import { Crash, CrashRelief, IDLE_SENSE, PowerCtx, PowerDef, PowerSense } from '../powers/PowerTypes';
 import { StatSystem } from '../powers/StatSystem';
+import { PowerWorld } from '../powers/world/PowerWorld';
 import { GameSettings, Storage } from '../save/Storage';
 import { Shop } from '../shop/Shop';
 import { PedestriansManager } from '../traffic/Pedestrians';
@@ -117,6 +120,8 @@ export class Game {
   private vehicleVisual!: VehicleVisual;
   private chaseCam!: ChaseCamera;
   private readonly fx: EffectsManager;
+  private readonly powerFx = new PowerFx();
+  private powerWorld!: PowerWorld;
   private lights!: TrafficLights;
   private traffic!: TrafficManager;
   private peds!: PedestriansManager;
@@ -135,11 +140,16 @@ export class Game {
   private lowTimeTickAccum = 0;
   private blinkerTickAccum = 0;
   private nitroActive = false;
+  /** Seconds left of a push from a power other than nitro */
+  private surgeTimer = 0;
+  private clockStopped = false;
+  private sense: PowerSense = { ...IDLE_SENSE };
 
   // Draft & shop UI state
   private currentDraftOffer: DraftOffer | null = null;
   private draftCountThisShift = 0;
   private draftRerollsRemaining = 1;
+  private draftOnlyRare = false;
   private currentGarageName = 'Raxi Garage';
   private pendingShopReplaceOfferId: string | null = null;
   private pendingShopReplacePower: PowerDef | null = null;
@@ -191,7 +201,7 @@ export class Game {
     this.input = new InputManager(this.storage.bindings);
     this.vehicleStats = new VehicleStats(this.stats);
     this.fx = new EffectsManager();
-    this.scene.add(this.fx.group);
+    this.scene.add(this.fx.group, this.powerFx.group);
 
     this.ui = new UIManager(uiRoot, {
       onNewShift: () => {
@@ -404,6 +414,10 @@ export class Game {
       this.scene.remove(this.vehicleVisual.root);
       disposeObject3D(this.vehicleVisual.root);
 
+      this.powerWorld.reset();
+      this.scene.remove(this.powerWorld.group);
+      disposeObject3D(this.powerWorld.group);
+
       this.fx.clearSkids();
       this.spawner.reset();
       this.physics.dispose();
@@ -456,6 +470,25 @@ export class Game {
     this.peds.seatPeople(this.city.benchSeats ?? []);
     this.scene.add(this.peds.group);
 
+    const { heightMap } = this.map;
+    this.powerFx.setGround((x, z) => heightMap.sample(x, z));
+    this.powerWorld = new PowerWorld({
+      map: this.map,
+      physics: this.physics,
+      vehicle: this.vehicle,
+      traffic: this.traffic,
+      powers: this.powerManager,
+      fx: this.powerFx,
+      nextStop: () => {
+        const fare = this.nearestFare();
+        return fare && { x: fare.destinationX, z: fare.destinationZ };
+      },
+      steering: () => this.input.state.steer,
+      shake: (intensity, seconds) => this.chaseCam.addShake(intensity, seconds),
+      snapCamera: () => this.chaseCam.snapToVehicle(this.vehicle),
+    });
+    this.scene.add(this.powerWorld.group);
+
     if (this.debugPanel) {
       this.debugPanel.rebuildForMap(this.physics, this.map);
     } else {
@@ -475,7 +508,7 @@ export class Game {
           givePower: (id) => {
             const res = this.powerManager.acquire(id, this.makePowerCtx());
             if (res.ok) {
-              this.syncVehiclePowerFlags();
+              this.syncPowerFlags();
               this.ui.hud.showPopup(`GIVEN: ${id.toUpperCase()}`, '#00e5ff');
             }
           },
@@ -536,6 +569,7 @@ export class Game {
     this.chaseCam.shakeEnabled = s.cameraShake;
     this.ui.hud.setVignette(preset.vignette);
     this.fx.setMaxParticles(preset.maxParticles);
+    this.powerFx.glow.setLimit(preset.maxParticles / GRAPHICS_PRESETS.high.maxParticles);
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2) * s.resolutionScale;
     this.renderer.setPixelRatio(dpr);
@@ -587,11 +621,20 @@ export class Game {
   }
 
   public returnToMainMenu(): void {
-    this.loop.timeScale = 1.0;
-    this.nitroActive = false;
-    this.vehicle.setGhost(false);
+    this.stopPowerEffects();
     this.audio.stopSpecialSounds();
     this.setState('MainMenu');
+  }
+
+  /** Everything a power has switched on goes back to normal, and what it put on the road goes away. */
+  private stopPowerEffects(): void {
+    this.loop.timeScale = 1.0;
+    this.nitroActive = false;
+    this.surgeTimer = 0;
+    this.clockStopped = false;
+    this.vehicle.cancelStunts();
+    this.powerWorld.reset();
+    this.powerFx.clear();
   }
 
   public startNewShift(forcedSeed?: number): void {
@@ -610,10 +653,11 @@ export class Game {
     this.map.graph.clearAllBlocked();
     this.city.setRoadWorksVisible([]);
 
-    this.loop.timeScale = 1.0;
-    this.nitroActive = false;
+    this.stopPowerEffects();
+    this.sense = { ...IDLE_SENSE };
     this.draftCountThisShift = 0;
     this.draftRerollsRemaining = Math.round(this.stats.get('draft.rerolls'));
+    this.draftOnlyRare = false;
     this.currentDraftOffer = null;
     this.pendingShopReplaceOfferId = null;
     this.pendingShopReplacePower = null;
@@ -625,10 +669,9 @@ export class Game {
     this.vehicle.drift.reset();
     this.vehicle.distanceDriven = 0;
     this.vehicle.cancelBlinker();
-    this.vehicle.setGhost(false);
     this.vehicleStats.perfMult = 1.0;
     this.vehicleStats.rainGripMult = 1.0;
-    this.syncVehiclePowerFlags();
+    this.syncPowerFlags();
 
     // Spawn taxi at active map's starting road position
     const spawn = this.getMapSpawn();
@@ -666,6 +709,16 @@ export class Game {
         this.ui.hud.showTimeFloat(-s);
       },
       addCash: (n) => this.grantCash(n),
+      lendCash: (n) => {
+        const lent = this.shift.wallet.lend(n);
+        this.emitWalletChange(lent);
+      },
+      takeCash: (n) => {
+        const taken = this.shift.wallet.deductPenalty(n);
+        if (taken > 0) this.emitWalletChange(-taken);
+        return taken;
+      },
+      damageCar: (pct) => this.applyCarDamage(pct, 'power'),
       repairCar: (pct) => {
         const rep = this.shift.condition.repair(pct);
         this.vehicleStats.perfMult = this.shift.condition.performanceMult;
@@ -702,9 +755,9 @@ export class Game {
       showPopup: (text, color, big) => this.ui.hud.showPopup(text, color, big),
       pushTrafficAround: (radius, force) => {
         const p = this.vehicle.currPosition;
-        this.fx.spawnShockwave(p.x, p.y, p.z, radius);
+        this.powerFx.shockwave(p.x, p.y, p.z, radius);
         this.chaseCam.addShake(0.8, 0.35);
-        this.audio.playImpact('heavy');
+        this.audio.playPower('boom');
         return this.traffic.pushTrafficAround(p.x, p.z, radius, force);
       },
       setGhost: (enabled) => this.vehicle.setGhost(enabled),
@@ -718,18 +771,71 @@ export class Game {
       playNitroGrunt: () => this.audio.playGrunt(),
       hopCar: (heightMeters) => {
         this.vehicle.hop(heightMeters);
-        this.audio.playLandingThump();
+        this.audio.playPower('hydraulics');
+      },
+      surge: (seconds) => {
+        this.surgeTimer = Math.max(this.surgeTimer, seconds);
+      },
+      bounceOff: () => this.vehicle.bounceOff(),
+      setClockStopped: (stopped) => {
+        this.clockStopped = stopped;
       },
       reduceActiveCooldowns: (seconds) => {
         this.powerManager.reduceAllCooldowns(seconds);
       },
+      rechargeAbilities: () => this.powerManager.rechargeAll(),
+      addDraftRerolls: (count) => {
+        this.draftRerollsRemaining += count;
+      },
+      grantRandomPowers: (count) => this.grantRandomPowers(count),
+      playSound: (sound) => this.audio.playPower(sound),
+      counter: (key) => this.powerManager.getCounter(key),
+      setCounter: (key, value) => this.powerManager.setCounter(key, value),
+      sense: this.sense,
+      world: this.powerWorld,
       rng: this.rng,
     };
   }
 
-  private syncVehiclePowerFlags(): void {
+  /** What powers get to know about the shift, looked at once per step. */
+  private updateSense(): void {
+    const { vehicle, shift, sense } = this;
+    sense.speedKmh = vehicle.speed * 3.6;
+    sense.throttle = this.input.state.throttle;
+    sense.braking = vehicle.isBraking;
+    sense.drifting = vehicle.drift.isDrifting;
+    sense.airborne = vehicle.drift.isAirborne;
+    sense.timeLeft = shift.timer.remaining;
+    sense.wallet = shift.wallet.balance;
+    sense.condition = shift.condition.condition;
+    sense.fares = shift.activeFares.length;
+    sense.parUsed = shift.activeFares.reduce((most, f) => Math.max(most, f.elapsed / f.parTime), 0);
+    sense.event = shift.difficulty.activeEvent?.kind ?? null;
+  }
+
+  /** Mystery Crate: gear only, because an ability would need a free slot. */
+  private grantRandomPowers(count: number): PowerDef[] {
+    const pool = eligiblePowers(this.powerManager.registry, this.powerManager, this.shift.tier).filter(
+      (p) => !p.active && p.id !== 'mystery_crate'
+    );
+    const picker = new PowerPicker(this.rng, this.powerManager, this.shift.tier);
+    const found: PowerDef[] = [];
+    for (let i = 0; i < count; i++) {
+      const power = picker.pick(pool);
+      if (power) found.push(power);
+    }
+    for (const power of found) this.powerManager.acquire(power.id, this.makePowerCtx());
+    this.syncPowerFlags();
+    return found;
+  }
+
+  /** Tells the other systems about powers that change how they work. */
+  private syncPowerFlags(): void {
     this.vehicle.hasRollCage = this.powerManager.has('roll_cage');
     this.vehicle.hasBulldozer = this.powerManager.has('bulldozer_bumper');
+    const disco = this.powerManager.has('disco_ball');
+    this.shift.style.comboWindow = BALANCE.styleComboWindow * (disco ? BALANCE.discoComboWindowMult : 1);
+    this.shift.style.comboMax = disco ? BALANCE.discoComboMax : BALANCE.styleComboMax;
   }
 
   private grantTime(seconds: number, reason: string): void {
@@ -742,11 +848,14 @@ export class Game {
   }
 
   private grantCash(amount: number): void {
-    const earned = this.shift.wallet.earn(amount);
+    this.emitWalletChange(this.shift.wallet.earn(amount));
+  }
+
+  private emitWalletChange(delta: number): void {
     this.events.emit('wallet:change', {
       wallet: this.shift.wallet.balance,
       score: this.shift.score,
-      delta: earned,
+      delta,
     });
   }
 
@@ -861,6 +970,11 @@ export class Game {
         this.vehicle.forwardDir.z,
         loud
       );
+      if (loud) {
+        const horns = this.vehicle.currPosition.clone().addScaledVector(this.vehicle.forwardDir, 1.4);
+        horns.y += 0.8;
+        this.powerFx.honk(horns, this.vehicle.forwardDir, this.vehicle.speed);
+      }
       this.events.emit('vehicle:horn', { loud });
     }
 
@@ -884,7 +998,9 @@ export class Game {
     }
 
     // 1. Powers tick (realDt so bullet time lasts 4 real seconds; frozen during Break)
+    this.updateSense();
     this.powerManager.tick(realDt, powerCtx, inBreak);
+    this.surgeTimer = Math.max(0, this.surgeTimer - realDt);
 
     // 2. Vehicle step
     this.vehicleStats.perfMult = this.shift.condition.performanceMult;
@@ -892,9 +1008,11 @@ export class Game {
     if (input.turnAround) {
       this.vehicle.turnAround180();
     }
-    const { driftOut, autoReset, manualReset } = this.vehicle.step(dt, input, {
+    const stuckThrottle = !inBreak && this.powerManager.isCurseActive('brick_on_pedal') && input.brake < 0.1;
+    const pedals = stuckThrottle ? { ...input, throttle: 1 } : input;
+    const { driftOut, autoReset, manualReset } = this.vehicle.step(dt, pedals, {
       allowControl: true,
-      boostActive: this.nitroActive,
+      boostActive: this.nitroActive || this.surgeTimer > 0 || this.powerWorld.rocketOn,
     });
 
     if (autoReset || manualReset) {
@@ -918,6 +1036,7 @@ export class Game {
       this.stats.get('traffic.density') *
       (this.map.trafficScale ?? 1);
     const nearMisses = this.traffic.update(dt, this.vehicle, targetTraffic, this.rng, !inBreak);
+    this.powerWorld.update(dt, inBreak ? this.withoutPay(powerCtx) : powerCtx);
 
     // 4. Physics step + contacts (wake nearby kinematic traffic & clamp catapult spikes)
     this.traffic.preparePlayerCollisions(this.vehicle);
@@ -942,6 +1061,7 @@ export class Game {
             x: f.destinationX,
             y: f.destinationY,
             z: f.destinationZ,
+            radius: this.stats.get('dropoff.radius'),
           })),
       this.rng,
       this.timeSec,
@@ -983,6 +1103,9 @@ export class Game {
         if (this.city.props.markSmashed(other.id)) {
           this.audio.playImpact('light');
           if (!inBreak) {
+            const { x, y, z } = this.vehicle.currPosition;
+            this.events.emit('style:propSmash', { x, y, z });
+            this.powerManager.dispatch('style:propSmash', { x, y, z }, powerCtx);
             const mult = this.stats.get('style.mult') * this.shift.difficulty.rainStyleMultiplier;
             const award = this.shift.style.addEvent('prop', BALANCE.styleBreakPropPoints, mult, 'SMASH');
             for (const f of this.shift.activeFares) f.stylePoints += award.points;
@@ -1031,6 +1154,14 @@ export class Game {
   ): void {
     const p = this.vehicle.currPosition;
     this.fx.spawnSparks(p.x, p.y + 0.5, p.z, impulse > 6000 ? 16 : 9);
+    const relief = this.softenCrash({ kind, speedKmh: this.vehicle.preImpactVelocity.length() * 3.6 }, inBreak, powerCtx);
+    if (relief.shrugOff) {
+      this.audio.playImpact('light');
+      this.chaseCam.addShake(0.3, 0.2);
+      return;
+    }
+    penalty *= relief.penalty;
+    carDamage *= relief.damage;
     const intensity = impulse > 8000 ? 'heavy' : impulse > 3500 ? 'medium' : 'light';
     this.audio.playImpact(intensity);
     this.chaseCam.addShake(intensity === 'heavy' ? 0.9 : intensity === 'medium' ? 0.5 : 0.25, 0.28);
@@ -1053,6 +1184,16 @@ export class Game {
       this.events.emit('safety:collision', ev);
       this.powerManager.dispatch('safety:collision', ev, powerCtx);
     }
+  }
+
+  private softenCrash(crash: Crash, inBreak: boolean, powerCtx: PowerCtx): CrashRelief {
+    return this.powerManager.softenCrash(crash, inBreak ? this.withoutPay(powerCtx) : powerCtx);
+  }
+
+  /** During a break the clock stands still, so powers still help but earn nothing. */
+  private withoutPay(ctx: PowerCtx): PowerCtx {
+    const nothing = () => {};
+    return { ...ctx, addCash: nothing, addStyle: nothing, addTime: nothing };
   }
 
   private processPedestrianImpacts(
@@ -1151,7 +1292,7 @@ export class Game {
       const award = this.shift.style.addContinuous(
         'drift',
         BALANCE.styleDriftPerSec * spdFactor * dt,
-        styleMult,
+        styleMult * this.stats.get('style.driftMult'),
         dt
       );
       if (award) {
@@ -1194,8 +1335,11 @@ export class Game {
         this.ui.hud.showPopup(award.label, '#ff4081');
       }
       if (l.dropHeight > BALANCE.safetyHardLandingDropMeters && !l.clean) {
-        this.applyCarDamage(BALANCE.damageHardLanding, 'landing');
-        this.maybePlaySpecialAccident();
+        const relief = this.softenCrash({ kind: 'landing', speedKmh: this.vehicle.speed * 3.6 }, false, powerCtx);
+        if (!relief.shrugOff) {
+          this.applyCarDamage(BALANCE.damageHardLanding * relief.damage, 'landing');
+          this.maybePlaySpecialAccident();
+        }
       }
 
       const ev = { airtime: l.airtime, clean: l.clean, dropHeight: l.dropHeight };
@@ -1251,7 +1395,8 @@ export class Game {
       this.vehicle.forwardDir.z
     );
 
-    if (proj && proj.isOncoming && this.vehicle.speed > 10) {
+    this.sense.oncoming = Boolean(proj?.isOncoming) && this.vehicle.speed > 10;
+    if (this.sense.oncoming) {
       const award = this.shift.style.addContinuous(
         'oncoming',
         BALANCE.styleOncomingPerSec * dt,
@@ -1324,17 +1469,22 @@ export class Game {
     this.stopLabel = '';
     const maxStopSpd = this.stats.get('pickup.maxSpeed');
     const maxFares = this.maxFares();
+    const beam = this.powerManager.has('tractor_beam');
+    const ejector = this.powerManager.has('ejector_seat');
+    const pickupHold = beam ? BALANCE.flyingStopHoldDuration : BALANCE.stopHoldDuration;
+    const dropoffHold = ejector ? BALANCE.flyingStopHoldDuration : BALANCE.stopHoldDuration;
 
     // Check pickups if cab has room
     if (this.shift.activeFares.length < maxFares) {
       const pickupRad = this.stats.get('pickup.radius');
       for (const wp of this.spawner.waiting) {
         const dist = Math.hypot(wp.x - this.vehicle.currPosition.x, wp.z - this.vehicle.currPosition.z);
-        if (dist <= pickupRad && this.vehicle.speed <= maxStopSpd) {
+        if (dist <= pickupRad && (beam || this.vehicle.speed <= maxStopSpd)) {
           wp.stopHoldTimer += realDt;
-          this.stopProgress = Math.min(1, wp.stopHoldTimer / BALANCE.stopHoldDuration);
+          this.stopProgress = Math.min(1, wp.stopHoldTimer / pickupHold);
           this.stopLabel = `PICKING UP ${wp.type.emoji} ${wp.type.name.toUpperCase()}...`;
-          if (wp.stopHoldTimer >= BALANCE.stopHoldDuration) {
+          if (wp.stopHoldTimer >= pickupHold) {
+            if (beam) this.powerWorld.beamUp(wp.x, wp.y, wp.z);
             this.pickupPassenger(wp.id, powerCtx);
             break;
           }
@@ -1363,11 +1513,12 @@ export class Game {
         fare.destinationX - this.vehicle.currPosition.x,
         fare.destinationZ - this.vehicle.currPosition.z
       );
-      if (dist <= BALANCE.dropoffRadius && this.vehicle.speed <= maxStopSpd) {
+      if (dist <= this.stats.get('dropoff.radius') && (ejector || this.vehicle.speed <= maxStopSpd)) {
         fare.stopHoldTimer += realDt;
-        this.stopProgress = Math.min(1, fare.stopHoldTimer / BALANCE.stopHoldDuration);
+        this.stopProgress = Math.min(1, fare.stopHoldTimer / dropoffHold);
         this.stopLabel = `DROPPING OFF AT ${fare.destinationName.toUpperCase()}...`;
-        if (fare.stopHoldTimer >= BALANCE.stopHoldDuration) {
+        if (fare.stopHoldTimer >= dropoffHold) {
+          if (ejector) this.powerWorld.eject(fare.destinationX, fare.destinationZ);
           this.deliverFare(i, powerCtx);
           if (this.state !== 'Driving') return; // Draft opened!
         }
@@ -1399,7 +1550,8 @@ export class Game {
     }
 
     // 8. Shift Timer tick (§8.1, §9) — scaled by timeScale (Flux Capacitor bullet time!)
-    const hitZero = this.shift.timer.tick(dt, this.stats.get('timer.drainRate'));
+    const drain = this.clockStopped ? 0 : this.stats.get('timer.drainRate');
+    const hitZero = this.shift.timer.tick(dt, drain);
 
     // Low timer warning tick
     if (this.shift.timer.remaining <= BALANCE.lowTimeWarningSeconds && this.shift.timer.remaining > 0) {
@@ -1420,7 +1572,7 @@ export class Game {
         this.events.emit('timer:zero', { prevented: true });
       } else {
         this.events.emit('timer:zero', { prevented: false });
-        this.loop.timeScale = 1.0;
+        this.stopPowerEffects();
         this.stateTimer = BALANCE.shiftEndingSeconds;
         this.ui.hud.showPopup("TIME'S UP!", '#ff3d57', true);
         this.setState('ShiftEnding');
@@ -1546,6 +1698,7 @@ export class Game {
       timeBonus: rewards.deliveryTimeBonus,
       parTime: fare.parTime,
       actualTime: fare.elapsed,
+      routeLength: fare.routeLength,
       deliveryNumber: this.shift.deliveries,
       perfectDrive,
     };
@@ -1584,17 +1737,20 @@ export class Game {
   // --- Power Draft (§10.2) ---
   private openPowerDraft(): void {
     this.draftCountThisShift += 1;
+    const ticket = this.powerManager.getCounter('golden_ticket');
+    this.draftOnlyRare = ticket > 0;
+    if (ticket > 0) this.powerManager.setCounter('golden_ticket', ticket - 1);
     this.currentDraftOffer = generateDraftOffer({
       rng: this.rng.fork(`draft:${this.draftCountThisShift}:0`),
       powerManager: this.powerManager,
       tier: this.shift.tier,
       draftNumber: this.draftCountThisShift,
+      onlyRare: this.draftOnlyRare,
     });
     this.audio.playDraftCardFlip();
-    this.events.emit('draft:open', {
-      tier: this.shift.tier,
-      deliveryNumber: this.shift.deliveries,
-    });
+    const ev = { tier: this.shift.tier, deliveryNumber: this.shift.deliveries };
+    this.events.emit('draft:open', ev);
+    this.powerManager.dispatch('draft:open', ev, this.makePowerCtx());
     this.setState('Draft');
     this.ui.showDraft(
       this.currentDraftOffer,
@@ -1623,7 +1779,7 @@ export class Game {
     const res = this.powerManager.acquire(powerId, this.makePowerCtx(), replaceSlotIndex);
     if (res.ok) {
       this.audio.playShopPurchase();
-      this.syncVehiclePowerFlags();
+      this.syncPowerFlags();
       this.events.emit('draft:pick', { powerId, stacks: res.stacks });
       this.ui.hud.showPopup(`${def.icon} ${def.name.toUpperCase()}!`, '#ffcc00');
       this.currentDraftOffer = null;
@@ -1640,6 +1796,7 @@ export class Game {
       powerManager: this.powerManager,
       tier: this.shift.tier,
       draftNumber: this.draftCountThisShift,
+      onlyRare: this.draftOnlyRare,
     });
     this.ui.showDraft(this.currentDraftOffer, this.powerManager, this.draftRerollsRemaining, null);
   }
@@ -1773,7 +1930,7 @@ export class Game {
     });
     if (res.ok) {
       this.shift.itemsBought += 1;
-      this.syncVehiclePowerFlags();
+      this.syncPowerFlags();
       this.audio.playShopPurchase();
       this.events.emit('shop:purchase', { kind: 'power', cost: res.cost, label: res.label ?? '' });
     }
@@ -1848,16 +2005,7 @@ export class Game {
         }
       }
     } else if (this.shift.activeFares.length > 0) {
-      let bestFare: ActiveFare = this.shift.activeFares[0];
-      let bestD = Math.hypot(bestFare.destinationX - px, bestFare.destinationZ - pz);
-      for (let i = 1; i < this.shift.activeFares.length; i++) {
-        const f = this.shift.activeFares[i];
-        const d = Math.hypot(f.destinationX - px, f.destinationZ - pz);
-        if (d < bestD) {
-          bestD = d;
-          bestFare = f;
-        }
-      }
+      const bestFare = this.nearestFare()!;
       goalX = bestFare.destinationX;
       goalZ = bestFare.destinationZ;
     } else if (this.storage.settings.navPointNearestPassenger && this.spawner.waiting.length > 0) {
@@ -1884,6 +2032,20 @@ export class Game {
       });
       this.routeWaypoints = route.waypoints;
     }
+  }
+
+  /** The passenger whose stop is closest, or null with nobody on board. */
+  private nearestFare(): ActiveFare | null {
+    const { x, z } = this.vehicle.currPosition;
+    let nearest: ActiveFare | null = null;
+    let best = Infinity;
+    for (const fare of this.shift.activeFares) {
+      const d = Math.hypot(fare.destinationX - x, fare.destinationZ - z);
+      if (d >= best) continue;
+      best = d;
+      nearest = fare;
+    }
+    return nearest;
   }
 
   private finishShift(): void {
@@ -2025,6 +2187,8 @@ export class Game {
     if (inWorld) {
       this.city.props.update(realDt, vp.x, vp.z);
       this.fx.update(realDt, this.vehicle, this.shift.condition.condition);
+      this.powerWorld.draw(realDt, alpha);
+      this.powerFx.update(realDt, this.camera.position);
     }
     this.city.update?.(this.timeSec);
     // Garages only open during a break; until then their markers stay in the background

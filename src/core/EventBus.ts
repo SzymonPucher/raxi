@@ -31,6 +31,7 @@ export interface GameEvents {
     fareId: string;
     passengerType: string;
     destinationName: string;
+    routeLength: number;
     grade: Grade;
     quality: number;
     cash: number;
@@ -49,6 +50,7 @@ export interface GameEvents {
   'style:airTick': { dt: number; height: number };
   'style:jumpLand': { airtime: number; clean: boolean; dropHeight: number };
   'style:nearMiss': { relSpeed: number; distance: number };
+  'style:propSmash': { x: number; y: number; z: number };
   'style:comboBreak': { lostCombo: number };
 
   'safety:collision': {

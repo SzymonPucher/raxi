@@ -1,4 +1,6 @@
+import type { PowerSound } from '../powers/PowerTypes';
 import { EngineSound, type EngineSoundParams } from './EngineSound';
+import { POWER_SOUNDS, type SoundTools } from './powerSounds';
 import accident1Url from '../../audio/accident_1.mp3';
 import accident2Url from '../../audio/accident_2.mp3';
 import clientExitUrl from '../../audio/client_exit.mp3';
@@ -28,6 +30,9 @@ export class AudioManager {
   private sfxVol = 0.85;
 
   private hornCooldown = 0;
+  private lastPowerSound: PowerSound | null = null;
+  private lastPowerSoundAt = 0;
+  private powerSoundStreak = 0;
   private noiseBuffer: AudioBuffer | null = null;
 
   private specialSoundsEnabled = false;
@@ -369,6 +374,24 @@ export class AudioManager {
 
   playLandingThump(): void {
     this.playTone(115, 42, 0.14, 'sine', 0.2);
+  }
+
+  playPower(sound: PowerSound): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const again = sound === this.lastPowerSound && now - this.lastPowerSoundAt < 1.6;
+    // Several at once would only be louder
+    if (again && now - this.lastPowerSoundAt < 0.04) return;
+    this.powerSoundStreak = again ? this.powerSoundStreak + 1 : 0;
+    this.lastPowerSound = sound;
+    this.lastPowerSoundAt = now;
+    const tools: SoundTools = {
+      tone: (from, to, seconds, type, gain, delay) => this.playTone(from, to, seconds, type, gain, delay),
+      noise: (seconds, frequency, gain, type, delay, q) =>
+        this.playNoiseBurst(seconds, frequency, gain, undefined, type, delay, q),
+      streak: this.powerSoundStreak,
+    };
+    POWER_SOUNDS[sound](tools);
   }
 
   playPedExplosion(): void {

@@ -5,6 +5,7 @@ import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
 import { ROAD_SURFACE_LIFT, VehicleModelName, getVehicleModel } from '../vehicle/VehicleModels';
 import { MapDefinition } from '../world/mapData';
 import { RoadEdge } from '../world/RoadGraph';
+import { Footprint } from './footprint';
 
 export type TrafficMotorVehicleKind = 'sedan' | 'hatchback' | 'van' | 'bus' | 'truck' | 'police';
 export type TrafficVehicleKind = TrafficMotorVehicleKind | 'cyclist';
@@ -329,6 +330,13 @@ const _tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _tmpQuat = new THREE.Quaternion();
 const _tmpMatrix = new THREE.Matrix4();
 
+const COLLIDES_WITH = CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE;
+/** Seconds a car thrown through the air cannot hit the taxi. */
+const FLIGHT_TIME = 1.6;
+/** Height of a flattened car compared to before. */
+const CRUSHED_HEIGHT = 0.24;
+const CRUSHED_DESPAWN_TIME = 6;
+
 const CYCLIST_WHEEL_RADIUS = 0.34;
 const CYCLIST_HIP_Y = 0.1;
 const CYCLIST_HIP_Z = 0.23;
@@ -345,13 +353,19 @@ export class TrafficCar {
   public active = false;
   public knocked = false;
   public knockedTimer = 0;
+  /** Seconds left as a block of ice */
+  public frozenFor = 0;
+  /** Lies flat on the road after a giant wheel rolled over it */
+  public crushed = false;
 
   // Lane navigation state
   public edge: RoadEdge | null = null;
   public forward = true;
   public progress = 0;
   public laneOffset = 3.2;
+  /** How far the car has moved over to the right, and where it is heading */
   public swerveOffset = 0;
+  public swerveTarget = 0;
   public swerveTimer = 0;
   public speed = 0;
   public stuckTimer = 0;
@@ -407,9 +421,7 @@ export class TrafficCar {
       .setFriction(0.5)
       .setRestitution(0.02)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
-      .setCollisionGroups(
-        makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE)
-      );
+      .setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
     this.collider = physics.world.createCollider(colDesc, this.body);
     physics.registerTag(this.collider, { kind: 'traffic', id });
   }
@@ -473,13 +485,13 @@ export class TrafficCar {
     yaw: number
   ): void {
     this.active = true;
-    this.knocked = false;
-    this.knockedTimer = 0;
+    this.clearDamage();
     this.edge = edge;
     this.forward = forward;
     this.progress = progress;
     this.laneOffset = laneOffset;
     this.swerveOffset = 0;
+    this.swerveTarget = 0;
     this.swerveTimer = 0;
     this.speed = this.isCyclist
       ? Math.min(this.cruiseSpeed, edge.speedLimit * 0.6) * 0.85
@@ -562,6 +574,7 @@ export class TrafficCar {
     if (!this.active || this.knocked) return;
     this.knocked = true;
     this.knockedTimer = 0;
+    this.frozenFor = 0;
     this.turn = null;
     this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     this.body.setLinearDamping(0.35);
@@ -575,10 +588,12 @@ export class TrafficCar {
    * only a small yaw so it visibly reacts to being hit.
    */
   knock(impX: number, impZ: number): void {
-    if (!this.active) return;
+    if (!this.active || this.crushed) return;
     if (!this.knocked) {
       this.knocked = true;
       this.knockedTimer = 0;
+      this.frozenFor = 0;
+      this.turn = null;
       this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
       this.body.setLinearDamping(0.35);
       this.body.setAngularDamping(0.45);
@@ -587,9 +602,84 @@ export class TrafficCar {
     this.body.setAngvel({ x: 0, y: (Math.random() - 0.5) * 1.2, z: 0 }, true);
   }
 
+  /** Throws the car through the air, tumbling around the given axes. */
+  launch(vx: number, vy: number, vz: number, spin: { x: number; y: number; z: number }): void {
+    if (!this.active || this.crushed) return;
+    this.knock(vx, vz);
+    this.knockedTimer = 0;
+    this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
+    this.body.setAngvel(spin, true);
+    this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, COLLIDES_WITH));
+  }
+
+  /** Turns the car into a block of ice. False if it is not driving. */
+  freeze(seconds: number): boolean {
+    if (!this.active || this.knocked) return false;
+    this.frozenFor = seconds;
+    this.speed = 0;
+    return true;
+  }
+
+  /** Flattens the car where it stands. */
+  crush(): void {
+    if (!this.active || this.crushed) return;
+    this.knocked = true;
+    this.knockedTimer = 0;
+    this.crushed = true;
+    this.frozenFor = 0;
+    this.speed = 0;
+    this.turn = null;
+    this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    this.body.setTranslation({ x: 0, y: -200, z: 0 }, false);
+    this.body.setNextKinematicTranslation({ x: 0, y: -200, z: 0 });
+  }
+
+  /** Follows the wreck of a car that was hit, thrown or flattened. False once it can go. */
+  updateWreck(dt: number): boolean {
+    this.knockedTimer += dt;
+    if (this.crushed) {
+      const height = Math.max(CRUSHED_HEIGHT, 1 - this.knockedTimer * 7);
+      const spread = 1 + (1 - height) * 0.12;
+      this.mesh.scale.set(spread, height, spread);
+      this.mesh.position.y = this.y - this.spec.h * 0.5 * (1 - height);
+      return this.knockedTimer < CRUSHED_DESPAWN_TIME;
+    }
+    const t = this.body.translation();
+    const r = this.body.rotation();
+    this.x = t.x;
+    this.y = t.y;
+    this.z = t.z;
+    this.mesh.position.set(t.x, t.y, t.z);
+    this.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+    if (this.knockedTimer >= FLIGHT_TIME && this.knockedTimer - dt < FLIGHT_TIME) {
+      this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
+    }
+    return true;
+  }
+
+  footprint(): Footprint {
+    return {
+      x: this.x,
+      z: this.z,
+      dirX: this.dirX,
+      dirZ: this.dirZ,
+      halfWidth: this.spec.w * 0.5,
+      halfLength: this.spec.l * 0.5,
+    };
+  }
+
+  private clearDamage(): void {
+    this.knocked = false;
+    this.knockedTimer = 0;
+    this.frozenFor = 0;
+    this.crushed = false;
+    this.mesh.scale.set(1, 1, 1);
+    this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
+  }
+
   despawn(): void {
     this.active = false;
-    this.knocked = false;
+    this.clearDamage();
     this.edge = null;
     this.turn = null;
     this.roundaboutEntryEdgeId = null;

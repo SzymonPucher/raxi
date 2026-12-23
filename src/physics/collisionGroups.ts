@@ -6,6 +6,8 @@ export const CG = {
   PEDESTRIAN: 1 << 4,
   ZONE_SENSOR: 1 << 5,
   GROUND: 1 << 6,
+  /** Only the taxi's wheels feel it, so its edges cannot stop a car */
+  POCKET_RAMP: 1 << 7,
 } as const;
 
 export const ALL_GROUPS = 0xffff;
@@ -21,6 +23,8 @@ export const PLAYER_NORMAL_FILTER =
   CG.TRAFFIC | CG.STATIC_WORLD | CG.PROPS_BREAKABLE | CG.PEDESTRIAN | CG.ZONE_SENSOR | CG.GROUND;
 
 export const PLAYER_GHOST_FILTER = CG.STATIC_WORLD | CG.ZONE_SENSOR | CG.GROUND;
+/** Out of reach of traffic only: in the middle of a barrel roll or on giant wheels */
+export const PLAYER_ABOVE_TRAFFIC_FILTER = PLAYER_NORMAL_FILTER & ~CG.TRAFFIC;
 
-export const WORLD_WHEEL_RAY_FILTER = CG.STATIC_WORLD;
+export const WORLD_WHEEL_RAY_FILTER = CG.STATIC_WORLD | CG.POCKET_RAMP;
 export const CAMERA_RAY_FILTER = CG.STATIC_WORLD | CG.GROUND;

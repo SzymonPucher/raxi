@@ -32,6 +32,13 @@ export class Wallet {
     return clean;
   }
 
+  /** Borrowed cash can be spent, but it does not count as earned. */
+  lend(amount: number): number {
+    const clean = Math.max(0, Math.round(amount));
+    this._balance += clean;
+    return clean;
+  }
+
   canAfford(cost: number): boolean {
     return this._balance >= Math.max(0, Math.round(cost));
   }

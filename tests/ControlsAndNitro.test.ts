@@ -4,7 +4,6 @@ import { Rng } from '../src/core/Rng';
 import { createEmptyInputState } from '../src/input/Actions';
 import { DEFAULT_KEY_BINDINGS } from '../src/input/bindings';
 import { PowerManager } from '../src/powers/PowerManager';
-import { PowerCtx } from '../src/powers/PowerTypes';
 import {
   NITRO_NORMAL_DURATION,
   NITRO_RANDOM_MAX_DURATION,
@@ -18,27 +17,7 @@ import {
   computeTurnAround180Quat,
   computeTurnAround180Yaw,
 } from '../src/vehicle/ArcadeVehicle';
-
-function makeMockCtx(seed = 42): PowerCtx {
-  return {
-    addTime: vi.fn(),
-    subtractTime: vi.fn(),
-    addCash: vi.fn(),
-    repairCar: vi.fn(),
-    addStyle: vi.fn(),
-    addStyleRating: vi.fn(),
-    activateStuntBoost: vi.fn(),
-    showPopup: vi.fn(),
-    pushTrafficAround: vi.fn(() => 0),
-    setGhost: vi.fn(),
-    setTimeScale: vi.fn(),
-    setNitroActive: vi.fn(),
-    playNitroGrunt: vi.fn(),
-    hopCar: vi.fn(),
-    reduceActiveCooldowns: vi.fn(),
-    rng: new Rng(seed),
-  };
-}
+import { makeMockCtx } from './helpers/powerCtx';
 
 describe('180° Turnaround Control & Math', () => {
   it('binds turnAround to KeyT and defaults InputState.turnAround to false', () => {
@@ -178,7 +157,7 @@ describe('Randomized Nitro Duration & End Grunt', () => {
 
     const stats = new StatSystem();
     const pm = new PowerManager(stats);
-    const ctx = makeMockCtx(nonNormalSeed);
+    const ctx = makeMockCtx({ seed: nonNormalSeed });
 
     pm.acquire('nitro_tank', ctx);
     const result = pm.tryActivateSlot(0, ctx);

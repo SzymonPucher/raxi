@@ -438,7 +438,7 @@ export class PedestriansManager {
     dt: number,
     player: ArcadeVehicle,
     waitingPassengers: WaitingPassenger[],
-    activeDestinations: Array<{ x: number; y: number; z: number }>,
+    activeDestinations: Array<{ x: number; y: number; z: number; radius?: number }>,
     rng: Rng,
     timeSec: number,
     allowSpecialSpawn = true,
@@ -658,7 +658,7 @@ export class PedestriansManager {
       const dest = activeDestinations[i];
       marker.group.visible = dest !== undefined;
       if (!dest) return;
-      marker.place(dest.x, dest.y, dest.z, BALANCE.dropoffRadius);
+      marker.place(dest.x, dest.y, dest.z, dest.radius ?? BALANCE.dropoffRadius);
       marker.update(timeSec, px, pz);
     });
 

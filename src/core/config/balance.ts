@@ -43,6 +43,7 @@ export const BALANCE = {
   garageRadius: 7,
   stopSpeedThreshold: 3, // m/s
   stopHoldDuration: 0.4, // seconds
+  flyingStopHoldDuration: 0.04, // with an Ejector Seat or a Tractor Beam nobody has to wait
   boardingDuration: 0.5, // seconds
   maxWaitingPassengers: 9,
   minWaitingPassengers: 6,
@@ -67,6 +68,8 @@ export const BALANCE = {
   styleComboWindow: 2.0,
   styleComboStep: 0.1,
   styleComboMax: 3.0,
+  discoComboWindowMult: 3, // Disco Ball: combos last this much longer
+  discoComboMax: 5.0,
   styleDriftPerSec: 12,
   styleDriftMinSlipDeg: 15,
   styleDriftMinSpeed: 10,
@@ -182,6 +185,7 @@ export const BALANCE = {
   },
   draftTierRarityShift: 3, // +3% from common toward higher rarities per tier
   draftSynergyWeightMult: 1.5,
+  draftStackWeightMult: 2,
   draftCurseMinTier: 2,
   draftCurseChance: 0.45,
   maxActiveSlots: 2,

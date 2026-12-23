@@ -119,4 +119,221 @@ export const ACTIVE_POWERS: PowerDef[] = [
       },
     },
   },
+  {
+    id: 'barrel_roll',
+    name: 'Barrel Roll',
+    description: 'Active: roll sideways to where you steer. Cars cannot touch you while you spin. 5 s cooldown.',
+    rarity: 'uncommon',
+    tags: ['style', 'safety'],
+    maxStacks: 1,
+    icon: '🛢️',
+    active: {
+      cooldown: 5,
+      duration: 0.7,
+      onActivate(ctx) {
+        ctx.world.barrelRoll();
+        ctx.playSound('whoosh');
+        ctx.addStyle(25, 'BARREL ROLL');
+      },
+    },
+  },
+  {
+    id: 'pocket_ramp',
+    name: 'Pocket Ramp',
+    description: 'Active: throws a ramp onto the road ahead. 9 s cooldown.',
+    rarity: 'uncommon',
+    tags: ['style'],
+    maxStacks: 1,
+    icon: '📐',
+    active: {
+      cooldown: 9,
+      duration: 0.4,
+      onActivate(ctx) {
+        ctx.world.dropRamp();
+        ctx.playSound('spring');
+        ctx.showPopup('RAMP AHEAD!', '#ffab40');
+      },
+    },
+  },
+  {
+    id: 'borrowed_siren',
+    name: 'Borrowed Siren',
+    description: 'Active: 6 s of blue lights. Everyone pulls over and stops. 18 s cooldown.',
+    rarity: 'uncommon',
+    tags: ['safety', 'chaos'],
+    maxStacks: 1,
+    icon: '🚨',
+    active: {
+      cooldown: 18,
+      duration: 6,
+      onActivate(ctx) {
+        ctx.world.setSiren(true);
+        ctx.playSound('siren');
+        ctx.showPopup('MAKE WAY!', '#448aff');
+      },
+      onEnd(ctx) {
+        ctx.world.setSiren(false);
+      },
+    },
+  },
+  {
+    id: 'yoink_magnet',
+    name: 'Yoink Magnet',
+    description: 'Active: flings the car ahead over your roof for $5 and style. 8 s cooldown.',
+    rarity: 'rare',
+    tags: ['chaos', 'style'],
+    maxStacks: 1,
+    icon: '🧲',
+    active: {
+      cooldown: 8,
+      duration: 0.7,
+      onActivate(ctx) {
+        if (!ctx.world.yoinkCarAhead()) {
+          ctx.showPopup('NO CAR AHEAD', '#cfd8dc');
+          return false;
+        }
+        ctx.playSound('zap');
+        ctx.addCash(5);
+        ctx.addStyle(40, 'YOINK!');
+        return true;
+      },
+    },
+  },
+  {
+    id: 'bowling_ball',
+    name: 'Bowling Ball',
+    description: 'Active: rolls a giant ball down the road. $3 per car, and $25 more for a strike of 4. 15 s cooldown.',
+    rarity: 'rare',
+    tags: ['chaos', 'cash'],
+    maxStacks: 1,
+    icon: '🎳',
+    active: {
+      cooldown: 15,
+      duration: 0.5,
+      onActivate(ctx) {
+        ctx.world.bowl();
+        ctx.playSound('roll');
+        ctx.showPopup('BOWLING!', '#b39ddb');
+      },
+    },
+  },
+  {
+    id: 'deep_freeze',
+    name: 'Deep Freeze',
+    description: 'Active: freezes all traffic within 90 m for 5 s. Smash the ice for $3 each. 22 s cooldown.',
+    rarity: 'rare',
+    tags: ['chaos', 'safety'],
+    maxStacks: 1,
+    icon: '🧊',
+    active: {
+      cooldown: 22,
+      duration: 5,
+      onActivate(ctx) {
+        const frozen = ctx.world.freezeTraffic(90, 5);
+        ctx.playSound('freeze');
+        ctx.showPopup(frozen > 0 ? `DEEP FREEZE ×${frozen}` : 'DEEP FREEZE!', '#80deea', true);
+      },
+    },
+  },
+  {
+    id: 'snooze_button',
+    name: 'Snooze Button',
+    description: 'Active: the shift clock stops for 5 s. 32 s cooldown.',
+    rarity: 'rare',
+    tags: ['time'],
+    maxStacks: 1,
+    icon: '⏰',
+    active: {
+      cooldown: 32,
+      duration: 5,
+      onActivate(ctx) {
+        ctx.setClockStopped(true);
+        ctx.playSound('alarm');
+        ctx.showPopup('5 MORE SECONDS…', '#b3e5fc', true);
+      },
+      onEnd(ctx) {
+        ctx.setClockStopped(false);
+      },
+    },
+  },
+  {
+    id: 'rocket_booster',
+    name: 'Rocket Booster',
+    description: 'Active: 2.5 s of rocket. Everything flies out of the way and nothing hurts. 26 s cooldown.',
+    rarity: 'legendary',
+    tags: ['speed', 'chaos'],
+    maxStacks: 1,
+    icon: '🧨',
+    liveMods: (_sense, _stacks, burning) =>
+      burning
+        ? [
+            { stat: 'car.topSpeed', mul: 0.45 },
+            { stat: 'car.accel', mul: 1.2 },
+          ]
+        : null,
+    softenCrash: (ctx) =>
+      ctx.counter('rocket_booster') ? { damage: 0, penalty: 0, shrugOff: true } : null,
+    active: {
+      cooldown: 26,
+      duration: 2.5,
+      onActivate(ctx) {
+        ctx.setCounter('rocket_booster', 1);
+        ctx.world.setRocket(true);
+        ctx.playSound('rocket');
+        ctx.showPopup('LIFT-OFF!', '#ff6e40', true);
+      },
+      onEnd(ctx) {
+        ctx.setCounter('rocket_booster', 0);
+        ctx.world.setRocket(false);
+      },
+    },
+  },
+  {
+    id: 'wormhole',
+    name: 'Wormhole',
+    description: 'Active: jump 150 m ahead along your route. 22 s cooldown.',
+    rarity: 'legendary',
+    tags: ['speed', 'time'],
+    maxStacks: 1,
+    icon: '🌀',
+    active: {
+      cooldown: 22,
+      duration: 0.6,
+      onActivate(ctx) {
+        if (!ctx.world.wormhole(150)) {
+          ctx.showPopup('ALREADY THERE', '#cfd8dc');
+          return false;
+        }
+        ctx.playSound('whoosh');
+        ctx.showPopup('WORMHOLE!', '#b388ff', true);
+        return true;
+      },
+    },
+  },
+  {
+    id: 'monster_raxi',
+    name: 'Monster Raxi',
+    description: 'Active: 8 s on giant wheels. Flatten cars for $3 and style each. 28 s cooldown.',
+    rarity: 'legendary',
+    tags: ['chaos', 'style'],
+    maxStacks: 1,
+    icon: '🦖',
+    liveMods: (_sense, _stacks, big) => (big ? [{ stat: 'car.accel', mul: 0.25 }] : null),
+    softenCrash: (ctx, crash) =>
+      ctx.counter('monster_raxi') && crash.kind !== 'wall' ? { damage: 0, penalty: 0, shrugOff: true } : null,
+    active: {
+      cooldown: 28,
+      duration: 8,
+      onActivate(ctx) {
+        ctx.setCounter('monster_raxi', 1);
+        ctx.world.setMonster(true);
+        ctx.playSound('boom');
+        ctx.showPopup('MONSTER RAXI!', '#76ff03', true);
+      },
+      onEnd(ctx) {
+        ctx.setCounter('monster_raxi', 0);
+        ctx.world.setMonster(false);
+      },
+    },
+  },
 ];
