@@ -46,6 +46,11 @@ CUTOUTS = {
     'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0, 'FruitLeaves': 1.0, 'Thuja': 1.0, 'Skirt': 1.0,
     'PineTuft': 1.0, 'Thicket': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
 }
+# Shop signs, one below the other in their picture: word, background and letters.
+WORDS = {
+    'Letters': (('APTEKA', (232, 233, 231), (200, 30, 34)), ('KWIATY', (226, 232, 214), (42, 110, 52)), ('SKLEP', (236, 226, 200), (150, 40, 30)), ('WARSZTAT', (214, 218, 220), (30, 50, 90))),
+    'LettersB': (('BARBER', (34, 36, 40), (244, 244, 240)), ('TATTOO', (34, 36, 40), (226, 190, 90)), ('MARKET', (24, 60, 110), (246, 246, 244)), ('MEBLE', (90, 30, 34), (244, 240, 230))),
+}
 LAYER = {name: i for i, name in enumerate(SURFACES)}
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
 FENCES = 15          # the first cut-outs are fences and rails, which the game thins out differently from leaves
@@ -332,9 +337,13 @@ def signs():
         d.line((BIG * 0.66, 256, BIG - 50, 256), fill=ink, width=8)
         s[name] = img
 
-    for name, ground, ink, text in (('Letters', (232, 233, 231), (200, 30, 34), 'WARSZTAT'), ('LettersB', (38, 40, 44), (244, 244, 240), 'MARKET')):
-        img = Image.new('RGB', (BIG, BIG // 5), ground)
-        write(ImageDraw.Draw(img), (30, 10, BIG - 30, BIG // 5 - 10), text, ink)
+    for name, words in WORDS.items():
+        img = Image.new('RGB', (BIG, BIG))
+        d = ImageDraw.Draw(img)
+        for k, (word, ground, ink) in enumerate(words):
+            y = k * BIG // len(words)
+            d.rectangle((0, y, BIG, y + BIG // len(words)), fill=ground)
+            write(d, (40, y + 20, BIG - 40, y + BIG // len(words) - 20), word, ink)
         s[name] = img
 
     img = Image.new('RGB', (BIG // 4, BIG), (238, 240, 238))

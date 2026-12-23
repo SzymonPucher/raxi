@@ -217,7 +217,7 @@ def build(scene):
     # A mesh fence under creepers and tall thujas between the loop and the terraces west of it.
     hedge = scene.model('Stolarska west hedge')
     for s0, s1 in ((5, 37), (60, 74)):
-        scene.fence(hedge, loop.strip(s0, s1, -5.3, -5.2).exterior.intersection(loop.strip(s0 - 1, s1 + 1, -5.25, -5.0)), 'panel=Mesh:4c5a50 high=1.4 post=Plain:7d8480 step=2.5 green=6a5a34')
+        scene.fence(hedge, loop.beside(s0, s1, -5.2), 'panel=Mesh:4c5a50 high=1.4 post=Plain:7d8480 step=2.5 green=6a5a34')
         for s in range(s0 + 1, s1, 2):
             x, z, *_ = loop.at(s, -6.6)
             scene.plant('tall_thuja', x, z, 1.0, 0.1, spacing=0.05)

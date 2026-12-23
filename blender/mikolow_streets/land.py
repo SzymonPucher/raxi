@@ -116,6 +116,11 @@ class Street:
         q = self.line.interpolate(s)
         return q.x - uz * off, q.y + ux * off, ux, uz
 
+    def beside(self, s0, s1, off):
+        """The line that runs beside the street at a fixed distance to its right (negative: left)."""
+        count = max(1, round((s1 - s0) / 4))
+        return LineString([self.at(s0 + (s1 - s0) * k / count, off)[:2] for k in range(count + 1)]).simplify(0.05)
+
     def strip(self, s0, s1, near, far):
         """The ground between two distances to the right (negative: left) of the street, from `s0` to `s1` metres along it."""
         count = max(1, round((s1 - s0) / 4))

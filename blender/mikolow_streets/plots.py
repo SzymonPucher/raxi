@@ -33,7 +33,7 @@ def outline_owner(owners):
     points, who = {}, []
     for k, shape in enumerate(owners):
         ring = shape.exterior
-        for s in np.arange(0, ring.length, 2.5):
+        for s in np.arange(0, ring.length, 1.25):
             p = ring.interpolate(s)
             points.setdefault((round(p.x, 2), round(p.y, 2)), k)
     who = list(points.values())
@@ -59,7 +59,8 @@ def divide(scene, houses, area, corridor, reach=22.0):
     """Plots for all houses. `corridor` is the street between the front fences, `area` limits how far gardens reach."""
     homes = [h for h in houses if h.spec.get('plot', h.poly.area > 58 and h.floors >= 1.3 or 'fence' in h.spec)]
     others = [h for h in houses if h not in homes]
-    cells = outline_owner([h.poly for h in homes])
+    # Terraces are divided along their party walls, whichever half of a house stands forward.
+    cells = outline_owner([h.poly.minimum_rotated_rectangle.buffer(-0.2) if h.steps else h.poly for h in homes])
     edge = corridor.boundary
     shapely.prepare(edge)
     plots = []
@@ -190,7 +191,7 @@ def furnish(scene, plots, corridor, side_styles=SIDES, defaults=None):
             scene.pave(ground, part, yard, 0.04)
             scene.taken.add(part)
             lawn = lawn.difference(part)
-        if 'lawn' in spec:
+        if spec.get('lawn'):
             scene.pave(ground, lawn, spec['lawn'], 0.03)
         else:          # every garden has its own green, close to that of the ground around it
             tone = rng.uniform(0.95, 1.07), 1.0, rng.uniform(0.94, 1.02)

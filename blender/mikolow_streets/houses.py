@@ -20,6 +20,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 from mesh import Model, linear, mix, scale, unit
+from pictures import WORDS
 
 STOREY = 2.8
 OPENINGS = {          # width, height, height of the sill above the floor
@@ -178,6 +179,12 @@ class House:
             mine = [w for w in self.walls if w.side == side]
             for w in mine:
                 w.main = w.length == max(v.length for v in mine)
+        # A stepped front: its walls from the one that stands furthest forward to the one furthest back.
+        self.steps = []
+        if 'fronts' in self.spec:
+            self.steps = sorted((w for w in self.walls if w.side == 'front' and w.length > 1.6), key=lambda w: -(w.a[0] * d[0] + w.a[1] * d[1]))
+            for w in self.steps:
+                w.main = True
 
     def _levels(self):
         spec, ground = self.spec, self.land.height
@@ -316,6 +323,9 @@ class House:
 
     def _pattern(self, w):
         spec, rng = self.spec, self.rng
+        if w in self.steps:
+            k = self.steps.index(w)
+            return spec['fronts'][k].split('/') if k < len(spec['fronts']) else []
         given = spec.get(w.side, spec.get('side') if w.side in ('left', 'right') else None)
         if given is not None and w.main:
             return given.split('/')
@@ -546,12 +556,28 @@ class House:
             m.flat(rim, lambda x, z: y + deep + 0.02 + spec['low_slope'] * (((x - self.x) * d[0] + (z - self.z) * d[1]) / reach + 1) / 2)
         else:
             m.flat(rim, y + deep)
+        if spec.get('raised') and self.steps:
+            self._raised(self.steps[0], y, y + spec['raised'], over, deep, edge, deck)
         if self.poly.area > 60 and spec.get('hatch', True):
             c = self.poly.representative_point()
             m.paint('Plain', 'b3b5b5')
             m.place(c.x, y + deep, c.y, math.atan2(self.facing[0], self.facing[1]))
             m.box(-1.6, 0, -1.4, -0.9, 0.35, -0.7)
             m.place()
+
+    def _raised(self, w, y, top, over, deep, edge, deck):
+        """The part of the house behind one of its front walls stands a little taller than the rest."""
+        m = self.m
+        back = [w.at(s, 0, -40)[::2] for s in (w.length, 0)]
+        part = self.poly.intersection(Polygon([w.at(0, 0, 1)[::2], w.at(w.length, 0, 1)[::2], *back]))
+        part = max(shapely.get_parts(part), key=lambda g: g.area)
+        m.paint(*self.wall_look)
+        m.sides(part, y - 0.05, top)
+        rim = part.buffer(over, join_style='mitre', mitre_limit=2.5)
+        m.paint('Plain', look(edge)[1])
+        m.sides(rim, top - 0.04, top + deep)
+        m.paint(*deck)
+        m.flat(rim, top + deep)
 
     def _skirt(self, rim, y):
         m, spec = self.m, self.spec
@@ -793,10 +819,48 @@ class House:
         return [[round(x, 2), round(z, 2)] for x, z in list(self.poly.exterior.coords)[:-1]], round(self.low - 0.5, 2), round(max(self.roof.eaves, self.low + 2.2), 2)
 
 
+def main_wall(h, side):
+    return max((w for w in h.walls if w.side == side), key=lambda q: q.length, default=None)
+
+
+def patch(side, text, start, end, low=0.0, high=None):
+    """Part of a wall in another colour, from `start` to `end` as shares of its length."""
+    def build(h):
+        w = main_wall(h, side)
+        if w:
+            h.paint(text)
+            top = min(h.roof.top(*w.at(w.length * q, 0, -0.05)[::2]) for q in (start, end)) - 0.02
+            w.plate(h.m, w.length * start, h.level + low, w.length * end, min(top, h.level + high) if high else top, 0.018)
+    return build
+
+
+def lettering(side, word, at=0.5, up=2.75, wide=3.2):
+    """A shop sign above the ground floor."""
+    def build(h):
+        w = main_wall(h, side)
+        name, row, count = next((n, k, len(words)) for n, words in WORDS.items() for k, (text, *_) in enumerate(words) if text == word)
+        s, y = w.length * at, h.level + up
+        h.m.paint(name, 'ffffff')
+        h.m.face([w.at(s - wide / 2, y, 0.09), w.at(s + wide / 2, y, 0.09), w.at(s + wide / 2, y + wide / 4, 0.09), w.at(s - wide / 2, y + wide / 4, 0.09)],
+                 [(0, (row + 1) / count), (1, (row + 1) / count), (1, row / count), (0, row / count)])
+    return build
+
+
+def dots(side, colours, size=0.55):
+    """A mural of coloured discs."""
+    def build(h):
+        w, rng = main_wall(h, side), random.Random(h.id)
+        for k in range(round(w.length * 1.3)):
+            r, s, y = size * rng.uniform(0.5, 1.2), rng.uniform(0.8, w.length - 0.8), h.level + rng.uniform(0.5, h.roof.eaves - h.level - 0.9)
+            h.m.paint('Plain', rng.choice(colours))
+            h.m.face([w.at(s + math.cos(a) * r, y + math.sin(a) * r, 0.02 + k * 0.002) for a in (j * math.pi / 4 for j in range(8))])
+    return build
+
+
 def outer_stairs(side='left', colour='e9e7e1', roof='5a4a40', at=0.5, level=1, flights=(-1, 1), rail='e9e7e1'):
     """Steps along a wall up to doors on the first floor, with a landing, solid balustrades and a small roof on posts."""
     def build(h):
-        w = max((w for w in h.walls if w.side == side), key=lambda q: q.length, default=None)
+        w = main_wall(h, side)
         if w is None or w.length < 6:
             return
         m, middle, half, deep = h.m, w.length * at, 1.35, 1.35

@@ -144,7 +144,9 @@ class Quarter:
             left = left.difference(unary_union(drives))
         houses = unary_union([h.poly for h in self.houses])
         left = left.difference(houses)
-        for shape, text in [*self.forecourts, *side_looks]:
+        # A paved forecourt without a fence reaches up to the street.
+        open_yards = [(line.buffer(2.5, cap_style='flat'), p.house.spec['yard']) for p in self.plots if p.house.spec.get('yard') and p.house.spec.get('fence', 'none') == 'none' for line in p.fronts]
+        for shape, text in [*self.forecourts, *open_yards, *side_looks]:
             part = left.intersection(shape)
             self.scene.pave(m, part, text, 0.035)
             left = left.difference(shape)
