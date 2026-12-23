@@ -1,0 +1,591 @@
+"""Draws the textures of the seven modelled Mikołów streets.
+
+    python blender/mikolow_streets/pictures.py
+
+Two sheets of square pictures come out, read from left to right and from top to bottom. The game turns each
+sheet into a texture array, so walls, roofs, windows and pavings of a whole street are drawn in one go.
+
+surfaces.webp   filled pictures. The first ones repeat and are neutral: they average to mid grey and take
+                the colour of the wall or roof they cover. Windows, doors and signs are shown once, as drawn.
+cutouts.webp    fences, railings and leaves, each followed by its mask.
+
+The repeating ones share their drawing code with the Czernica map.
+"""
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.join(HERE, '..', 'czernica'))
+import textures as village  # noqa: E402  (blender/czernica/textures.py)
+
+OUT = os.path.join(HERE, '..', '..', 'src', 'assets', 'mikolow')
+SIZE = 256
+BIG = 1024
+
+# name: metres covered by one repeat, or 0 for a picture that is shown once. The order is the layer number.
+SURFACES = {
+    'Plain': 1.0, 'Plaster': 3.0, 'Pebble': 1.6, 'Brick': 1.5, 'RoofTile': 1.8, 'RoofSheet': 2.1, 'Felt': 4.0,
+    'Corrugated': 1.2, 'Concrete': 3.0, 'Boards': 1.4, 'Slats': 1.0, 'Pavers': 1.6, 'Setts': 1.6, 'GridPavers': 1.6,
+    'Slabs': 2.0, 'Asphalt': 6.0, 'Gravel': 3.0, 'Grass': 3.2, 'DryGrass': 3.0, 'Litter': 2.6, 'Soil': 4.0, 'Foliage': 1.8,
+    'Bark': 1.2, 'SplitStone': 2.0, 'Panel': 2.0, 'Guardrail': 4.0, 'Cushions': 2.5, 'Ribs': 1.0,
+    'WinW2': 0, 'WinW2b': 0, 'WinW1': 0, 'WinW3': 0, 'WinWd': 0, 'WinB2': 0, 'WinB2b': 0, 'WinB1': 0, 'WinB3': 0,
+    'WinBd': 0, 'WinA2': 0, 'WinA3': 0, 'WinAd': 0, 'WinT': 0, 'WinTb': 0, 'Shop': 0, 'ShopDoor': 0, 'Strip': 0,
+    'DoorWood': 0, 'DoorWhite': 0, 'DoorDark': 0, 'DoorBlock': 0, 'Garage': 0, 'GarageBoards': 0, 'Steel': 0,
+    'SignWest': 0, 'SignEast': 0, 'SignTown': 0, 'SignLanes': 0, 'SignTrade': 0, 'SignSmall': 0, 'Poster': 0, 'PosterB': 0,
+    'Letters': 0, 'LettersB': 0, 'Pylon': 0,
+}
+# name: metres covered by one repeat sideways.
+CUTOUTS = {
+    'Pickets': 1.0, 'PicketsArch': 2.4, 'Bars': 1.0, 'BarsSpear': 1.2, 'BarsOrnate': 2.4, 'Slatted': 1.0, 'Mesh': 1.0,
+    'Diamond': 0.6, 'Openwork': 1.2, 'Lattice': 1.0, 'Railing': 1.2, 'RailingOrnate': 1.2, 'Tubes': 1.5, 'Truss': 1.6,
+    'Screen': 1.0,
+    'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0, 'FruitLeaves': 1.0, 'Thuja': 1.0, 'Skirt': 1.0,
+    'PineTuft': 1.0, 'Thicket': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
+}
+LAYER = {name: i for i, name in enumerate(SURFACES)}
+CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
+FENCES = 15          # the first cut-outs are fences and rails, which the game thins out differently from leaves
+
+rng = np.random.default_rng(43190)
+yy, xx = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+
+
+# -- repeating surfaces ----------------------------------------------------------------------------
+
+def surfaces():
+    drawn = village.surfaces()
+    s = {name: drawn[name] for name in ('Plain', 'Plaster', 'Brick', 'RoofTile', 'RoofSheet', 'Felt', 'Corrugated', 'Concrete',
+                                        'Boards', 'Pavers', 'Setts', 'GridPavers', 'Slabs', 'Asphalt', 'Gravel', 'Grass',
+                                        'Soil', 'Foliage', 'Bark', 'SplitStone')}
+    noise, grain, tint = village.noise, village.grain, village.tint
+    # Pebble-dash: small light and dark stones pressed into the plaster.
+    s['Pebble'] = tint(village.stones(3600, 31, 0.5, 0.75)[..., 0] * 0.55 + 0.5 + noise(0.2) * 0.07 + grain(0.1), noise(0.02) * 0.12)
+    fy = (yy * 8) % 1
+    board = 1 + (rng.random(8)[np.floor(yy * 8).astype(int)] - 0.5) * 0.14
+    s['Slats'] = board * np.where(fy < 0.09, 0.42, np.where(fy < 0.15, 1.12, 1)) + noise(0.02, (0.05, 1)) * 0.07
+    s['DryGrass'] = tint(1 + noise(0.014, (1, 0.3)) * 0.42 + noise(0.008, (0.5, 1)) * 0.2 + noise(0.16) * 0.16 + grain(0.08), noise(0.1) * 0.24)
+    leaf = village.stones(2000, 37, 0.35, 1.0, 0.7)
+    s['Litter'] = leaf * (0.8 + 0.2 * noise(0.2)[..., None]) + grain(0.06)[..., None]
+    # Concrete fence: five cast boards with a rough relief between the posts.
+    fy = (yy * 5) % 1
+    s['Panel'] = np.where(fy < 0.05, 0.55, np.where(fy < 0.1, 1.15, 1)) * (1 + noise(0.05, (0.35, 1)) * 0.24 + noise(0.2) * 0.08) + grain(0.04)
+    # W-beam seen from the front: two rounded waves with a groove between them, lit from above.
+    wave = np.interp(yy, [0, 0.04, 0.16, 0.30, 0.42, 0.5, 0.58, 0.70, 0.84, 0.96, 1],
+                     [0.75, 1.3, 1.22, 0.92, 0.58, 0.45, 1.15, 1.25, 0.92, 0.6, 0.45])
+    bolt = (np.abs(xx - 0.03) < 0.006) & (np.abs((yy * 4) % 1 - 0.5) < 0.12)
+    s['Guardrail'] = np.where(bolt | (np.abs(xx - 0.06) < 0.003), 0.55, wave) + noise(0.2, (0.2, 1)) * 0.06 + grain(0.02)
+    # Noise barrier of dark cushions behind a wire grid.
+    fx, fy = (xx * 10) % 1, (yy * 4) % 1
+    cushion = 0.72 + 0.4 * np.sin(np.pi * fx) ** 0.6 + noise(0.05) * 0.18
+    grid = (np.abs(fx - 0.5) > 0.455) | (np.abs(fy - 0.5) > 0.475)
+    s['Cushions'] = np.where(grid, 1.75, cushion) + grain(0.04)
+    fy = (yy * 6) % 1
+    s['Ribs'] = np.interp(fy, [0, 0.08, 0.45, 0.55, 0.9, 1], [0.5, 1.2, 1.12, 0.8, 0.78, 0.5]) + noise(0.3) * 0.05
+    return s
+
+
+# -- windows and doors -----------------------------------------------------------------------------
+
+WHITE, BROWN, DARK = (238, 239, 236), (104, 66, 42), (66, 70, 75)
+
+
+def vertical(top, bottom, w, h, power=1.0):
+    t = (np.linspace(0, 1, h) ** power)[:, None, None]
+    return np.broadcast_to(np.array(top) * (1 - t) + np.array(bottom) * t, (h, w, 3)).copy()
+
+
+def pane(w, h, r, curtain):
+    """Glass by day: the sky mirrored at the top, a dark room below, and whatever hangs behind it."""
+    img = vertical((132, 156, 176), (50, 58, 64), w, h, 0.8)
+    x = np.linspace(0, 1, w)[None, :, None]
+    y = np.linspace(0, 1, h)[:, None, None]
+    folds = 0.5 + 0.5 * np.sin(x * r.uniform(34, 48) + np.sin(y * 5) * 0.5)
+    cloth = np.array([226, 226, 220]) * (0.80 + 0.2 * folds)
+    if curtain == 'net':
+        veil = np.full_like(y, 0.72)
+    elif curtain == 'half':
+        veil = np.clip((0.62 - y) / 0.03, 0, 1) * 0.74
+    elif curtain == 'sides':
+        veil = np.clip((0.30 - np.minimum(x, 1 - x) * (1.5 - 0.5 * y)) / 0.05, 0, 1) * 0.78
+    elif curtain == 'blind':
+        slats = 0.86 + 0.14 * np.sin(y * h / 5.0)
+        img = np.where(y < r.uniform(0.3, 0.6), np.array([205, 200, 188]) * slats, img)
+        veil = 0.0
+    else:
+        veil = 0.0
+    img = img * (1 - veil) + cloth * veil
+    # A bright streak of mirrored sky across the pane.
+    streak = np.clip(1 - np.abs(x + y * 0.7 - r.uniform(0.5, 1.2)) / 0.16, 0, 1) * 0.16
+    return img * (1 - streak) + np.array([190, 208, 222]) * streak
+
+
+def window(width, height, frame, lights, seed, curtains=('net', 'sides', 'half'), sill=0.0, reveal=0.07):
+    """A window of `width` x `height` metres. `lights` are its panes as (x0, y0, x1, y1) in metres from the top left."""
+    r = np.random.default_rng(seed)
+    kx, ky = BIG / width, BIG / height
+    img = np.empty((BIG, BIG, 3))
+    img[:] = frame
+    img *= 0.94 + 0.06 * np.linspace(1, 0, BIG)[:, None, None]
+    out = Image.fromarray(img.astype(np.uint8))
+    d = ImageDraw.Draw(out)
+    dark = tuple(int(c * 0.62) for c in frame)
+    light = tuple(min(255, int(c * 1.07)) for c in frame)
+    for k, (x0, y0, x1, y1) in enumerate(lights):
+        # The sash stands a little proud of the frame: a dark joint around it, then its own bars.
+        d.rectangle((x0 * kx, y0 * ky, x1 * kx, y1 * ky), fill=dark)
+        g = 0.012
+        d.rectangle(((x0 + g) * kx, (y0 + g) * ky, (x1 - g) * kx, (y1 - g) * ky), fill=light)
+        b = 0.058
+        px0, py0, px1, py1 = round((x0 + b) * kx), round((y0 + b) * ky), round((x1 - b) * kx), round((y1 - b) * ky)
+        glass = pane(px1 - px0, py1 - py0, r, curtains[k % len(curtains)])
+        shadow = np.clip(1 - np.linspace(0, y1 - y0, py1 - py0) / 0.10, 0, 1)[:, None, None] * 0.45
+        out.paste(Image.fromarray(np.clip(glass * (1 - shadow), 0, 255).astype(np.uint8)), (px0, py0))
+        d.rectangle((px0, py0, px1, py1), outline=dark, width=max(2, int(0.008 * kx)))
+    # The wall throws its shadow on the top and on one side of the recess.
+    a = np.asarray(out).astype(float)
+    fall = np.maximum(np.clip(1 - np.arange(BIG) / (reveal * 1.5 * ky), 0, 1)[:, None] * 0.55, np.clip(1 - np.arange(BIG) / (reveal * 0.8 * kx), 0, 1)[None, :] * 0.4)
+    return a * (1 - fall[..., None])
+
+
+def rows_of(n, width, height, edge=0.05):
+    step = (width - 2 * edge) / n
+    return [(edge + k * step, edge, edge + (k + 1) * step, height - edge) for k in range(n)]
+
+
+def door(width, height, colour, style, seed=0):
+    r = np.random.default_rng(seed)
+    kx, ky = BIG / width, BIG / height
+    grainy = 1 + (village.noise(0.05, (1, 0.05))[np.ix_(np.arange(BIG) * SIZE // BIG, np.arange(BIG) * SIZE // BIG)] * 0.07)[..., None]
+    img = Image.fromarray(np.clip(np.array(colour) * np.ones((BIG, BIG, 3)) * grainy, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    dark, light = tuple(int(c * 0.6) for c in colour), tuple(min(255, int(c * 1.22 + 8)) for c in colour)
+
+    def rect(x0, y0, x1, y1, fill, outline=None, w=0.012):
+        d.rectangle((x0 * kx, y0 * ky, x1 * kx, y1 * ky), fill=fill, outline=outline, width=max(2, int(w * kx)))
+
+    def glass(x0, y0, x1, y1, curtain='none'):
+        a = (round(x0 * kx), round(y0 * ky), round(x1 * kx), round(y1 * ky))
+        img.paste(Image.fromarray(pane(a[2] - a[0], a[3] - a[1], r, curtain).astype(np.uint8)), a[:2])
+        d.rectangle(a, outline=dark, width=6)
+
+    rect(0, 0, width, height, None, dark, 0.03)
+    if style == 'panels':
+        for y0, y1 in ((0.95, 1.35), (1.45, 1.95)):
+            for x0, x1 in ((0.14, width / 2 - 0.04), (width / 2 + 0.04, width - 0.14)):
+                rect(x0, y0, x1, y1, None, dark)
+                d.line((x0 * kx + 8, y1 * ky - 8, x1 * kx - 8, y1 * ky - 8), fill=light, width=6)
+        glass(0.2, 0.2, width - 0.2, 0.82, 'net')
+    elif style == 'modern':
+        for k in range(1, 7):
+            d.line((0, k * BIG / 7, BIG, k * BIG / 7), fill=dark, width=8)
+        glass(width * 0.62, 0.18, width * 0.80, height - 0.22)
+    elif style == 'block':
+        for x0, x1 in ((0.06, width / 2 - 0.02), (width / 2 + 0.02, width - 0.06)):
+            rect(x0, 0.06, x1, height - 0.02, light, dark)
+            glass(x0 + 0.08, 0.16, x1 - 0.08, height - 0.3)
+    elif style == 'steel':
+        d.line((BIG / 2, 0, BIG / 2, BIG), fill=dark, width=14)
+        for k in range(14):
+            for x in (0.16, 0.62):
+                y = 0.10 + k * 0.012
+                d.line((x * BIG, y * BIG, (x + 0.22) * BIG, y * BIG), fill=dark, width=4)
+    if style != 'steel':
+        d.rectangle(((width - 0.13) * kx, 1.05 * ky, (width - 0.08) * kx, 1.2 * ky), fill=(196, 190, 176))
+    shadow = np.clip(1 - np.arange(BIG) / (0.16 * ky), 0, 1)[:, None, None] * 0.5
+    return np.asarray(img).astype(float) * (1 - shadow)
+
+
+def garage(boards):
+    """Garage doors in neutral grey, so that a house can give them its colour."""
+    img = np.full((BIG, BIG), 186.0)
+    y, x = np.mgrid[0:BIG, 0:BIG] / BIG
+    if boards:
+        fx = (x * 16) % 1
+        img *= np.where(fx < 0.1, 0.6, np.where(fx < 0.2, 1.1, 1))
+        img *= np.where(np.abs(x - 0.5) < 0.006, 0.35, 1)
+        img *= np.where((y > 0.12) & (y < 0.16) | (y > 0.84) & (y < 0.88), 1.12, 1)
+    else:
+        fy = (y * 5) % 1
+        img *= np.where(fy < 0.025, 0.5, np.where(fy < 0.05, 1.12, 1)) * np.where(np.abs((fy - 0.5)) < 0.012, 0.85, 1)
+    img *= 1 - np.clip(1 - y / 0.10, 0, 1) * 0.5
+    img *= np.where((x < 0.012) | (x > 0.988), 0.5, 1)
+    return np.repeat(img[..., None], 3, 2)
+
+
+def shop(is_door):
+    r = np.random.default_rng(77)
+    img = Image.new('RGB', (BIG, BIG), (58, 60, 64))
+    d = ImageDraw.Draw(img)
+    room = pane(BIG - 100, BIG - 190, r, 'none') * 0.75 + np.array([92, 86, 74]) * 0.4
+    img.paste(Image.fromarray(np.clip(room, 0, 255).astype(np.uint8)), (50, 60))
+    for k in range(26 if not is_door else 5):
+        x, w, h = r.integers(70, BIG - 160), r.integers(30, 90), r.integers(60, 220)
+        base = BIG - 150 - (r.integers(0, 2) * 260)
+        d.rectangle((x, base - h, x + w, base), fill=tuple(int(c) for c in r.integers(90, 210, 3)))
+    d.rectangle((50, BIG - 150, BIG - 50, BIG - 134), fill=(120, 116, 108))
+    for x in ([BIG // 2] if not is_door else [120, BIG - 120]):
+        d.rectangle((x - 12, 50, x + 12, BIG - 60), fill=(58, 60, 64))
+    if is_door:
+        d.rectangle((BIG - 190, 480, BIG - 170, 640), fill=(210, 210, 205))
+    return np.asarray(img).astype(float)
+
+
+def strip_window():
+    """A band of windows as halls and workshops have it."""
+    out = Image.new('RGB', (BIG, BIG), (196, 199, 198))
+    r = np.random.default_rng(5)
+    for k in range(4):
+        for j in range(2):
+            x0, y0 = 22 + k * 251, 30 + j * 488
+            out.paste(Image.fromarray(pane(228, 460, r, 'none').astype(np.uint8)), (x0, y0))
+    return np.asarray(out).astype(float)
+
+
+# -- signs -----------------------------------------------------------------------------------------
+
+GREEN, BLUE, PAPER = (0, 105, 62), (20, 72, 150), (244, 244, 240)
+
+
+def board(width, height, colour, edge=PAPER):
+    """A sign board of `width` x `height` metres, stretched to the square picture."""
+    img = Image.new('RGB', (BIG, round(BIG * height / width)), colour)
+    d = ImageDraw.Draw(img)
+    w, h = img.size
+    d.rounded_rectangle((8, 8, w - 9, h - 9), 22, outline=edge, width=9)
+    return img, d, w, h
+
+
+def arrow(d, x, y, s, turn, colour=PAPER):
+    a = math.radians(turn)
+
+    def p(u, v):
+        return x + (u * math.cos(a) - v * math.sin(a)) * s, y + (u * math.sin(a) + v * math.cos(a)) * s
+    d.polygon([p(0, -1), p(0.62, -0.28), p(0.2, -0.28), p(0.2, 1), p(-0.2, 1), p(-0.2, -0.28), p(-0.62, -0.28)], fill=colour)
+
+
+def number(d, x0, y0, x1, y1, text):
+    """Road number on its red plate."""
+    d.rectangle((x0, y0, x1, y1), fill=(196, 30, 38), outline=PAPER, width=5)
+    village.write(d, (x0, y0, x1, y1), text, PAPER, margin=0.22)
+
+
+def signs():
+    s = {}
+    write = village.write
+
+    img, d, w, h = board(6.0, 3.0, GREEN)
+    write(d, (60, 40, w * 0.62, h * 0.34), 'Gliwice', PAPER)
+    write(d, (60, h * 0.36, w * 0.62, h * 0.66), 'Opole', PAPER)
+    number(d, 60, h * 0.72, 210, h * 0.92, '44')
+    number(d, 240, h * 0.72, 390, h * 0.92, '81')
+    arrow(d, w * 0.80, h * 0.5, 170, 0)
+    s['SignWest'] = img
+
+    img, d, w, h = board(6.0, 3.0, GREEN)
+    write(d, (60, 40, w * 0.62, h * 0.34), 'Tychy', PAPER)
+    write(d, (60, h * 0.36, w * 0.62, h * 0.66), 'Katowice', PAPER)
+    number(d, 60, h * 0.72, 210, h * 0.92, '44')
+    number(d, 240, h * 0.72, 390, h * 0.92, '81')
+    arrow(d, w * 0.80, h * 0.5, 170, 0)
+    s['SignEast'] = img
+
+    img, d, w, h = board(6.0, 3.0, GREEN)
+    write(d, (60, 40, w * 0.70, h * 0.34), 'Pszczyna', PAPER)
+    write(d, (60, h * 0.36, w * 0.70, h * 0.66), 'Kobiór', PAPER)
+    d.rectangle((60, h * 0.72, 260, h * 0.92), fill=(246, 206, 40))
+    write(d, (60, h * 0.72, 260, h * 0.92), '928', (20, 20, 20), margin=0.25)
+    arrow(d, w * 0.84, h * 0.46, 150, 40)
+    s['SignTown'] = img
+
+    img, d, w, h = board(3.0, 2.0, BLUE)
+    for k in range(3):
+        x = w * (0.2 + 0.3 * k)
+        arrow(d, x, h * 0.42, 170, 0 if k < 2 else 50)
+        if k:
+            for j in range(5):
+                d.rectangle((x - w * 0.15 - 5, h * (0.1 + j * 0.17), x - w * 0.15 + 5, h * (0.1 + j * 0.17) + 50), fill=PAPER)
+    s['SignLanes'] = img
+
+    img, d, w, h = board(6.0, 2.0, PAPER, (30, 30, 30))
+    write(d, (50, 30, w * 0.74, h * 0.52), 'Centrum', (20, 20, 20))
+    write(d, (50, h * 0.48, w * 0.74, h - 30), 'Handlowe', (20, 20, 20))
+    arrow(d, w * 0.86, h * 0.5, 110, 45, (20, 20, 20))
+    s['SignTrade'] = img
+
+    img, d, w, h = board(2.4, 1.6, GREEN)
+    write(d, (40, 40, w - 40, h * 0.5), 'Mikołów', PAPER)
+    write(d, (40, h * 0.5, w - 40, h - 40), 'Centrum', PAPER)
+    s['SignSmall'] = img
+
+    for name, ground, ink, lines in (('Poster', (232, 184, 32), (30, 28, 24), ('OKNA', 'DRZWI', 'BRAMY')),
+                                     ('PosterB', (180, 34, 40), (250, 248, 240), ('MEBLE', 'NA WYMIAR'))):
+        img = Image.new('RGB', (BIG, BIG // 2), ground)
+        d = ImageDraw.Draw(img)
+        for k, line in enumerate(lines):
+            write(d, (40, 24 + k * (464 / len(lines)), BIG * 0.62, 24 + (k + 1) * (464 / len(lines))), line, ink)
+        d.rectangle((BIG * 0.66, 60, BIG - 50, 452), fill=tuple(min(255, c + 60) for c in ground), outline=ink, width=8)
+        d.line((BIG * 0.82, 60, BIG * 0.82, 452), fill=ink, width=8)
+        d.line((BIG * 0.66, 256, BIG - 50, 256), fill=ink, width=8)
+        s[name] = img
+
+    for name, ground, ink, text in (('Letters', (232, 233, 231), (200, 30, 34), 'WARSZTAT'), ('LettersB', (38, 40, 44), (244, 244, 240), 'MARKET')):
+        img = Image.new('RGB', (BIG, BIG // 5), ground)
+        write(ImageDraw.Draw(img), (30, 10, BIG - 30, BIG // 5 - 10), text, ink)
+        s[name] = img
+
+    img = Image.new('RGB', (BIG // 4, BIG), (238, 240, 238))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, BIG // 4, 210), fill=(0, 112, 62))
+    d.ellipse((74, 50, 182, 158), fill=(250, 214, 40))
+    for k, (kind, price) in enumerate((('95', '5,89'), ('98', '6,59'), ('ON', '6,09'), ('LPG', '2,79'))):
+        y = 240 + k * 190
+        write(d, (16, y, 100, y + 80), kind, (20, 20, 20))
+        d.rectangle((16, y + 84, 240, y + 168), fill=(26, 26, 28))
+        write(d, (16, y + 84, 240, y + 168), price, (255, 196, 40))
+    s['Pylon'] = img
+    return {name: np.asarray(im.resize((BIG, BIG), Image.LANCZOS)).astype(float) for name, im in s.items()}
+
+
+def pictures():
+    p = {}
+    two, three = rows_of(2, 1.5, 1.45), rows_of(3, 2.3, 1.45)
+    door_and_window = [(0.05, 0.05, 0.92, 2.2), (0.97, 0.05, 2.15, 1.35)]
+    for tag, frame, seed in (('W', WHITE, 1), ('B', BROWN, 11)):
+        p[f'Win{tag}2'] = window(1.5, 1.45, frame, two, seed, ('net', 'net'))
+        p[f'Win{tag}2b'] = window(1.5, 1.45, frame, two, seed + 1, ('sides', 'half'))
+        p[f'Win{tag}1'] = window(0.9, 1.45, frame, rows_of(1, 0.9, 1.45), seed + 2, ('half',))
+        p[f'Win{tag}3'] = window(2.3, 1.45, frame, three, seed + 3, ('sides', 'net', 'sides'))
+        p[f'Win{tag}d'] = window(2.2, 2.25, frame, door_and_window, seed + 4, ('sides', 'net'))
+    p['WinA2'] = window(1.5, 1.45, DARK, two, 21, ('none', 'sides'))
+    p['WinA3'] = window(2.6, 1.45, DARK, rows_of(2, 2.6, 1.45), 22, ('sides', 'none'))
+    p['WinAd'] = window(2.4, 2.25, DARK, rows_of(2, 2.4, 2.25), 23, ('sides', 'none'))
+    # Doors with a window beside them: the wall below the window is painted over by the house (see houses.py).
+    cross = [(0.05, 0.05, 0.52, 0.55), (0.53, 0.05, 1.0, 0.55), (0.05, 0.6, 0.52, 1.7), (0.53, 0.6, 1.0, 1.7)]
+    p['WinT'] = window(1.05, 1.75, WHITE, cross, 31, ('none', 'none', 'sides', 'half'))
+    p['WinTb'] = window(1.05, 1.75, (92, 58, 40), cross, 32, ('none', 'none', 'half', 'sides'))
+    p['Shop'], p['ShopDoor'], p['Strip'] = shop(False), shop(True), strip_window()
+    p['DoorWood'] = door(1.0, 2.1, (112, 70, 42), 'panels', 3)
+    p['DoorWhite'] = door(1.0, 2.1, (226, 226, 220), 'panels', 4)
+    p['DoorDark'] = door(1.05, 2.1, (70, 72, 76), 'modern', 5)
+    p['DoorBlock'] = door(1.5, 2.2, (120, 124, 128), 'block', 6)
+    p['Garage'], p['GarageBoards'] = garage(False), garage(True)
+    p['Steel'] = door(1.6, 2.1, (134, 140, 142), 'steel', 7)
+    return {**p, **signs()}
+
+
+# -- cut-outs --------------------------------------------------------------------------------------
+
+def blank():
+    return Image.new('RGBA', (BIG, BIG), (0, 0, 0, 0))
+
+
+def fences():
+    """Fence fields in neutral grey, from the ground (bottom) to the top rail. `m` pixels are a metre sideways."""
+    c = {}
+    r = np.random.default_rng(12)
+
+    def field(metres, height):
+        img = blank()
+        return img, ImageDraw.Draw(img), BIG / metres, BIG / height
+
+    def grey(v):
+        v = int(np.clip(188 * v, 0, 255))
+        return v, v, v, 255
+
+    # Flat pickets on two rails.
+    img, d, kx, ky = field(1.0, 1.3)
+    for y in (0.35, 1.05):
+        d.rectangle((0, y * ky, BIG, (y + 0.07) * ky), fill=grey(0.7))
+    for k in range(8):
+        x, v = (k + 0.5) / 8 * BIG, r.uniform(0.85, 1.1)
+        w = 0.041 * kx
+        d.rectangle((x - w, 0.05 * ky, x + w, BIG), fill=grey(v))
+        d.pieslice((x - w, 0, x + w, 0.1 * ky), 180, 360, fill=grey(v))
+        d.line((x + w - 5, 0.05 * ky, x + w - 5, BIG), fill=grey(v * 0.7), width=9)
+    c['Pickets'] = img
+    # A field between two posts whose pickets rise to the middle.
+    img, d, kx, ky = field(2.4, 1.3)
+    for y in (0.4, 1.05):
+        d.rectangle((0, y * ky, BIG, (y + 0.07) * ky), fill=grey(0.68))
+    n = 19
+    for k in range(n):
+        t = (k + 0.5) / n
+        x, top, v, w = t * BIG, (0.25 - 0.23 * math.sin(math.pi * t)) * ky, r.uniform(0.85, 1.1), 0.043 * kx
+        d.rectangle((x - w, top + 14, x + w, BIG), fill=grey(v))
+        d.pieslice((x - w, top, x + w, top + 40), 180, 360, fill=grey(v))
+        d.line((x + w - 3, top + 14, x + w - 3, BIG), fill=grey(v * 0.68), width=5)
+    c['PicketsArch'] = img
+    # Welded steel bars.
+    img, d, kx, ky = field(1.0, 1.3)
+    for y in (0.06, 1.12):
+        d.rectangle((0, y * ky, BIG, (y + 0.045) * ky), fill=grey(1.05))
+    for k in range(8):
+        x = (k + 0.5) / 8 * BIG
+        d.rectangle((x - 0.012 * kx, 0.06 * ky, x + 0.012 * kx, BIG), fill=grey(0.95))
+    c['Bars'] = img
+    img, d, kx, ky = field(1.2, 1.3)
+    for y in (0.16, 0.34, 1.12):
+        d.rectangle((0, y * ky, BIG, (y + 0.035) * ky), fill=grey(1.05))
+    for k in range(9):
+        x = (k + 0.5) / 9 * BIG
+        d.rectangle((x - 0.011 * kx, 0.09 * ky, x + 0.011 * kx, BIG), fill=grey(0.95))
+        d.polygon([(x, 0), (x + 0.03 * kx, 0.075 * ky), (x, 0.12 * ky), (x - 0.03 * kx, 0.075 * ky)], fill=grey(1.1))
+        cx = x + BIG / 18
+        d.ellipse((cx - 0.05 * kx, 0.2 * ky, cx + 0.05 * kx, 0.335 * ky), outline=grey(1.0), width=16)
+    c['BarsSpear'] = img
+    # Ornamental fence: bars, scrolls and a wavy top rail.
+    img, d, kx, ky = field(2.4, 1.3)
+    xs = np.linspace(0, 1, 60)
+    top = 0.13 - 0.09 * np.cos(xs * 2 * math.pi)
+    d.line(list(zip(xs * BIG, top * ky)), fill=grey(1.05), width=26)
+    for y in (0.5, 1.1):
+        d.rectangle((0, y * ky, BIG, (y + 0.035) * ky), fill=grey(1.05))
+    for k in range(16):
+        t = (k + 0.5) / 16
+        d.rectangle((t * BIG - 5, (0.13 - 0.09 * math.cos(t * 2 * math.pi)) * ky, t * BIG + 5, BIG), fill=grey(0.95))
+    for k in range(4):
+        cx, cy = (k + 0.5) / 4 * BIG, 0.8 * ky
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                d.arc((cx + sx * 46 - 44, cy + sy * 78 - 66, cx + sx * 46 + 44, cy + sy * 78 + 66), 0, 360, fill=grey(1.1), width=13)
+    c['BarsOrnate'] = img
+    # Horizontal boards with narrow gaps.
+    img, d, kx, ky = field(1.0, 1.3)
+    for k in range(10):
+        y0, v = k * 0.13 * ky, r.uniform(0.92, 1.06)
+        d.rectangle((0, y0 + 0.008 * ky, BIG, y0 + 0.108 * ky), fill=grey(v))
+        d.rectangle((0, y0 + 0.09 * ky, BIG, y0 + 0.108 * ky), fill=grey(v * 0.7))
+        d.rectangle((0, y0 + 0.008 * ky, BIG, y0 + 0.02 * ky), fill=grey(v * 1.2))
+    c['Slatted'] = img
+    # Welded panel mesh with folds, and woven diamond mesh in a frame.
+    img, d, kx, ky = field(1.0, 1.3)
+    for k in range(20):
+        d.rectangle((k / 20 * BIG + 18, 0, k / 20 * BIG + 27, BIG), fill=grey(1.0))
+    for y in np.arange(0.03, 1.3, 0.2):
+        d.rectangle((0, y * ky, BIG, y * ky + 14), fill=grey(1.05))
+        if y in (0.03,) or abs(y - 0.63) < 0.01 or abs(y - 1.23) < 0.01:
+            d.rectangle((0, (y + 0.045) * ky, BIG, (y + 0.045) * ky + 12), fill=grey(1.05))
+    c['Mesh'] = img
+    img = blank()
+    d = ImageDraw.Draw(img)
+    for k in range(-10, 21):
+        for side in (1, -1):
+            d.line([(k * BIG / 10, 0), (k * BIG / 10 + side * BIG, BIG)], fill=grey(1.0), width=11)
+    d.rectangle((0, 0, BIG, 24), fill=grey(1.1))
+    d.rectangle((0, BIG - 24, BIG, BIG), fill=grey(1.0))
+    c['Diamond'] = img
+    # Openwork wall of pierced blocks.
+    img, d, kx, ky = field(1.2, 1.2)
+    d.rectangle((0, 0, BIG, BIG), fill=grey(1.0))
+    a = np.asarray(img).copy()
+    y, x = np.mgrid[0:BIG, 0:BIG] / BIG
+    fx, fy = (x * 6) % 1 - 0.5, (y * 6) % 1 - 0.5
+    hole = (np.abs(fx) + np.abs(fy) < 0.34) | (np.minimum(np.abs(np.abs(fx) - 0.5), 1) + np.abs(np.abs(fy) - 0.5) < 0.14)
+    solid = (y < 0.07) | (y > 0.93)
+    a[..., :3] = np.where(((np.abs(np.abs(fx) - 0.5) < 0.02) | (np.abs(np.abs(fy) - 0.5) < 0.02))[..., None], 140, a[..., :3])
+    a[..., 3] = np.where(hole & ~solid, 0, 255)
+    c['Openwork'] = Image.fromarray(a)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    for k in range(-7, 15):
+        for side, v in ((1, 0.8), (-1, 1.0)):
+            d.line([(k * BIG / 7, 0), (k * BIG / 7 + side * BIG, BIG)], fill=grey(v), width=34)
+    d.rectangle((0, 0, BIG, 50), fill=grey(1.05))
+    d.rectangle((0, BIG - 50, BIG, BIG), fill=grey(1.0))
+    c['Lattice'] = img
+    # Balcony railings: plain bars, and bars with rings.
+    for name in ('Railing', 'RailingOrnate'):
+        img, d, kx, ky = field(1.2, 1.0)
+        d.rectangle((0, 0, BIG, 0.06 * ky), fill=grey(1.1))
+        d.rectangle((0, 0.9 * ky, BIG, 0.94 * ky), fill=grey(1.0))
+        for k in range(10):
+            x = (k + 0.5) / 10 * BIG
+            d.rectangle((x - 0.01 * kx, 0, x + 0.01 * kx, 0.94 * ky), fill=grey(0.95))
+            if name == 'RailingOrnate' and k % 2 == 0:
+                d.ellipse((x + 0.06 * kx - 62, 0.36 * ky, x + 0.06 * kx + 62, 0.6 * ky), outline=grey(1.05), width=17)
+        c[name] = img
+    # Tube railing of pavements and underpasses.
+    img, d, kx, ky = field(1.5, 1.1)
+    for y in (0.0, 0.52):
+        d.rectangle((0, y * ky, BIG, (y + 0.055) * ky), fill=grey(1.05))
+    d.rectangle((0, 0, 0.055 * kx, BIG), fill=grey(0.95))
+    c['Tubes'] = img
+    # Lattice of a sign gantry, and the clear upper part of a noise barrier.
+    img = blank()
+    d = ImageDraw.Draw(img)
+    for y in (0, BIG - 90):
+        d.rectangle((0, y, BIG, y + 90), fill=grey(1.05))
+    for a_, b_ in (((0, BIG - 60), (BIG / 2, 60)), ((BIG / 2, 60), (BIG, BIG - 60))):
+        d.line([a_, b_], fill=grey(0.9), width=64)
+    d.rectangle((0, 0, 44, BIG), fill=grey(0.95))
+    c['Truss'] = img
+    img = blank()
+    d = ImageDraw.Draw(img)
+    for k in range(10):
+        d.rectangle(((k + 0.5) / 10 * BIG - 9, 0, (k + 0.5) / 10 * BIG + 9, BIG), fill=(40, 46, 50, 255))
+    c['Screen'] = img
+    return c
+
+
+def settle(img, size=SIZE):
+    """Shrinks a cut-out, spreads its colour under the mask and evens out the average tone."""
+    alpha = np.asarray(img.resize((size, size), Image.LANCZOS)).astype(float)[..., 3]
+    solid = np.asarray(img).astype(float)
+    weight = (solid[..., 3:] > 200).astype(float)
+    small = [np.asarray(Image.fromarray((channel * 1.0).astype(np.float32)).resize((size, size), Image.BOX))
+             for channel in (*(solid[..., i] * weight[..., 0] for i in range(3)), weight[..., 0])]
+    colour, near = np.stack(small[:3], 2), small[3]
+    known = near > 0.02
+    colour = np.where(known[..., None], colour / np.maximum(near, 0.02)[..., None], 0)
+    layers = Image.fromarray(np.where(known[..., None], colour, 0).clip(0, 255).astype(np.uint8))
+    mask = Image.fromarray((known * 255).astype(np.uint8))
+    for radius in (2, 4, 8, 16, 40):
+        spread = np.asarray(layers.filter(ImageFilter.BoxBlur(radius))).astype(float)
+        share = np.asarray(mask.filter(ImageFilter.BoxBlur(radius))).astype(float)[..., None] / 255
+        fresh = (~known) & (share[..., 0] > 0.004)
+        colour = np.where(fresh[..., None], spread / np.maximum(share, 0.004), colour)
+        known = known | fresh
+    linear = np.clip(colour / 255, 0, 1) ** 2.2
+    inside = alpha > 128
+    linear *= 0.5 / max(linear[inside].mean(), 1e-3)
+    return (np.clip(linear, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8), alpha.clip(0, 255).astype(np.uint8)
+
+
+def cutouts():
+    leaves = village.cutouts()
+    c = fences()
+    c.update({name: leaves[name] for name in CUTOUTS if name not in c})
+    return c
+
+
+def sheet(cells, columns=8):
+    """Lays the pictures out in rows. The last row is filled up with black."""
+    cells = cells + [np.zeros_like(cells[0])] * (-len(cells) % columns)
+    return Image.fromarray(np.concatenate([np.concatenate(cells[i:i + columns], 1) for i in range(0, len(cells), columns)], 0))
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    repeated, shown = surfaces(), pictures()
+    cells = []
+    for name in SURFACES:
+        if name in shown:
+            cells.append(np.asarray(Image.fromarray(np.clip(shown[name], 0, 255).astype(np.uint8)).resize((SIZE, SIZE), Image.LANCZOS)))
+        else:
+            cells.append(village.neutral(np.asarray(repeated[name], float)))
+    sheet(cells).save(os.path.join(OUT, 'surfaces.webp'), quality=88, method=5)
+    drawn = cutouts()
+    cells = []
+    for name in CUTOUTS:
+        rgb, alpha = settle(drawn[name])
+        cells += [rgb, np.repeat(alpha[..., None], 3, 2)]
+    sheet(cells).save(os.path.join(OUT, 'cutouts.webp'), quality=88, method=5)
+    print(f'{len(SURFACES)} surfaces, {len(CUTOUTS)} cut-outs')
+
+
+if __name__ == '__main__':
+    main()

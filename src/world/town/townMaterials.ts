@@ -44,19 +44,19 @@ const VERTEX_COLOUR = /* glsl */ `
   #endif
 `;
 /** One shadow sample instead of a blurred edge. */
-const PLAIN_SHADOWS = '#undef SHADOWMAP_TYPE_PCF_SOFT\n#undef SHADOWMAP_TYPE_PCF';
-const FRAGMENT_HEAD = /* glsl */ `
+export const PLAIN_SHADOWS = '#undef SHADOWMAP_TYPE_PCF_SOFT\n#undef SHADOWMAP_TYPE_PCF';
+export const FRAGMENT_HEAD = /* glsl */ `
 uniform mediump sampler2DArray layers;
 varying vec2 vTile;
 varying float vLayer;
 `;
 /** Skips the flip for back faces: a leaf is lit the same from both sides. */
-const NORMAL_TWO_SIDED = /* glsl */ `
+export const NORMAL_TWO_SIDED = /* glsl */ `
   vec3 normal = normalize( vNormal );
   vec3 nonPerturbedNormal = normal;
 `;
 /** Mipmaps thin out leaves and wire; raising the opacity with the mip level keeps crowns full. */
-const CUTOUT_SAMPLE = /* glsl */ `
+export const CUTOUT_SAMPLE = /* glsl */ `
   vec4 leaf = texture( layers, vec3( vTile, floor( vLayer + 0.5 ) ) );
   vec2 texel = vTile * float( textureSize( layers, 0 ).x );
   vec2 dx = dFdx( texel ), dy = dFdy( texel );
@@ -65,7 +65,7 @@ const CUTOUT_SAMPLE = /* glsl */ `
   if ( ! wire ) leaf.a *= 1.0 + mip * 0.28;
 `;
 /** From a few metres on, wire is finer than a pixel: draw it as a thin veil instead of losing or thickening it. */
-const WIRE_VEIL = /* glsl */ `
+export const WIRE_VEIL = /* glsl */ `
   if ( wire ) {
     float finest = max( 0.0, 0.5 * log2( max( min( dot( dx, dx ), dot( dy, dy ) ), max( dot( dx, dx ), dot( dy, dy ) ) / 64.0 ) ) );
     float veil = smoothstep( 2.4, 3.8, finest );
@@ -104,7 +104,7 @@ const SUNLIT = 'outgoingLight *= 1.22;';
 
 type Patch = (shader: THREE.WebGLProgramParametersWithUniforms) => void;
 
-function patched<T extends THREE.Material>(material: T, key: string, patch: Patch): T {
+export function patched<T extends THREE.Material>(material: T, key: string, patch: Patch): T {
   material.onBeforeCompile = patch;
   material.customProgramCacheKey = () => key;
   return material;

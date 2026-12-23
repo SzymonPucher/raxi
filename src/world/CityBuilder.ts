@@ -21,6 +21,9 @@ import {
   getDistrictAt,
 } from './mapData';
 import { PropsManager } from './Props';
+import { buildStreets } from './streets/buildStreets';
+import { createReplacedTest, withoutReplaced } from './streets/replaced';
+import { getStreetAssets } from './streets/streetAssets';
 import { buildTerrain } from './Terrain';
 import { CityTextures, createCityTextures } from './textures/ProceduralTextures';
 
@@ -531,15 +534,22 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   }
   chunkBuilder.registerMaterial('landmarks', landmarkMat);
 
+  // 3. Streets modelled in Blender (Mikołów only) take the place of the generated scenery there
+  const streetAssets = map.id === 'mikolow' ? getStreetAssets() : undefined;
+  const isReplaced = streetAssets ? createReplacedTest(streetAssets.pack.replaced) : undefined;
+  const generated = isReplaced ? withoutReplaced(map, isReplaced) : map;
+  const streets = streetAssets ? buildStreets(streetAssets, map.heightMap, physics) : undefined;
+  if (streets) root.add(streets.group);
+
   // 4. Generate deterministic district buildings (Raxi City) OR authentic custom architecture (Mikołów)
   if (!map.disableDefaultGridBuildings) {
     buildDistrictBuildings(map, chunkBuilder, physics, rng, roadIndex);
   }
-  if (map.customBuildings && map.customBuildings.length > 0) {
-    buildCustomBuildings(map, chunkBuilder, physics, roadIndex);
+  if (generated.customBuildings && generated.customBuildings.length > 0) {
+    buildCustomBuildings(generated, chunkBuilder, physics, roadIndex);
   }
-  if (map.fences && map.fences.length > 0) {
-    buildFences(map, chunkBuilder, physics);
+  if (generated.fences && generated.fences.length > 0) {
+    buildFences(generated, chunkBuilder, physics);
   }
   if (map.railwayBridges && map.railwayBridges.length > 0) {
     buildRailwayBridges(map, root, physics);
@@ -574,7 +584,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   root.add(garagesGroup);
 
   // 9. Props (instanced trees, lamps + dynamic breakables)
-  const props = new PropsManager(map, physics);
+  const props = new PropsManager(map, physics, undefined, isReplaced);
   root.add(props.group);
 
   // Pedestrian square and streets with their fountain, benches and trees (Mikołów only)
@@ -603,10 +613,14 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
       // Same reach as a building chunk (centre within drawDistance + 180 m).
       updateDistanceCulling(culled, playerX, playerZ, drawDistance + 180);
       mainSquare?.updateVisibility(playerX, playerZ, drawDistance);
+      streets?.updateVisibility(playerX, playerZ, drawDistance, shadowRange);
     },
     setRoadWorksVisible,
     update: (timeSec: number) => mainSquare?.update(timeSec),
-    dispose: () => mainSquare?.dispose(),
+    dispose() {
+      mainSquare?.dispose();
+      streets?.dispose();
+    },
   };
 }
 

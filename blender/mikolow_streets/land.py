@@ -1,0 +1,154 @@
+"""The ground, the roads and the map data around the seven streets.
+
+Heights come from the game itself (game_map.json, see export_game_map.ts), so everything stands exactly
+on the ground the taxi drives on. Buildings, addresses and paths come from OpenStreetMap (map_data.json).
+"""
+import json
+import math
+import os
+
+import numpy as np
+import shapely
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name):
+    with open(os.path.join(HERE, name), encoding='utf-8') as file:
+        return json.load(file)
+
+
+class Ground:
+    """The terrain mesh of the game: square cells, each split into two triangles."""
+
+    def __init__(self, data):
+        self.x0, self.z0, self.cell = data['x0'], data['z0'], data['cell']
+        self.grid = np.array(data['heights'], float) * data['unit']
+
+    def height(self, x, z):
+        x, z = np.asarray(x, float), np.asarray(z, float)
+        rows, columns = self.grid.shape
+        fx, fz = np.clip((x - self.x0) / self.cell, 0, columns - 1 - 1e-9), np.clip((z - self.z0) / self.cell, 0, rows - 1 - 1e-9)
+        ix, iz = fx.astype(int), fz.astype(int)
+        fx, fz = fx - ix, fz - iz
+        a, b, c, d = self.grid[iz, ix], self.grid[iz + 1, ix], self.grid[iz + 1, ix + 1], self.grid[iz, ix + 1]
+        y = np.where(fx + fz <= 1, a + (d - a) * fx + (b - a) * fz, c + (b - c) * (1 - fx) + (d - c) * (1 - fz))
+        return float(y) if y.ndim == 0 else y
+
+    def along(self, points, longest=60.0):
+        """Adds the points where a line crosses an edge of the terrain, so that it can lie on the ground."""
+        out = []
+        for (ax, az), (bx, bz) in zip(points, points[1:]):
+            stops = {0.0, 1.0}
+            for a, b in (((ax - self.x0) / self.cell, (bx - self.x0) / self.cell), ((az - self.z0) / self.cell, (bz - self.z0) / self.cell),
+                         ((ax - self.x0 + az - self.z0) / self.cell, (bx - self.x0 + bz - self.z0) / self.cell)):
+                if abs(b - a) > 1e-9:
+                    for k in range(math.ceil(min(a, b)), math.floor(max(a, b)) + 1):
+                        t = (k - a) / (b - a)
+                        if 0.002 < t < 0.998:
+                            stops.add(round(t, 5))
+            length = math.dist((ax, az), (bx, bz))
+            stops = sorted(stops)
+            for s, t in zip(stops, stops[1:]):
+                parts = max(1, math.ceil((t - s) * length / longest))
+                for k in range(parts):
+                    u = s + (t - s) * k / parts
+                    out.append((ax + (bx - ax) * u, az + (bz - az) * u))
+        out.append(tuple(points[-1]))
+        return out
+
+    def drape(self, shape):
+        """Cuts a shape along the terrain's edges. Returns convex pieces that are flat on the ground, as lists of (x, z)."""
+        pieces = []
+        for part in shapely.get_parts(shape):
+            if part.geom_type != 'Polygon' or part.area < 0.02:
+                continue
+            x0, z0, x1, z1 = part.bounds
+            c = self.cell
+            ix = np.arange(math.floor((x0 - self.x0) / c), math.ceil((x1 - self.x0) / c))
+            iz = np.arange(math.floor((z0 - self.z0) / c), math.ceil((z1 - self.z0) / c))
+            gx, gz = np.meshgrid(self.x0 + ix * c, self.z0 + iz * c)
+            gx, gz = gx.ravel(), gz.ravel()
+            a, b, d, e = (np.stack(p, 1) for p in ((gx, gz), (gx, gz + c), (gx + c, gz), (gx + c, gz + c)))
+            tris = shapely.polygons(np.concatenate([np.stack([a, b, d, a], 1), np.stack([b, e, d, b], 1)]))
+            shapely.prepare(part)
+            tris = tris[shapely.intersects(part, tris)]
+            inside = shapely.contains_properly(part, tris) if len(tris) else []
+            for t, whole in zip(tris, inside):
+                cut = t if whole else t.intersection(part)
+                for g in shapely.get_parts(cut):
+                    if g.geom_type != 'Polygon' or g.area < 0.01:
+                        continue
+                    ring = list(g.exterior.coords)[:-1]
+                    if not g.interiors and g.convex_hull.area - g.area < 1e-4 and len(ring) <= 8:
+                        pieces.append(ring)
+                    else:
+                        pieces += [list(q.exterior.coords)[:3] for q in shapely.get_parts(shapely.constrained_delaunay_triangles(g)) if q.area > 1e-3]
+        return pieces
+
+
+class Street:
+    """One modelled street: a centre line with a distance along it and an offset to its right."""
+
+    def __init__(self, name, line):
+        self.name, self.line = name, LineString(line)
+
+    def locate(self, x, z):
+        p = Point(x, z)
+        s = self.line.project(p)
+        a, b = self.line.interpolate(max(0, s - 0.5)), self.line.interpolate(min(self.line.length, s + 0.5))
+        ux, uz = (b.x - a.x) / max(1e-6, a.distance(b)), (b.y - a.y) / max(1e-6, a.distance(b))
+        q = self.line.interpolate(s)
+        return s, (x - q.x) * -uz + (z - q.y) * ux
+
+    def at(self, s, off=0.0):
+        """Point `s` metres along the street, `off` metres to the right, and the direction of travel there."""
+        a, b = self.line.interpolate(max(0, s - 0.5)), self.line.interpolate(min(self.line.length, s + 0.5))
+        n = max(1e-6, a.distance(b))
+        ux, uz = (b.x - a.x) / n, (b.y - a.y) / n
+        q = self.line.interpolate(s)
+        return q.x - uz * off, q.y + ux * off, ux, uz
+
+
+class Land:
+    """Everything that is given: ground, roads, places that must stay free, buildings, addresses."""
+
+    def __init__(self):
+        self.game, self.osm = load('game_map.json'), load('map_data.json')
+        self.ground = Ground(self.game['ground'])
+        self.height = self.ground.height
+        carriageways, walks = [], []
+        self.roads = []
+        for r in self.game['roads']:
+            line = LineString([r['a'], r['b']])
+            self.roads.append((r, line))
+            carriageways.append(line.buffer(r['width'] / 2, quad_segs=6))
+            if r['left'] or r['right']:
+                (ax, az), (bx, bz) = r['a'], r['b']
+                n = max(1e-6, line.length)
+                ox, oz = -(bz - az) / n, (bx - ax) / n        # to the right
+                for side, width in ((1, r['right']), (-1, r['left'])):
+                    if width:
+                        k0, k1 = side * r['width'] / 2, side * (r['width'] / 2 + width)
+                        walks.append(Polygon([(ax + ox * k0, az + oz * k0), (bx + ox * k0, bz + oz * k0),
+                                              (bx + ox * k1, bz + oz * k1), (ax + ox * k1, az + oz * k1)]))
+                        walks.append(Point(ax, az).buffer(r['width'] / 2 + width, quad_segs=6))
+                        walks.append(Point(bx, bz).buffer(r['width'] / 2 + width, quad_segs=6))
+        self.carriageway = unary_union(carriageways)
+        self.street_area = unary_union([self.carriageway, *walks])
+        self.road_tree = shapely.STRtree([line for _, line in self.roads])
+        self.spots = [Point(p) for p in self.game['spots']]
+        self.landmarks = unary_union([Polygon(p).buffer(0) for m in self.game['landmarks'] for p in [*m['outlines'], *m['lots']] if len(p) > 2])
+        self.keep_clear = unary_union([*(p.buffer(1.7) for p in self.spots),
+                                       *(Point(g['x'], g['z']).buffer(17) for g in self.game['garages']),
+                                       *(Point(r['x'], r['z']).buffer(max(r['length'], r['width'])) for r in self.game['ramps'])])
+
+    def nearest_road(self, x, z):
+        """The closest road: its record, the distance to its axis and the direction from it to the point."""
+        k = self.road_tree.nearest(Point(x, z))
+        r, line = self.roads[k]
+        q = line.interpolate(line.project(Point(x, z)))
+        d = math.dist((q.x, q.y), (x, z))
+        return r, d, ((x - q.x) / max(d, 1e-6), (z - q.y) / max(d, 1e-6))

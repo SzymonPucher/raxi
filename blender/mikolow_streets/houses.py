@@ -1,0 +1,799 @@
+"""Builds a house from its outline on the map and a short description of how it looks.
+
+A description is a dictionary; everything has a default. The most telling part are the facades. Each is
+written floor by floor from the ground up, one letter per opening, spread evenly over the wall:
+
+    front='dgw/bww'      ground floor: door, garage, window; upper floor: balcony, two windows
+
+    w window   n narrow window   s small window   t three-part window   W wide window
+    a tall old window   b balcony door with balcony   f balcony door with railing   l loggia
+    d door   D wide door   g garage   G double garage   h shop window   H shop door   z stair window
+    S strip of workshop windows   . nothing
+
+Pictures and colours are written together: 'Brick:8f5440'.
+"""
+import math
+import random
+
+import shapely
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+
+from mesh import Model, linear, mix, scale, unit
+
+STOREY = 2.8
+OPENINGS = {          # width, height, height of the sill above the floor
+    'w': (1.5, 1.45, 0.88), 'n': (0.9, 1.45, 0.88), 's': (0.7, 0.8, 1.5), 't': (2.2, 1.45, 0.88), 'W': (2.7, 1.5, 0.85),
+    'a': (1.05, 1.75, 0.8), 'b': (2.1, 2.25, 0.06), 'f': (1.5, 2.25, 0.06), 'l': (2.1, 2.25, 0.06), 'd': (1.0, 2.1, 0.0),
+    'D': (1.6, 2.2, 0.0), 'g': (2.5, 2.1, 0.0), 'G': (4.6, 2.15, 0.0), 'h': (2.4, 2.1, 0.35), 'H': (1.3, 2.3, 0.0),
+    'z': (0.8, 2.0, 0.5), 'S': (3.4, 1.3, 1.5),
+}
+PICTURES = {          # window family: pictures for one, two and three wings and for the balcony door
+    'W': (('WinW1',), ('WinW2', 'WinW2', 'WinW2b'), ('WinW3',), 'WinWd', ('WinT',)),
+    'B': (('WinB1',), ('WinB2', 'WinB2b', 'WinB2'), ('WinB3',), 'WinBd', ('WinTb',)),
+    'A': (('WinA2',), ('WinA2', 'WinA2', 'WinA3'), ('WinA3',), 'WinAd', ('WinA2',)),
+}
+DOORS = {'wood': 'DoorWood', 'white': 'DoorWhite', 'dark': 'DoorDark', 'block': 'DoorBlock', 'steel': 'Steel'}
+
+
+def look(text):
+    """'Brick:8f5440' -> picture and colour; a colour on its own means plaster."""
+    picture, _, colour = text.rpartition(':')
+    return picture or 'Plaster', colour
+
+
+class Wall:
+    """An outer wall seen from outside: s runs from left to right, y is the height."""
+
+    def __init__(self, a, b):
+        n = math.dist(a, b)
+        self.a, self.b, self.length = b, a, n         # outlines run from right to left when seen from outside
+        self.rx, self.rz = (a[0] - b[0]) / n, (a[1] - b[1]) / n
+        self.nx, self.nz = (b[1] - a[1]) / n, -(b[0] - a[0]) / n
+
+    def at(self, s, y, out=0.0):
+        return self.a[0] + self.rx * s + self.nx * out, y, self.a[1] + self.rz * s + self.nz * out
+
+    def pane(self, m, s0, y0, s1, y1, out, repeat=1.0):
+        m.pane(self.at(s0, y0, out), self.at(s1, y0, out), self.at(s1, y1, out), self.at(s0, y1, out), repeat)
+
+    def plate(self, m, s0, y0, s1, y1, out, shades=None):
+        m.quad(self.at(s0, y0, out), self.at(s1, y0, out), self.at(s1, y1, out), self.at(s0, y1, out), None, shades)
+
+    def block(self, m, s0, y0, s1, y1, out0, out1, skip=''):
+        """A block on the wall between two distances from it; `skip` as in Model.box, b being the wall side."""
+        p = self.at
+        if 'f' not in skip:
+            m.quad(p(s0, y0, out1), p(s1, y0, out1), p(s1, y1, out1), p(s0, y1, out1))
+        if 'l' not in skip:
+            m.quad(p(s0, y0, out0), p(s0, y0, out1), p(s0, y1, out1), p(s0, y1, out0))
+        if 'r' not in skip:
+            m.quad(p(s1, y0, out1), p(s1, y0, out0), p(s1, y1, out0), p(s1, y1, out1))
+        if 'u' not in skip:
+            m.quad(p(s0, y1, out1), p(s1, y1, out1), p(s1, y1, out0), p(s0, y1, out0))
+        if 'd' not in skip:
+            m.quad(p(s0, y0, out0), p(s1, y0, out0), p(s1, y0, out1), p(s0, y0, out1))
+
+
+class Frame:
+    """The building's own axes: u along the ridge, v across it."""
+
+    def __init__(self, poly, across=False):
+        box = poly.minimum_rotated_rectangle
+        ring = list(box.exterior.coords)
+        e0, e1 = (ring[1][0] - ring[0][0], ring[1][1] - ring[0][1]), (ring[2][0] - ring[1][0], ring[2][1] - ring[1][1])
+        e = e0 if (math.hypot(*e0) >= math.hypot(*e1)) != across else e1
+        n = math.hypot(*e)
+        self.cx, self.cz = box.centroid.x, box.centroid.y
+        self.ux, self.uz = e[0] / n, e[1] / n
+
+    def local(self, x, z):
+        dx, dz = x - self.cx, z - self.cz
+        return dx * self.ux + dz * self.uz, -dx * self.uz + dz * self.ux
+
+    def world(self, u, v):
+        return self.cx + u * self.ux - v * self.uz, self.cz + u * self.uz + v * self.ux
+
+    def polygon(self, poly):
+        return Polygon([self.local(x, z) for x, z in poly.exterior.coords])
+
+
+class Roof:
+    """Roof planes over the main body of a house, as a height above every point of the plan."""
+
+    def __init__(self, kind, frame, rect, eaves, pitch, fall):
+        self.kind, self.frame, self.rect, self.eaves, self.tan = kind, frame, rect, eaves, math.tan(math.radians(pitch))
+        u0, v0, u1, v1 = rect
+        self.mid, self.half, self.fall = (v0 + v1) / 2, (v1 - v0) / 2, fall
+
+    def top(self, x, z):
+        """Height at which a wall at this point meets the roof."""
+        if self.kind in ('gable', 'mono'):
+            u, v = self.frame.local(x, z)
+            u0, v0, u1, v1 = self.rect
+            if not (u0 - 0.6 <= u <= u1 + 0.6 and v0 - 0.6 <= v <= v1 + 0.6):
+                return self.eaves
+            if self.kind == 'gable':
+                return self.eaves + max(0.0, self.half - abs(v - self.mid)) * self.tan
+            return self.eaves + max(0.0, min(v1 - v0, (v - v0) if self.fall < 0 else (v1 - v))) * self.tan
+        return self.eaves
+
+    @property
+    def peak(self):
+        if self.kind == 'gable' or self.kind == 'hip':
+            return self.eaves + self.half * self.tan
+        if self.kind == 'mono':
+            return self.eaves + 2 * self.half * self.tan
+        return self.eaves
+
+
+class House:
+    """One building with everything that is fixed to it."""
+
+    def __init__(self, source, spec, land, street_dir=None):
+        self.id, self.spec, self.land = source['id'], spec, land
+        poly = shapely.geometry.polygon.orient(Polygon(source['poly']).buffer(0).simplify(0.22))
+        self.poly = poly if poly.geom_type == 'Polygon' else max(shapely.get_parts(poly), key=lambda p: p.area)
+        self.rng = random.Random('house' + self.id)
+        self.name = spec.get('name', self.id)
+        c = self.poly.centroid
+        self.x, self.z = c.x, c.y
+        self.floors = spec.get('floors') or source.get('floors') or 2
+        self.storey = spec.get('storey', STOREY)
+        self.walls, self.rows = [], {}
+        ring = list(self.poly.exterior.coords)
+        for a, b in zip(ring, ring[1:]):
+            if math.dist(a, b) > 0.15:
+                self.walls.append(Wall(a, b))
+        self._sides(street_dir)
+        self._levels()
+
+    # -- layout -------------------------------------------------------------------------------------
+
+    def _sides(self, street_dir):
+        """Finds out which walls look at the street. `face` in the description overrules it (0 north, 90 east)."""
+        if 'face' in self.spec:
+            a = math.radians(self.spec['face'])
+            d = (math.sin(a), -math.cos(a))
+        elif street_dir:
+            d = street_dir
+        else:
+            _, _, away = self.land.nearest_road(self.x, self.z)
+            d = (-away[0], -away[1])
+        total = {}
+        for w in self.walls:          # the direction that most of the walls on that side share
+            k = w.nx * d[0] + w.nz * d[1]
+            if k > 0.6:
+                key = (round(w.nx, 1), round(w.nz, 1))
+                total[key] = total.get(key, 0) + w.length * k ** 4
+        if total:
+            key = max(total, key=total.get)
+            best = max((w for w in self.walls if (round(w.nx, 1), round(w.nz, 1)) == key), key=lambda w: w.length)
+            d = (best.nx, best.nz)
+        self.facing = d
+        for w in self.walls:
+            along, aside = w.nx * d[0] + w.nz * d[1], w.nx * -d[1] + w.nz * d[0]
+            w.side = 'front' if along > 0.7 else 'back' if along < -0.7 else 'left' if aside < 0 else 'right'
+        for side in ('front', 'back', 'left', 'right'):
+            mine = [w for w in self.walls if w.side == side]
+            for w in mine:
+                w.main = w.length == max(v.length for v in mine)
+
+    def _levels(self):
+        spec, ground = self.spec, self.land.height
+        edge = [ground(x, z) for x, z in self.poly.segmentize(4.0).exterior.coords]
+        front = [w for w in self.walls if w.side == 'front'] or self.walls
+        w = max(front, key=lambda q: q.length)
+        self.low, high = min(edge), max(edge)
+        door = ground(*w.at(w.length / 2, 0, 0.5)[::2])
+        self.rise = spec.get('plinth', 0.5)
+        self.level = max(door + self.rise, high - 0.7 if high - self.low < 2.5 else door + self.rise)
+        whole = math.floor(self.floors + 0.01)
+        self.whole = whole
+        eaves = self.level + whole * self.storey + spec.get('knee', 0.9 if self.floors - whole > 0.2 else 0.12)
+        kind = spec.get('roof', 'flat')
+        shape = 'gable' if kind == 'gable' else 'hip' if kind == 'hip' else 'mono' if kind == 'mono' else 'flat'
+        frame = Frame(self.poly, spec.get('axis') == 'across')
+        local = frame.polygon(self.poly)
+        self.rest = None
+        rect = local.bounds
+        if shape != 'flat' and local.area / ((rect[2] - rect[0]) * (rect[3] - rect[1])) < 0.86:
+            rect = largest_rectangle(local)
+            left = local.difference(shapely.box(*rect).buffer(0.1)).buffer(-0.2).buffer(0.2, join_style='mitre')
+            self.rest = left if left.area > 1.5 else None
+        fall = 1
+        if shape == 'mono':
+            want = {'front': 1, 'back': -1}.get(spec.get('fall', 'back'))
+            d = self.facing
+            if want is None:
+                d = (-d[1], d[0]) if spec['fall'] == 'right' else (d[1], -d[0])
+                want = 1
+            # The slope runs down along v; turn the frame until v points the wanted way.
+            across = abs(-frame.uz * d[0] + frame.ux * d[1])
+            if across < 0.7:
+                frame = Frame(self.poly, spec.get('axis') != 'across')
+                local = frame.polygon(self.poly)
+                rect = local.bounds
+                self.rest = None
+            fall = 1 if (-frame.uz * d[0] + frame.ux * d[1]) * want > 0 else -1
+        pitch = spec.get('pitch', {'gable': 38, 'hip': 28, 'mono': 7}.get(shape, 0))
+        self.roof = Roof(shape, frame, rect, eaves, pitch, fall)
+        self.top = self.roof.peak
+
+    # -- drawing ------------------------------------------------------------------------------------
+
+    def build(self, others):
+        """`others(x, z)` gives the roof height of a neighbouring building that covers a point, or None."""
+        self.m = m = Model(self.name)
+        self.others = others
+        spec = self.spec
+        self.wall_look = look(spec.get('wall', 'e4ded0'))
+        self._walls()
+        for w in self.walls:
+            self._facade(w)
+        getattr(self, '_roof_' + self.roof.kind)()
+        self._chimneys()
+        for extra in spec.get('extras', []):
+            extra(self)
+        return m
+
+    def paint(self, text, turn=False):
+        self.m.paint(*look(text), turn=turn)
+
+    def _walls(self):
+        """Walls from below the ground up to the roof, in bands: plinth, ground floor, the rest."""
+        m, spec, y0 = self.m, self.spec, self.level
+        plinth = spec.get('plinth_look', 'Concrete:' + mix(self.wall_look[1], '77736c', 0.75))
+        main = f'{self.wall_look[0]}:{self.wall_look[1]}'
+        bands = [(y0 - 0.02, plinth)]
+        if 'ground_floor' in spec:
+            bands.append((y0 + self.storey - 0.1, spec['ground_floor']))
+        for low, high, text in spec.get('bands', []):
+            if y0 + low > bands[-1][0] + 0.01:
+                bands.append((y0 + low, main))
+            bands.append((y0 + high, text))
+        bands.append((1e6, main))
+        for w in self.walls:
+            if w.side in spec.get('skip_walls', ()):
+                continue
+            tops = [(0.0, self.roof.top(*w.at(0, 0, -0.05)[::2])), (w.length, self.roof.top(*w.at(w.length, 0, -0.05)[::2]))]
+            if self.roof.kind == 'gable':
+                v0, v1 = (self.roof.frame.local(*w.at(s, 0)[::2])[1] - self.roof.mid for s in (0, w.length))
+                if v0 * v1 < 0:
+                    s = w.length * v0 / (v0 - v1)
+                    tops.insert(1, (s, self.roof.top(*w.at(s, 0, -0.05)[::2])))
+            foot = min(self.land.height(*w.at(s, 0)[::2]) for s in (0, w.length / 2, w.length)) - 0.35
+            side = spec.get(w.side + '_wall')
+            last = foot
+            for top, text in bands:
+                if side and top > 1e5:
+                    text = side
+                m.paint(*look(text))
+                if top <= last + 0.01:
+                    continue
+                if top < 1e5 and top < min(t for _, t in tops):
+                    dark = 0.80 if last == foot else 0.93
+                    w.plate(m, 0, last, w.length, top, 0, [dark, dark, 1, 1])
+                    last = top
+                else:
+                    shape = [w.at(0, last), w.at(w.length, last)] + [w.at(s, y) for s, y in reversed(tops)]
+                    m.face(shape, None, [0.88, 0.88] + [0.98] * len(tops))
+                    break
+        self._corner_strips()
+
+    def _corner_strips(self):
+        """Pale quoins, pilasters or downpipes at the corners of the main walls."""
+        text = self.spec.get('corners')
+        if text:
+            self.paint(text)
+            for w in self.walls:
+                if w.length > 3:
+                    top = min(self.roof.top(*w.at(s, 0, -0.05)[::2]) for s in (0, w.length)) - 0.05
+                    for s in (0.0, w.length - 0.45):
+                        w.plate(self.m, s, self.level, s + 0.45, top, 0.025)
+
+    def pattern(self, w):
+        """The openings of a wall, floor by floor. Asked for twice, by the garden and by the wall, so it is remembered."""
+        if id(w) not in self.rows:
+            self.rows[id(w)] = self._pattern(w)
+        return self.rows[id(w)]
+
+    def _pattern(self, w):
+        spec, rng = self.spec, self.rng
+        given = spec.get(w.side, spec.get('side') if w.side in ('left', 'right') else None)
+        if given is not None and w.main:
+            return given.split('/')
+        small = self.poly.area < 45 or self.floors < 1.2 and self.poly.area < 60
+        n = max(0, round((w.length - 0.6) / (3.0 if w.side in ('front', 'back') else 3.7)))
+        if n == 0 or small and w.side != 'front':
+            return []
+        rows = []
+        for f in range(self.whole):
+            row = ['w' if rng.random() < (0.95 if w.side in ('front', 'back') else 0.68) else rng.choice('.n') for _ in range(n)]
+            if f == 0 and w.side == 'front' and w.main and n > 1:
+                row[rng.randrange(n)] = 'd'
+            if f == 0 and w.side == 'back' and w.main and n > 1 and self.floors <= 2:
+                row[rng.randrange(n)] = 'b'
+            rows.append(''.join(row))
+        return rows
+
+    def _facade(self, w):
+        rows = self.pattern(w)
+        if self.roof.kind == 'gable' and w.length > 4 and w.side in ('left', 'right', 'front', 'back') and len(rows) == self.whole:
+            peak = max(self.roof.top(*w.at(s, 0, -0.05)[::2]) for s in (w.length / 2, 0.1, w.length - 0.1))
+            room = peak - self.level - self.whole * self.storey
+            if room > 2.7:
+                rows = rows + ['ww' if room > 4.2 and w.length > 8 else 'w']
+        for f, row in enumerate(rows):
+            if not row:
+                continue
+            cell = w.length / len(row)
+            i = 0
+            while i < len(row):
+                kind, span = row[i], 1
+                while kind in 'bl' and i + span < len(row) and row[i + span] == kind:
+                    span += 1
+                middle = (i + span / 2) * cell
+                if kind != '.':
+                    self._opening(w, f, kind, middle, cell, span, len(rows))
+                i += span
+
+    def _opening(self, w, floor, kind, s, cell, span, rows):
+        m, spec = self.m, self.spec
+        width, height, sill = OPENINGS[kind]
+        width = min(spec.get('window_width', {}).get(kind, width), cell - 0.25)
+        if width < 0.45:
+            return
+        base = self.level + floor * self.storey
+        if kind in 'gGDdH' and floor == 0:
+            ground = self.land.height(*w.at(s, 0, 0.3)[::2])
+            if kind in 'gG' or spec.get('door_low'):
+                base = ground + 0.03
+        y0, y1 = base + sill, base + sill + height
+        roof = min(self.roof.top(*w.at(q, 0, -0.05)[::2]) for q in (s - width / 2, s + width / 2))
+        if y1 > roof - 0.08:
+            if floor and y0 + 0.9 < roof - 0.1 and kind in 'wnst':
+                y1 = roof - 0.12
+            else:
+                return
+        x, _, z = w.at(s, 0, 0.9)
+        cover = self.others(x, z)
+        if cover is not None and cover > y0 + 0.4:
+            return
+        s0, s1 = s - width / 2, s + width / 2
+        family = PICTURES[spec.get('win', 'W')]
+        trim, out = spec.get('trim'), 0.035
+        if kind in 'gG':
+            self._garage(w, kind, s0, s1, y0, y1)
+            return
+        if kind in 'dDH':
+            self._door(w, kind, s, width, y0, height, floor)
+            return
+        if kind in 'bfl':
+            self._balcony(w, kind, s, width, y0, y1, cell, span, floor, family)
+            return
+        if trim:
+            m.paint('Plain', trim)
+            w.plate(m, s0 - 0.13, y0 - 0.13, s1 + 0.13, y1 + 0.15, 0.02)
+        if kind == 'h':
+            picture = 'Shop'
+        elif kind == 'S':
+            picture = 'Strip'
+        elif kind == 'a':
+            picture = family[4][0]
+        elif kind in 'nsz':
+            picture = family[0][0]
+        elif kind in 'tW':
+            picture = family[2][0]
+        else:
+            picture = self.rng.choice(family[1])
+        shade = 1.0
+        m.paint(picture, scale('ffffff', shade))
+        if kind == 'z' and spec.get('win', 'W') == 'W':
+            m.paint('WinA2', 'ffffff')
+        w.pane(m, s0, y0, s1, y1, out)
+        if kind in 'wntaW':
+            m.near = True
+            m.paint('Plain', spec.get('sill', 'c9c7c1'))
+            w.block(m, s0 - 0.08, y0 - 0.06, s1 + 0.08, y0, 0.0, 0.14, 'dblr')
+            m.near = False
+        head = spec.get('heads')
+        if head and kind in 'wna':
+            self.paint(head)
+            w.plate(m, s0 - 0.16, y1 + 0.01, s1 + 0.16, y1 + 0.24, 0.03)
+
+    def _garage(self, w, kind, s0, s1, y0, y1):
+        spec, m = self.spec, self.m
+        m.paint('GarageBoards' if spec.get('garage_boards') else 'Garage', self._doubled(spec.get('garage', '8a8d8f')))
+        doors = 2 if kind == 'G' and not spec.get('garage_wide') else 1
+        for k in range(doors):
+            a, b = s0 + (s1 - s0) * k / doors, s0 + (s1 - s0) * (k + 1) / doors
+            w.pane(m, a + (0.12 if doors > 1 else 0), y0, b - (0.12 if doors > 1 else 0), y1, 0.03)
+
+    @staticmethod
+    def _doubled(colour):
+        """Pictures that are shown once are not brightened by the game, so a pale grey one needs a lighter colour."""
+        return tuple(min(1.0, c * 1.9) for c in linear(colour))
+
+    def _door(self, w, kind, s, width, y0, height, floor):
+        spec, m = self.spec, self.m
+        picture = 'ShopDoor' if kind == 'H' else DOORS[spec.get('door', 'block' if kind == 'D' else 'wood')]
+        if spec.get('trim'):
+            m.paint('Plain', spec['trim'])
+            w.plate(m, s - width / 2 - 0.13, y0, s + width / 2 + 0.13, y0 + height + 0.13, 0.02)
+        m.paint(picture, 'ffffff')
+        w.pane(m, s - width / 2, y0, s + width / 2, y0 + height, 0.035)
+        if floor:
+            return
+        x, _, z = w.at(s, 0, 1.2)
+        ground = self.land.height(x, z)
+        climb = y0 - ground
+        if climb > 0.1:
+            self._steps(w, s, width + 0.7, y0, climb)
+        roof = spec.get('canopy', '8b8d8e')
+        if roof:
+            self.paint(roof if ':' in roof else 'Plain:' + roof)
+            wide, deep, y = width / 2 + 0.55, spec.get('canopy_depth', 1.1), y0 + height + 0.3
+            if y + 0.3 < self.roof.top(*w.at(s, 0, -0.05)[::2]):
+                w.block(m, s - wide, y, s + wide, y + 0.12, 0, deep)
+                if deep > 1.6:
+                    m.paint('Plain', spec.get('posts', 'e8e6e0'))
+                    for q in (s - wide + 0.12, s + wide - 0.12):
+                        m.tube(w.at(q, ground - 0.1, deep - 0.12), w.at(q, y, deep - 0.12), 0.06, 4)
+
+    def _steps(self, w, s, width, top, climb):
+        m = self.m
+        count = max(1, math.ceil(climb / 0.17))
+        m.paint('Concrete', self.spec.get('steps', 'a9a69f'))
+        landing = 1.0
+        w.block(m, s - width / 2, top - climb - 0.3, s + width / 2, top - 0.02, 0, landing, 'b')
+        if count > 1:
+            m.near = True
+            for k in range(1, count):
+                y, out = top - 0.02 - k * climb / count, landing + (k - 1) * 0.29
+                w.block(m, s - width / 2, top - climb - 0.3, s + width / 2, y, out, out + 0.29, 'bd')
+            if count > 4:
+                m.paint('Railing', self.spec.get('rail', '4a4d50'))
+                for q in (s - width / 2 + 0.05, s + width / 2 - 0.05):
+                    m.pane(w.at(q, top, 0.05), w.at(q, top, landing), w.at(q, top + 0.95, landing), w.at(q, top + 0.95, 0.05), 0.8)
+            m.near = False
+
+    def _balcony(self, w, kind, s, width, y0, y1, cell, span, floor, family):
+        spec, m = self.spec, self.m
+        rail, colour = look(spec.get('rail_look', 'Railing:4b4e52'))
+        y = y0 - 0.06
+        doors = span if span > 1 else 1
+        if kind == 'l':          # a recess: dark back wall with the door in it, closed off by the railing
+            wide = min(cell * span - 0.3, 3.4 * span)
+            m.paint('Plaster', scale(self.wall_look[1], 0.5))
+            w.plate(m, s - wide / 2, y, s + wide / 2, y + 2.55, 0.03)
+        for k in range(doors):
+            q = s + (k - (doors - 1) / 2) * cell
+            m.paint(family[3], 'ffffff')
+            w.pane(m, q - width / 2, y0, q + width / 2, y1, 0.045)
+        if kind == 'f':
+            m.paint(rail, colour)
+            w.pane(m, s - width / 2 - 0.1, y, s + width / 2 + 0.1, y + 1.0, 0.12, (width + 0.2) / 1.2)
+            return
+        ground = self.land.height(*w.at(s, 0, 0.6)[::2])
+        wide = min(cell * span - 0.2, max(2.7, 3.2 * span)) if kind == 'b' else wide
+        if span > 1:
+            wide = max(wide, cell * (span - 1) + 2.6)
+            wide = min(wide, cell * span + 0.4)
+        s0, s1 = max(0.02, s - wide / 2), min(w.length - 0.02, s + wide / 2)
+        deep = spec.get('balcony_depth', 1.2) if kind == 'b' else 0.06
+        if kind == 'b':
+            self.paint(spec.get('slab', 'Concrete:' + mix(self.wall_look[1], 'b5b2ab', 0.6)))
+            if y - ground < 1.0:          # a terrace on the ground
+                w.block(m, s0, ground - 0.3, s1, y, 0, deep, 'b')
+            else:
+                w.block(m, s0, y - 0.16, s1, y, 0, deep, 'b')
+        if y - ground < 0.5:
+            return
+        solid = rail not in ('Railing', 'RailingOrnate', 'Slatted', 'Lattice', 'Bars', 'Tubes')
+        m.paint(rail, colour)
+        high = 1.0
+        if solid:
+            w.block(m, s0, y + 0.06, s1, y + high, deep - 0.06, deep, 'd')
+            if kind == 'b':
+                for q in (s0, s1 - 0.06):
+                    w.block(m, q, y + 0.06, q + 0.06, y + high, 0, deep, 'dfb')
+        else:
+            tile = 1.2 if rail.startswith('Railing') else 1.0
+            w.pane(m, s0, y, s1, y + high, deep - 0.03, round((s1 - s0) / tile) or 1)
+            if kind == 'b':
+                for q in (s0 + 0.03, s1 - 0.03):
+                    m.pane(w.at(q, y, 0), w.at(q, y, deep - 0.03), w.at(q, y + high, deep - 0.03), w.at(q, y + high, 0), deep / tile)
+        if spec.get('flowers') and kind in 'bl':
+            m.paint('Blossoms', spec['flowers'])
+            w.pane(m, s0 + 0.1, y + high - 0.12, s1 - 0.1, y + high + 0.28, deep + 0.05, (s1 - s0) * 1.4)
+
+    # -- roofs --------------------------------------------------------------------------------------
+
+    def _roof_flat(self):
+        """A thin sheet-metal edge, an overhanging slab or a parapet, by `over` and `edge_height`."""
+        m, spec, y = self.m, self.spec, self.roof.eaves
+        over, deep = spec.get('over', 0.12), spec.get('edge_height', 0.28)
+        edge, deck = spec.get('edge', '55504a'), look(spec.get('roof_look', 'Felt:6a6967'))
+        rim = self.poly.buffer(over, join_style='mitre', mitre_limit=2.5)
+        if spec.get('roof') == 'skirt':          # tiles hung around the edge like the eaves of a pitched roof
+            self._skirt(rim, y)
+            return
+        m.paint('Plain' if ':' not in edge else look(edge)[0], look(edge)[1])
+        m.sides(rim, y - 0.04, y + deep)
+        if over > 0.15:
+            m.paint('Boards' if over > 0.35 else 'Plain', spec.get('soffit', scale(look(edge)[1], 0.8)))
+            m.flat(rim.difference(self.poly.buffer(-0.05)), y - 0.04, up=False)
+        m.paint(*deck)
+        if spec.get('low_slope'):          # a flat roof that falls a little towards the back
+            d, reach = self.facing, max(abs((x - self.x) * self.facing[0] + (z - self.z) * self.facing[1]) for x, z in rim.exterior.coords)
+            m.flat(rim, lambda x, z: y + deep + 0.02 + spec['low_slope'] * (((x - self.x) * d[0] + (z - self.z) * d[1]) / reach + 1) / 2)
+        else:
+            m.flat(rim, y + deep)
+        if self.poly.area > 60 and spec.get('hatch', True):
+            c = self.poly.representative_point()
+            m.paint('Plain', 'b3b5b5')
+            m.place(c.x, y + deep, c.y, math.atan2(self.facing[0], self.facing[1]))
+            m.box(-1.6, 0, -1.4, -0.9, 0.35, -0.7)
+            m.place()
+
+    def _skirt(self, rim, y):
+        m, spec = self.m, self.spec
+        tall = spec.get('skirt_height', 1.0)
+        outer = self.poly.buffer(0.55, join_style='mitre', mitre_limit=2.5)
+        inner = self.poly.buffer(0.04, join_style='mitre', mitre_limit=2.5)
+        a, b = (list(shapely.geometry.polygon.orient(p).exterior.coords) for p in (outer, inner))
+        m.paint(*look(spec.get('roof_look', 'RoofTile:4a3a34')))
+        if len(a) == len(b):
+            for (p, q), (r, s) in zip(zip(a, a[1:]), zip(b, b[1:])):
+                m.quad((q[0], y - tall + 0.2, q[1]), (p[0], y - tall + 0.2, p[1]), (r[0], y + 0.2, r[1]), (s[0], y + 0.2, s[1]))
+        m.paint('Boards', spec.get('soffit', '5a463a'))
+        m.sides(outer, y - tall + 0.06, y - tall + 0.2)
+        m.flat(outer.difference(self.poly.buffer(-0.03)), y - tall + 0.06, up=False)
+        m.paint('Felt', '615f5d')
+        m.flat(inner, y + 0.2)
+
+    def _tiles(self):
+        return look(self.spec.get('roof_look', 'RoofTile:7a4234'))
+
+    def _slope(self, corners, thick, out, edges):
+        """One roof plane with its underside. `edges` lists the corner pairs that show their thickness and where they look."""
+        m = self.m
+        m.paint(*self._tiles())
+        lift = [(x, y + thick, z) for x, y, z in corners]
+        m.towards(lift, (out[0], 1.0, out[1]))
+        m.paint('Boards', self.spec.get('soffit', '6d5342'))
+        m.towards(corners, (-out[0], -1.0, -out[1]))
+        m.paint('Plain', self.spec.get('edge', '5b4a40'))
+        for i, j, d in edges:
+            m.towards([corners[i], corners[j], lift[j], lift[i]], (d[0], 0, d[1]))
+
+    def _roof_gable(self):
+        r, spec, f = self.roof, self.spec, self.roof.frame
+        u0, v0, u1, v1 = r.rect
+        over, end, thick = spec.get('over', 0.55), spec.get('over_end', 0.4), 0.16
+        a0, a1, low, ridge = u0 - end, u1 + end, r.eaves - over * r.tan, r.peak
+
+        def at(u, v, y):
+            x, z = f.world(u, v)
+            return x, y, z
+        for side, eave in ((-1, v0 - over), (1, v1 + over)):
+            out = (-f.uz * side, f.ux * side)
+            along = (f.ux, f.uz)
+            self._slope([at(a0, eave, low), at(a1, eave, low), at(a1, r.mid, ridge), at(a0, r.mid, ridge)], thick, out,
+                        [(0, 1, out), (1, 2, along), (3, 0, (-along[0], -along[1]))])
+            self._gutter(at(a0, eave, low + thick * 0.5), at(a1, eave, low + thick * 0.5), out)
+        self._ridge(at(a0, r.mid, ridge + thick), at(a1, r.mid, ridge + thick))
+        self._rest_roof()
+        self._on_slope()
+
+    def _roof_hip(self):
+        r, spec, f = self.roof, self.spec, self.roof.frame
+        u0, v0, u1, v1 = r.rect
+        over, thick = spec.get('over', 0.6), 0.16
+        low, ridge = r.eaves - over * r.tan, r.peak
+        a0, a1, b0, b1 = u0 - over, u1 + over, v0 - over, v1 + over
+        r0, r1 = u0 + r.half, u1 - r.half
+        if r1 <= r0:
+            r0 = r1 = (u0 + u1) / 2
+            r1 += 0.01
+
+        def at(u, v, y):
+            x, z = f.world(u, v)
+            return x, y, z
+        along = (f.ux, f.uz)
+        for side, eave in ((-1, b0), (1, b1)):
+            out = (-f.uz * side, f.ux * side)
+            self._slope([at(a0, eave, low), at(a1, eave, low), at(r1, r.mid, ridge), at(r0, r.mid, ridge)], thick, out, [(0, 1, out)])
+            self._gutter(at(a0, eave, low + thick * 0.5), at(a1, eave, low + thick * 0.5), out)
+        for a, top, k in ((a0, r0, -1), (a1, r1, 1)):
+            out = (along[0] * k, along[1] * k)
+            self._slope([at(a, b0, low), at(a, b1, low), at(top, r.mid, ridge)], thick, out, [(0, 1, out)])
+        self._ridge(at(r0, r.mid, ridge + thick), at(r1, r.mid, ridge + thick))
+        for a, top in ((a0, r0), (a1, r1)):
+            for b in (b0, b1):
+                self._ridge(at(a, b, low + thick), at(top, r.mid, ridge + thick))
+        self._rest_roof()
+        self._on_slope()
+
+    def _roof_mono(self):
+        r, spec, f = self.roof, self.spec, self.roof.frame
+        u0, v0, u1, v1 = r.rect
+        over, end, thick = spec.get('over', 0.6), spec.get('over_end', 0.4), 0.2
+        a0, a1, b0, b1 = u0 - end, u1 + end, v0 - over, v1 + over
+        low, high = r.eaves - over * r.tan, r.peak + over * r.tan
+        y0, y1 = (low, high) if r.fall < 0 else (high, low)
+
+        def at(u, v, y):
+            x, z = f.world(u, v)
+            return x, y, z
+        down = (f.uz * -r.fall, f.ux * r.fall)
+        along = (f.ux, f.uz)
+        back, front = (f.uz, -f.ux), (-f.uz, f.ux)
+        self._slope([at(a0, b0, y0), at(a1, b0, y0), at(a1, b1, y1), at(a0, b1, y1)], thick, (down[0] * 0.1, down[1] * 0.1),
+                    [(0, 1, back), (1, 2, along), (2, 3, front), (3, 0, (-along[0], -along[1]))])
+        eave = b1 if r.fall > 0 else b0
+        self._gutter(at(a0, eave, low + thick * 0.5), at(a1, eave, low + thick * 0.5), down)
+        self._rest_roof()
+
+    def _rest_roof(self):
+        """Bays and porches that stick out of the main body get a low lid of their own."""
+        if self.rest is None:
+            return
+        m, f, y = self.m, self.roof.frame, self.roof.eaves
+        for part in shapely.get_parts(self.rest):
+            if part.geom_type != 'Polygon' or part.area < 1.5:
+                continue
+            world = Polygon([f.world(u, v) for u, v in part.exterior.coords]).buffer(0.2, join_style='mitre')
+            m.paint('Plain', self.spec.get('edge', '5b4a40'))
+            m.sides(world, y - 0.12, y + 0.1)
+            m.paint(*self._tiles())
+            m.flat(world, y + 0.1)
+            m.paint('Boards', self.spec.get('soffit', '6d5342'))
+            m.flat(world, y - 0.12, up=False)
+
+    def _ridge(self, p, q):
+        m = self.m
+        m.near = True
+        picture, colour = self._tiles()
+        m.paint('Plain', scale(colour, 0.85))
+        m.tube((p[0], p[1] - 0.03, p[2]), (q[0], q[1] - 0.03, q[2]), 0.11, 5)
+        m.near = False
+
+    def _gutter(self, p, q, out):
+        """A gutter along the eaves and a downpipe at one end."""
+        m = self.m
+        m.near = True
+        m.paint('Plain', self.spec.get('gutter', '6b5a50'))
+        p, q = ((e[0] + out[0] * 0.05, e[1], e[2] + out[1] * 0.05) for e in (p, q))
+        m.tube(p, q, 0.065, 4)
+        m.near = False
+
+    # -- things on the roof -------------------------------------------------------------------------
+
+    def _chimneys(self):
+        spec, m, rng, r = self.spec, self.m, self.rng, self.roof
+        count = spec.get('chimneys', 0 if self.poly.area < 45 else 1 if self.poly.area < 200 else 2)
+        picture, colour = look(spec.get('chimney', rng.choice(['Brick:8e4f3e', 'Plaster:b9b3a8', 'Brick:7a4438'])))
+        u0, v0, u1, v1 = r.rect
+        for k in range(count):
+            u = u0 + (u1 - u0) * ((k + 0.5) / count + rng.uniform(-0.14, 0.14))
+            v = r.mid + rng.choice([-1, 1]) * (r.half * 0.35 if r.kind == 'flat' else 0.7)
+            x, z = r.frame.world(u, v)
+            if not self.poly.contains(Point(x, z)):
+                c = self.poly.representative_point()
+                x, z = c.x, c.y
+            base = self._height(x, z) - 0.7
+            top = max(base + 1.5, (r.peak if r.kind in ('gable', 'hip') else self._height(x, z)) + rng.uniform(0.7, 1.1))
+            m.place(x, 0, z, -math.atan2(r.frame.uz, r.frame.ux))
+            m.paint(picture, colour)
+            wide = rng.uniform(0.35, 0.6)
+            m.box(-wide, base, -0.24, wide, top, 0.24)
+            m.near = True
+            m.paint('Concrete', '9b9a95')
+            m.box(-wide - 0.06, top, -0.3, wide + 0.06, top + 0.09, 0.3)
+            m.near = False
+            m.place()
+
+    def _height(self, x, z):
+        """Top of the roof above a point."""
+        r = self.roof
+        u, v = r.frame.local(x, z)
+        if r.kind == 'gable':
+            return r.eaves + (r.half - abs(v - r.mid)) * r.tan + 0.16
+        if r.kind == 'hip':
+            return r.eaves + max(0.0, min(r.half - abs(v - r.mid), u - r.rect[0], r.rect[2] - u)) * r.tan + 0.16
+        if r.kind == 'mono':
+            return r.top(x, z) + 0.2
+        return r.eaves + self.spec.get('edge_height', 0.28)
+
+    def _on_slope(self):
+        """Dormers, roof windows and solar panels, written like a facade: roof_front='D.k' (D dormer, k window, p panels)."""
+        r = self.roof
+        for side in ('front', 'back'):
+            row = self.spec.get('roof_' + side)
+            if not row:
+                continue
+            f, d = r.frame, self.facing
+            k = -f.uz * d[0] + f.ux * d[1]
+            if abs(k) < 0.6:
+                continue
+            sign = (1 if k > 0 else -1) * (1 if side == 'front' else -1)
+            u0, v0, u1, v1 = r.rect
+            cell = (u1 - u0) / len(row)
+            for i, kind in enumerate(row):
+                if kind == '.':
+                    continue
+                q = i if sign > 0 else len(row) - 1 - i
+                self._dormer(u0 + (q + 0.5) * cell, sign, kind, cell)
+
+    def _dormer(self, u, sign, kind, cell):
+        r, m, spec = self.roof, self.m, self.spec
+        f = r.frame
+
+        def at(du, t, y):          # t runs from the eaves (0) to the ridge (1)
+            x, z = f.world(u + du, r.mid + sign * r.half * (1 - t))
+            return x, y, z
+
+        def slope(t, lift=0.0):
+            return r.eaves + t * r.half * r.tan + 0.16 + lift
+        out = (-f.uz * sign, f.ux * sign)
+        if kind in 'kp':
+            half, t0, t1 = (0.4, 0.42, 0.42 + 1.2 / (r.half / math.cos(math.atan(r.tan)))) if kind == 'k' else (cell / 2 - 0.2, 0.2, 0.86)
+            m.paint('WinA2' if kind == 'k' else 'Plain', 'ffffff' if kind == 'k' else '1d2733')
+            pts = [at(-half, t0, slope(t0, 0.07)), at(half, t0, slope(t0, 0.07)), at(half, t1, slope(t1, 0.07)), at(-half, t1, slope(t1, 0.07))]
+            m.towards(pts, (out[0], 1, out[1]), [(0, 1), (1, 1), (1, 0), (0, 0)])
+            return
+        half = min(1.0 if kind == 'D' else cell / 2 - 0.3, 2.6)
+        face, tall = 0.16, 1.55
+        back = min(0.97, face + (tall + 0.12) / (r.half * r.tan) if kind == 'E' else face + tall / (r.half * r.tan))
+        y0, y1 = slope(face) - 0.1, slope(face) + tall
+        m.paint(*self.wall_look)
+        m.towards([at(-half, face, y0), at(half, face, y0), at(half, face, y1), at(-half, face, y1)], (out[0], 0, out[1]))
+        for s in (-1, 1):
+            m.towards([at(s * half, face, y0), at(s * half, face, y1), at(s * half, back, y1)], (f.ux * s, 0, f.uz * s))
+        m.paint(PICTURES[spec.get('win', 'W')][1][0], 'ffffff')
+        wide = min(half - 0.15, 1.1)
+        pts = [at(-wide, face, y0 + 0.25), at(wide, face, y0 + 0.25), at(wide, face, y1 - 0.2), at(-wide, face, y1 - 0.2)]
+        pts = [(x + out[0] * 0.04, y, z + out[1] * 0.04) for x, y, z in pts]
+        m.towards(pts, (out[0], 0, out[1]), [(0, 1), (1, 1), (1, 0), (0, 0)])
+        m.paint(*self._tiles())
+        reach = 0.3 / r.half
+        if kind == 'D':          # a small gable of its own
+            top = y1 + half * 0.6
+            end = min(0.99, (top - r.eaves - 0.16) / (r.half * r.tan))
+            for s in (-1, 1):
+                m.towards([at(s * (half + 0.2), face - reach, y1 - 0.1), at(0, face - reach, top + 0.05), at(0, end, top + 0.05), at(s * (half + 0.2), back, y1 - 0.1)], (f.ux * s, 1, f.uz * s))
+            m.paint(*self.wall_look)
+            m.towards([at(-half, face, y1), at(half, face, y1), at(0, face, top)], (out[0], 0, out[1]))
+        else:                    # a wide one under a flat lid
+            m.towards([at(-half - 0.2, face - reach, y1), at(half + 0.2, face - reach, y1), at(half + 0.2, back, y1 + 0.12), at(-half - 0.2, back, y1 + 0.12)], (0, 1, 0))
+            m.paint('Plain', spec.get('edge', '5b4a40'))
+            m.towards([at(-half - 0.2, face - reach, y1 - 0.14), at(half + 0.2, face - reach, y1 - 0.14), at(half + 0.2, face - reach, y1), at(-half - 0.2, face - reach, y1)], (out[0], 0, out[1]))
+
+    # -- collisions ---------------------------------------------------------------------------------
+
+    def outline(self):
+        return [[round(x, 2), round(z, 2)] for x, z in list(self.poly.exterior.coords)[:-1]], round(self.low - 0.5, 2), round(max(self.roof.eaves, self.low + 2.2), 2)
+
+
+def largest_rectangle(local):
+    """The largest upright rectangle inside an outline that is given in the building's own axes."""
+    def steps(values):
+        out = []
+        for v in sorted(values):
+            if not out or v - out[-1] > 0.6:
+                out.append(v)
+        return out
+    ring = list(local.exterior.coords)
+    us, vs = steps(p[0] for p in ring), steps(p[1] for p in ring)
+    best, found = 0, local.bounds
+    whole = local.buffer(0.35)
+    for i, u0 in enumerate(us):
+        for u1 in us[i + 1:]:
+            for j, v0 in enumerate(vs):
+                for v1 in vs[j + 1:]:
+                    area = (u1 - u0) * (v1 - v0)
+                    if area > best and whole.contains(shapely.box(u0, v0, u1, v1)):
+                        best, found = area, (u0, v0, u1, v1)
+    return found

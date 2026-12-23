@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+import layers from '../../assets/mikolow/streetLayers.json';
+import { CUTOUT_SAMPLE, FRAGMENT_HEAD, NORMAL_TWO_SIDED, PLAIN_SHADOWS, WIRE_VEIL, patched } from '../town/townMaterials';
+import type { StreetAssets } from './streetAssets';
+
+export interface StreetMaterials {
+  /** Houses, paving, tree crowns: everything without holes. */
+  solid: THREE.Material;
+  /** Markings that lie on top of the road. */
+  paint: THREE.Material;
+  /** Fences and leaves. */
+  cutout: THREE.Material;
+}
+
+const UV_STEPS = 256;
+/** The survey pictures were taken in bright sun; this lifts the game's light to match them. */
+const SUNLIT = 'outgoingLight *= 1.2;';
+
+const VERTEX_HEAD = /* glsl */ `
+varying vec2 vTile;
+varying float vLayer;
+varying float vGain;
+`;
+/** The fourth colour byte is the number of the picture. Repeating pictures average to half brightness. */
+const VERTEX_COLOUR = /* glsl */ `
+  vColor = vec4( color.rgb * color.rgb, 1.0 );
+  vTile = uv / ${UV_STEPS.toFixed(1)};
+  vLayer = floor( color.a * 255.0 + 0.5 );
+  vGain = vLayer < ${layers.firstShown.toFixed(1)} ? 2.0 : 1.0;
+`;
+/** Windows and signs lie only centimetres in front of their wall. This keeps them in front at any distance. */
+const VERTEX_SHOWN_FIRST = /* glsl */ `
+  #include <project_vertex>
+  if ( vGain < 1.5 ) gl_Position.z -= 0.00025;
+`;
+
+export function createStreetMaterials(assets: StreetAssets): StreetMaterials {
+  const textured = (material: THREE.MeshLambertMaterial) =>
+    patched(material, 'street-solid', (shader) => {
+      shader.uniforms.layers = { value: assets.surfaces };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
+        .replace('#include <color_vertex>', VERTEX_COLOUR)
+        .replace('#include <project_vertex>', VERTEX_SHOWN_FIRST);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}\nvarying float vGain;`)
+        .replace('#include <map_fragment>', 'diffuseColor.rgb *= vGain * texture( layers, vec3( vTile, floor( vLayer + 0.5 ) ) ).rgb;')
+        .replace('#include <opaque_fragment>', `${SUNLIT}\n#include <opaque_fragment>`);
+    });
+  return {
+    solid: textured(new THREE.MeshLambertMaterial({ vertexColors: true })),
+    paint: textured(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 })),
+    cutout: patched(
+      new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, alphaToCoverage: true }),
+      'street-cutout',
+      (shader) => {
+        shader.uniforms.layers = { value: assets.cutouts };
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
+          .replace('#include <color_vertex>', VERTEX_COLOUR);
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `${PLAIN_SHADOWS}\n#include <common>\n#define WIRE_LAYERS ${(layers.fences - 0.5).toFixed(1)}\n${FRAGMENT_HEAD}`)
+          .replace('#include <map_fragment>', `${CUTOUT_SAMPLE}\n  diffuseColor *= vec4( 2.0 * leaf.rgb, leaf.a );`)
+          .replace('#include <alphatest_fragment>', WIRE_VEIL)
+          .replace('#include <normal_fragment_begin>', NORMAL_TWO_SIDED)
+          .replace('#include <opaque_fragment>', `${SUNLIT}\n#include <opaque_fragment>`);
+      }
+    ),
+  };
+}

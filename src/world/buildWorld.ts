@@ -12,6 +12,7 @@ import { loadLandmarkModels } from './landmarkModels';
 import { loadMainSquareModel } from './MainSquare';
 import { MapDefinition, MapId } from './mapData';
 import { CZERNICA_SCENERY } from './maps/czernicaData';
+import { loadStreetAssets } from './streets/streetAssets';
 import { buildTown } from './town/buildTown';
 import { TownAssets, loadTownAssets } from './town/townAssets';
 
@@ -20,7 +21,7 @@ let czernica: TownAssets | undefined;
 /** Downloads the models of a map. Must finish before the map is built. */
 export async function loadWorldAssets(mapId: MapId): Promise<void> {
   if (mapId === 'mikolow') {
-    await Promise.all([loadLandmarkModels(), loadMainSquareModel()]);
+    await Promise.all([loadLandmarkModels(), loadMainSquareModel(), loadStreetAssets()]);
     return;
   }
   czernica ??= await loadTownAssets(

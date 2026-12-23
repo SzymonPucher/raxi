@@ -303,7 +303,7 @@ function addBoxColliders(boxes: Float32Array, physics: PhysicsWorld): void {
 }
 
 /** Overhead lines, one pixel wide, fading out before they turn into a grey mesh over the town. */
-function buildWires(points: Float32Array): THREE.LineSegments {
+export function buildWires(points: Float32Array): THREE.LineSegments {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(points.slice(), 3));
   const material = new THREE.LineBasicMaterial({ color: 0x23262a, transparent: true, depthWrite: false });
