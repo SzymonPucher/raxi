@@ -39,6 +39,8 @@ STREET_FENCES = {
     'Wiejska': [('mesh', '6d7470', 4), ('hedge', '', 3), ('picket_wood', '8a8378', 2)],
     'Ciepła': [('hedge', '', 6), ('mesh', '4f6b52', 3)],
 }
+# Front fences of single houses, by the beginning of the building's id.
+HOUSE_FENCES = {'ddda43f3': ('mesh', '7c8078'), 'b6c87e14': ('slats', '3d3936')}
 HEIGHTS = {'picket_metal': 1.35, 'picket_wood': 1.4, 'mesh': 1.5, 'hedge': 1.8, 'concrete': 1.75, 'slats': 1.45,
            'gabion': 1.4, 'slab_wall': 1.5, 'sheet': 1.8, 'security': 2.4, 'bars': 1.6, 'rail_safety': 1.1}
 NEW = {'Gajowa', 'Klonowa', 'Dębowa', 'Promienna', 'Spacerowa', 'Poziomkowa', 'Jagodowa', 'Malinowa', 'Jeżynowa',
@@ -152,6 +154,7 @@ class Plots:
             self.plots.append((b, plot))
             table = STREET_FENCES.get(b.street, NEW_FENCES if b.street in NEW else DEFAULT_FENCES)
             style, tint = choose(rng, table)
+            style, tint = HOUSE_FENCES.get(b.id[:8], (style, tint))
             edge = plot.exterior
             street = front_zone.around(edge, 1)
             front = [g for g in lines_in(edge.intersection(street)) if g.length > 3]
