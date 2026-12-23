@@ -7,8 +7,8 @@ const CHUTE_OPENS = 0.65;
 /** Ejector Seat: out through the roof, then down to the stop on a parachute. */
 export class Ejection {
   public readonly group = new THREE.Group();
-  private readonly seat = buildPowerModel('ejected_passenger');
-  private readonly chute = buildPowerModel('parachute');
+  private readonly seat = buildPowerModel('road_ejected_passenger');
+  private readonly chute = buildPowerModel('road_parachute');
   private readonly velocity = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
   private age = -1;
@@ -65,7 +65,7 @@ export class Ejection {
 /** Tractor Beam: the passenger floats up a cone of light and into the saucer on the roof. */
 export class TractorBeam {
   public readonly group = new THREE.Group();
-  private readonly figure = buildPowerModel('beamed_passenger', false);
+  private readonly figure = buildPowerModel('road_beamed_passenger', false);
   private readonly cone: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly from = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);

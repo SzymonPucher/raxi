@@ -52,7 +52,7 @@ export class Convoy {
     while (this.followers.length - first > ducks) {
       const lost = this.followers[this.followers.length - 1];
       this.leave(this.followers.length - 1);
-      const mesh = buildPowerModel('duck');
+      const mesh = buildPowerModel('road_duck');
       mesh.position.copy(lost.mesh.position);
       this.group.add(mesh);
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -63,7 +63,7 @@ export class Convoy {
   }
 
   private join(kind: Follower['kind'], vehicle: ArcadeVehicle): Follower {
-    const mesh = buildPowerModel(kind === 'mini' ? 'mini_raxi' : 'duck');
+    const mesh = buildPowerModel(kind === 'mini' ? 'road_mini_raxi' : 'road_duck');
     this.group.add(mesh);
     const last = kind === 'duck' ? this.followers[this.followers.length - 1] : undefined;
     const back = last ? 0.5 : HITCH_BEHIND;

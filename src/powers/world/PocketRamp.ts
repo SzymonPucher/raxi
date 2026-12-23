@@ -26,7 +26,7 @@ export class PocketRamp {
     private readonly ground: HeightMap,
     private readonly physics: PhysicsWorld
   ) {
-    this.group.add(buildPowerModel('ramp'));
+    this.group.add(buildPowerModel('road_ramp'));
     this.group.visible = false;
   }
 

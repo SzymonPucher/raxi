@@ -25,7 +25,7 @@ export class CoinTrail {
   private time = 0;
 
   constructor(private readonly map: MapDefinition) {
-    const geometry = mergedPowerGeometry('coin');
+    const geometry = mergedPowerGeometry('road_coin');
     this.mesh = geometry && new THREE.InstancedMesh(geometry, powerMaterials().Metal, MAX_COINS);
     if (!this.mesh) return;
     this.mesh.count = 0;
@@ -149,13 +149,13 @@ export class TimeGates {
       const halfWidth = Math.max(3.2, Math.min(8, (road?.halfWidth ?? 4) + 0.6));
       const root = new THREE.Group();
       for (const side of [-1, 1]) {
-        const post = buildPowerModel('gate_post');
+        const post = buildPowerModel('road_gate_post');
         post.position.x = side * halfWidth;
         root.add(post);
       }
-      const banner = buildPowerModel('gate_banner');
+      const banner = buildPowerModel('road_gate_banner');
       banner.scale.x = halfWidth;
-      const clock = buildPowerModel('gate_clock');
+      const clock = buildPowerModel('road_gate_clock');
       const curtain = new THREE.Mesh(new THREE.PlaneGeometry(halfWidth * 2, 4.3), createCurtainMaterial());
       curtain.position.y = 2.15;
       root.add(banner, clock, curtain);

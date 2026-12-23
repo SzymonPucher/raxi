@@ -33,27 +33,37 @@ export async function loadPowerModels(): Promise<void> {
 
 export function registerPowerModels(gltf: { scene: THREE.Group }): void {
   pieces = new Map();
-  for (const object of gltf.scene.children) {
-    const geometry: PowerPiece['geometry'] = new Map();
-    object.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const own = new THREE.BufferGeometry();
-      own.setIndex(mesh.geometry.index);
-      for (const name of ['position', 'normal', 'color']) own.setAttribute(name, mesh.geometry.getAttribute(name));
-      // The exporter may store colours in four 16-bit channels; merging needs them all alike
-      const source = mesh.geometry.getAttribute('color');
-      const colors = new Float32Array(source.count * 3);
-      for (let i = 0; i < source.count; i++) {
-        colors[i * 3] = source.getX(i);
-        colors[i * 3 + 1] = source.getY(i);
-        colors[i * 3 + 2] = source.getZ(i);
-      }
-      own.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      geometry.set((mesh.material as THREE.Material).name as PowerMaterialName, own);
-    });
-    pieces.set(object.name, { name: object.name, pivot: object.position.clone(), geometry });
+  // The empties in between only spread the pieces out in the .blend
+  for (const stand of gltf.scene.children) {
+    for (const object of stand.children) {
+      const geometry: PowerPiece['geometry'] = new Map();
+      object.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const material = (mesh.material as THREE.Material).name as PowerMaterialName;
+        geometry.set(material, unpack(mesh.geometry, object.scale.x));
+      });
+      pieces.set(object.name, { name: object.name, pivot: object.position.clone(), geometry });
+    }
   }
+}
+
+/** The file stores positions, normals and colours in 16 and 8 bits; merging and skinning want plain floats. */
+function unpack(packed: THREE.BufferGeometry, scale: number): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(packed.index);
+  for (const name of ['position', 'normal', 'color']) {
+    const source = packed.getAttribute(name);
+    const unit = name === 'position' ? scale : 1;
+    const values = new Float32Array(source.count * 3);
+    for (let i = 0; i < source.count; i++) {
+      values[i * 3] = source.getX(i) * unit;
+      values[i * 3 + 1] = source.getY(i) * unit;
+      values[i * 3 + 2] = source.getZ(i) * unit;
+    }
+    geometry.setAttribute(name, new THREE.BufferAttribute(values, 3));
+  }
+  return geometry;
 }
 
 /** Null while the models are not loaded (headless tests never load them). */

@@ -31,7 +31,7 @@ export class BowlingBall {
     private readonly physics: PhysicsWorld,
     private readonly traffic: TrafficManager
   ) {
-    this.group.add(buildPowerModel('bowling_ball_big'));
+    this.group.add(buildPowerModel('road_bowling_ball'));
     this.group.visible = false;
   }
 

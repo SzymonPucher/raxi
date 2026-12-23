@@ -21,7 +21,7 @@ export class IceBlocks {
       flatShading: true,
       depthWrite: false,
     });
-    const geometry = mergedPowerGeometry('ice_block') ?? new THREE.BoxGeometry(1, 1, 1);
+    const geometry = mergedPowerGeometry('road_ice_block') ?? new THREE.BoxGeometry(1, 1, 1);
     this.mesh = new THREE.InstancedMesh(geometry, material, CAPACITY);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
