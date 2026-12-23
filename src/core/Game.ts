@@ -326,6 +326,7 @@ export class Game {
     const initialFsState = this.fullscreen.getState();
     this.ui.setFullscreenState(initialFsState);
     this.input.touch.setFullscreenState(initialFsState);
+    this.ui.hud.showAbilitiesOn(this.input.touch.abilityButtons);
 
     // 3. Build initial selected map world, physics, vehicle, traffic, peds, & debug panel
     this.loadMap(this.storage.settings.selectedMap);

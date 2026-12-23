@@ -115,6 +115,7 @@ export class KeyboardDevice implements InputDevice {
       slot2: this.isJustPressed('slot2'),
       slot3: this.isJustPressed('slot3'),
       slot4: this.isJustPressed('slot4'),
+      slot5: this.isJustPressed('slot5'),
     };
 
     this.justPressed.clear();

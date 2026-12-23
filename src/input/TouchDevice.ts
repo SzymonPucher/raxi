@@ -47,6 +47,8 @@ export class TouchDevice implements InputDevice {
   private readonly steerFill: HTMLDivElement | null = null;
   private readonly steerThumb: HTMLDivElement | null = null;
   private readonly fullscreenBtn: HTMLButtonElement | null = null;
+  /** The buttons of the two abilities, for the HUD to draw on */
+  public readonly abilityButtons: readonly HTMLElement[] = [];
   private onToggleFullscreen: (() => void) | null = null;
 
   private readonly activePointers = new Map<number, HeldAction>();
@@ -134,9 +136,12 @@ export class TouchDevice implements InputDevice {
 
     const powerRow = document.createElement('div');
     powerRow.className = 'touch-power-row';
-    powerRow.append(
+    this.abilityButtons = [
       this.makeHeldBtn('Q', 'ability1', 'touch-btn-power'),
       this.makeHeldBtn('E', 'ability2', 'touch-btn-power'),
+    ];
+    powerRow.append(
+      ...this.abilityButtons,
       this.makeHeldBtn('⚡', 'boost', 'touch-btn-nitro'),
       this.makeHeldBtn('DRIFT', 'handbrake', 'touch-btn-drift')
     );

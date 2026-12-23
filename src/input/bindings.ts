@@ -26,7 +26,8 @@ export type KeyAction =
   | 'slot1'
   | 'slot2'
   | 'slot3'
-  | 'slot4';
+  | 'slot4'
+  | 'slot5';
 
 export type KeyBindings = Record<KeyAction, string[]>;
 
@@ -59,6 +60,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   slot2: ['Digit2'],
   slot3: ['Digit3'],
   slot4: ['Digit4'],
+  slot5: ['Digit5'],
 };
 
 export function cloneBindings(b: KeyBindings = DEFAULT_KEY_BINDINGS): KeyBindings {

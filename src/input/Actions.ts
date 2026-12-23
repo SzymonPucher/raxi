@@ -28,6 +28,7 @@ export interface InputState {
   slot2: boolean;
   slot3: boolean;
   slot4: boolean;
+  slot5: boolean;
 }
 
 export function createEmptyInputState(): InputState {
@@ -59,6 +60,7 @@ export function createEmptyInputState(): InputState {
     slot2: false,
     slot3: false,
     slot4: false,
+    slot5: false,
   };
 }
 

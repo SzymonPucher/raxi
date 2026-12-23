@@ -521,8 +521,8 @@ export function renderDraftScreen(
     const slot0 = powerManager.activeSlots[0];
     const slot1 = powerManager.activeSlots[1];
     container.innerHTML = `
-      <div class="screen-panel narrow">
-        <h2 style="font-family:var(--font-display);font-size:30px;color:var(--taxi-yellow);margin:0">REPLACE ACTIVE SLOT</h2>
+      <div class="screen-panel cards-panel narrow">
+        <h2>REPLACE ACTIVE SLOT</h2>
         <div class="raxi-checker"></div>
         <p class="screen-subtitle">Both active slots are full! Pick which ability to replace with <b>${pendingReplacePower.name}</b>:</p>
         <div class="slot-swap-new">${powerPicture(pendingReplacePower)}</div>
@@ -556,10 +556,10 @@ export function renderDraftScreen(
     .join('');
 
   container.innerHTML = `
-    <div class="screen-panel">
-      <h2 style="font-family:var(--font-display);font-size:36px;color:var(--taxi-yellow);margin:0;text-align:center">⚡ POWER DRAFT #${offer.draftNumber}</h2>
+    <div class="screen-panel cards-panel${allCards.length > 4 ? ' wide' : ''}">
+      <h2 style="text-align:center">⚡ POWER DRAFT #${offer.draftNumber}</h2>
       <div class="raxi-checker"></div>
-      <p class="screen-subtitle" style="text-align:center">Choose 1 power (Keys 1–${allCards.length} or ←/→ + Enter)</p>
+      <p class="screen-subtitle" style="text-align:center">Choose 1 power<span class="keys-hint"> (Keys 1–${allCards.length} or ←/→ + Enter)</span></p>
       <div class="draft-grid deal">${cardsHtml}</div>
       <div class="btn-row">
         <button class="raxi-btn" id="draft-reroll" ${rerollsRemaining <= 0 ? 'disabled' : ''}>🎲 REROLL (${rerollsRemaining} left)</button>
@@ -602,8 +602,8 @@ export function renderShopScreen(
     const slot0 = powerManager.activeSlots[0];
     const slot1 = powerManager.activeSlots[1];
     container.innerHTML = `
-      <div class="screen-panel narrow">
-        <h2 style="font-family:var(--font-display);font-size:30px;color:var(--taxi-yellow);margin:0">REPLACE ACTIVE SLOT</h2>
+      <div class="screen-panel cards-panel narrow">
+        <h2>REPLACE ACTIVE SLOT</h2>
         <div class="raxi-checker"></div>
         <p class="screen-subtitle">Replace which slot with <b>${params.pendingReplacePower.name}</b>?</p>
         <div class="slot-swap-new">${powerPicture(params.pendingReplacePower)}</div>
@@ -664,10 +664,10 @@ export function renderShopScreen(
   const specialPriceBanner = buildSpecialPriceBannerHtml(shop);
 
   container.innerHTML = `
-    <div class="screen-panel">
+    <div class="screen-panel cards-panel">
       <div class="shop-header">
         <div>
-          <h2 style="font-family:var(--font-display);font-size:32px;color:var(--taxi-yellow);margin:0">🔧 ${params.garageName}</h2>
+          <h2>🔧 ${params.garageName}</h2>
           <div style="font-size:12px;color:var(--text-muted)">Stock refreshes after each completed delivery</div>
         </div>
         <div style="text-align:right">
@@ -679,7 +679,7 @@ export function renderShopScreen(
       ${specialPriceBanner}
 
       <div class="shop-section-title">POWER OFFERS</div>
-      <div class="draft-grid">${offersHtml}</div>
+      <div class="draft-grid shop-offers">${offersHtml}</div>
 
       <div class="shop-section-title">GARAGE SERVICES</div>
       <div class="shop-services">

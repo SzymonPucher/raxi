@@ -688,70 +688,74 @@ body {
 .hud-ability-slot {
   width: 78px;
   height: 68px;
-  background: var(--panel-bg);
   border: 2px solid rgba(255, 255, 255, 0.25);
   border-radius: 10px;
+}
+
+/* An ability's picture (src/ui/hud/AbilityFace.ts), in the HUD and on the touch buttons */
+.ability {
   position: relative;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+  display: grid;
+  place-items: center;
+  background: var(--panel-bg);
 }
-.hud-ability-slot.ready {
+.ability[data-state='ready'] {
   border-color: var(--taxi-yellow);
-  background: radial-gradient(circle at 50% 45%, var(--glow, transparent), transparent 78%), var(--panel-bg);
+  background: radial-gradient(circle at 50% 45%, var(--glow), transparent 78%), var(--panel-bg);
 }
-.hud-ability-slot.active {
+.ability[data-state='running'] {
   border-color: var(--accent-cyan);
   background: radial-gradient(circle at 50% 45%, rgba(0, 229, 255, 0.55), transparent 80%), var(--panel-bg);
   box-shadow: 0 0 16px rgba(0, 229, 255, 0.7);
 }
-.hud-ability-slot .power-picture {
-  width: 62px;
-  margin: -8px 0 -10px;
+.ability .power-picture {
+  height: 100%;
 }
-.hud-ability-slot .power-picture.emoji {
+.ability .power-picture.emoji {
   font-size: 28px;
 }
-.hud-ability-slot.waiting .power-picture {
+.ability[data-state='waiting'] .power-picture {
   filter: grayscale(0.85) brightness(0.7);
 }
 /* Runs down like a clock hand while the ability recharges */
-.hud-ability-cd-fill {
+.ability-clock {
   position: absolute;
   inset: 0;
   background: conic-gradient(from 0deg, rgba(6, 9, 14, 0.66) var(--wait, 0%), transparent 0);
   transform: scaleX(-1);
-  pointer-events: none;
 }
-.hud-ability-key {
+.ability-key {
   position: absolute;
   top: 3px;
   left: 5px;
   font-size: 10px;
   font-weight: 800;
   color: var(--taxi-yellow);
-  text-shadow: 0 1px 2px #000;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
 }
-.hud-ability-icon {
-  font-size: 24px;
+.ability-key i {
+  font-style: normal;
 }
-.hud-ability-name {
+.ability-name {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 7px 3px 2px;
   font-size: 9px;
-  color: var(--text-muted);
-  z-index: 1;
-  max-width: 72px;
+  text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-shadow: 0 1px 2px #000;
+  background: linear-gradient(transparent, rgba(8, 11, 17, 0.82) 55%);
 }
-.hud-ability-slot.waiting .hud-ability-name,
-.hud-ability-slot.active .hud-ability-name {
-  color: #fff;
-  font-size: 12px;
+.ability[data-state='empty'] .ability-name {
+  color: var(--text-muted);
+  background: none;
+}
+.ability[data-state='waiting'] .ability-name,
+.ability[data-state='running'] .ability-name {
+  font-size: 13px;
   font-weight: 900;
 }
 
@@ -1066,7 +1070,17 @@ body {
   transform: none;
 }
 
-/* Draft Cards */
+/* Panels with power cards: the draft and the shop */
+.cards-panel h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1.2;
+  color: var(--taxi-yellow);
+}
+.cards-panel.wide {
+  max-width: 1190px;
+}
 .draft-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -1192,7 +1206,20 @@ body {
   border-radius: 5px;
   background: rgba(8, 11, 17, 0.72);
 }
+/* The shop has more to show, so its cards are lower */
+.shop-offers {
+  margin: 10px 0;
+}
+.shop-offers .power-card-art {
+  height: clamp(80px, 16vh, 140px);
+}
 .power-card-price {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  padding: 1px 9px 2px;
+  border-radius: 7px;
+  background: rgba(8, 11, 17, 0.78);
   font-family: var(--font-display);
   font-size: 21px;
   color: #00e676;
@@ -1687,15 +1714,28 @@ body {
 }
 
 .touch-btn-power {
-  width: 38px;
-  height: 34px;
-  font-size: 12px;
+  width: 46px;
+  height: 40px;
   border-color: rgba(255, 204, 0, 0.45);
+}
+.touch-btn-power .ability-key {
+  top: 0;
+  left: 3px;
+}
+.touch-btn-power .ability-key i,
+.touch-btn-power[data-state='empty'] .ability-name,
+.touch-btn-power[data-state='ready'] .ability-name {
+  display: none;
+}
+.touch-btn-power[data-state='empty'] .ability-key {
+  position: static;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .touch-btn-nitro {
   width: 42px;
-  height: 34px;
+  height: 40px;
   font-size: 15px;
   border-color: rgba(0, 229, 255, 0.65);
   background: rgba(0, 150, 190, 0.32);
@@ -1703,7 +1743,7 @@ body {
 
 .touch-btn-drift {
   width: 54px;
-  height: 34px;
+  height: 40px;
   font-size: 11px;
   border-color: rgba(255, 171, 0, 0.65);
   background: rgba(255, 145, 0, 0.28);
@@ -1820,6 +1860,26 @@ body {
     font-size: 9px;
     margin-top: 2px;
   }
+  .hud-owned-powers {
+    --chip: 27px;
+    gap: 4px;
+    max-width: 218px;
+  }
+  .hud-owned-powers.many {
+    --chip: 22px;
+    gap: 3px;
+    max-width: 225px;
+  }
+  .hud-power-chip {
+    border-width: 1px;
+    border-radius: 6px;
+  }
+  .hud-power-chip i {
+    right: -3px;
+    padding: 0 2px;
+    font-size: 8px;
+    line-height: 10px;
+  }
   .hud-combo-badge {
     font-size: 9px;
     padding: 1px 6px;
@@ -1870,6 +1930,83 @@ body {
     font-size: 8px;
   }
   .hud-abilities-row {
+    display: none;
+  }
+}
+
+/* A phone held sideways: the cards of a draft fit without scrolling */
+@media (max-height: 480px) {
+  .screen-overlay:has(> .cards-panel) {
+    padding: 8px;
+  }
+  .cards-panel {
+    padding: 8px 14px 10px;
+    border-width: 2px;
+  }
+  .cards-panel h2 {
+    font-size: 21px;
+  }
+  .cards-panel .raxi-checker {
+    height: 6px;
+    margin: 3px 0 5px;
+  }
+  .cards-panel .screen-subtitle {
+    margin: 0;
+    font-size: 11px;
+  }
+  .cards-panel .draft-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+    margin: 6px 0;
+  }
+  .cards-panel .power-card {
+    padding: 0 9px 8px;
+    border-width: 2px;
+    border-radius: 11px;
+    gap: 3px;
+  }
+  .cards-panel .power-card-art {
+    height: 26vh;
+    margin: 0 -9px 2px;
+    border-radius: 9px 9px 0 0;
+  }
+  .cards-panel .power-card-rarity {
+    font-size: 9px;
+  }
+  .cards-panel .power-card-name {
+    font-size: 15px;
+  }
+  .cards-panel .power-card-desc {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .cards-panel .power-card-curse {
+    padding: 3px 6px;
+    font-size: 10.5px;
+  }
+  .cards-panel .stat-preview {
+    padding: 2px 6px;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  .cards-panel .tag-pill {
+    padding: 1px 6px;
+    font-size: 8.5px;
+  }
+  .cards-panel .btn-row {
+    margin-top: 8px;
+  }
+  .cards-panel .raxi-btn {
+    padding: 6px 14px;
+    font-size: 14px;
+  }
+  .cards-panel .slot-swap-new .power-picture {
+    width: 110px;
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  .power-card-key,
+  .keys-hint {
     display: none;
   }
 }
