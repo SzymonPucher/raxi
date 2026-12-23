@@ -92,6 +92,7 @@ writeFileSync(
     greenZones: (map.greenZones ?? []).map((g) => ({ kind: g.kind, polygon: polygon(g.polygon) })),
     railLines: (map.railLines ?? []).map((l) => polygon(l.points)),
     railwayBridges: map.railwayBridges ?? [],
+    raisedRails: map.raisedRails ?? [],
   })
 );
 console.log(`${roads.length} road edges, ${heights.length} x ${heights[0].length} heights, ${landmarks.length} landmarks`);

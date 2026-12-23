@@ -131,13 +131,31 @@ class Street:
         return Polygon(a + b[::-1]).buffer(0)
 
 
+class Bank:
+    """Earth heaped up beside a street, which the terrain of the game does not have. It climbs from `foot` to `top` metres beside
+    the axis, stays level as far as `brow` and has come down again at `back`. At both ends it runs out over `taper` metres."""
+
+    def __init__(self, street, s0, s1, foot, top, brow, back, high, taper=12.0):
+        self.street, self.s0, self.s1, self.taper, self.high = street, s0, s1, taper, high
+        self.offs = (foot, top, brow, back)
+        self.shape = street.strip(s0, s1, foot, back)
+        self.bounds = self.shape.bounds
+
+    def rise(self, x, z):
+        x0, z0, x1, z1 = self.bounds
+        if not (x0 <= x <= x1 and z0 <= z <= z1):
+            return 0.0
+        s, off = self.street.locate(x, z)
+        ends = max(0.0, min(1.0, (s - self.s0) / self.taper, (self.s1 - s) / self.taper))
+        return self.high * ends * float(np.interp(off, self.offs, (0, 1, 1, 0)))
+
+
 class Land:
     """Everything that is given: ground, roads, places that must stay free, buildings, addresses."""
 
     def __init__(self):
         self.game, self.osm = load('game_map.json'), load('map_data.json')
-        self.ground = Ground(self.game['ground'])
-        self.height = self.ground.height
+        self.ground, self.banks = Ground(self.game['ground']), []
         carriageways, walks = [], []
         self.roads = []
         for r in self.game['roads']:
@@ -169,6 +187,10 @@ class Land:
         self.keep_clear = unary_union([*(p.buffer(1.7) for p in self.spots), *(LineString(r).buffer(3.2) for r in self.game['railLines']),
                                        *(Point(g['x'], g['z']).buffer(17) for g in self.game['garages']),
                                        *(Point(r['x'], r['z']).buffer(max(r['length'], r['width'])) for r in self.game['ramps'])])
+
+    def height(self, x, z):
+        """The height of the ground, with the banks that the streets have added to it."""
+        return self.ground.height(x, z) + max((bank.rise(x, z) for bank in self.banks), default=0.0)
 
     def turf(self, x, z):
         """The colour the game gives its own grass at a point, for lawns that have to blend with it. Follows Terrain.ts."""

@@ -171,6 +171,12 @@ def ash(m):
 
 
 @kit
+def pale(m):
+    """An ash in October: loose, pale yellow leaves that come far down. Its colour comes mostly from the tint."""
+    broadleaf(m, 11.0, 3.3, 1.3, 'f0e4aa', 23, 'FruitLeaves', '7d705f', 1.45, 32, thick=0.17)
+
+
+@kit
 def column(m):
     """Maples that grow as narrow columns."""
     trunk(m, 3.0, 0.1, '5a4a3c')
@@ -189,6 +195,14 @@ def grove(m):
     with m.seen('mid'):
         for x, z in ((-3.4, 0.6), (0.4, -0.8), (4.0, 0.7)):
             m.tube((x, -0.3, z), (x, 3.4, z), 0.17, 3)
+
+
+@kit
+def clump(m):
+    """A tree at the edge of a wood, 9 m tall, whose leaves reach down to the ground. Side by side they make a closed green wall."""
+    for k, (x, y, z, wide, high, colour) in enumerate(((0.0, 2.5, 0.0, 3.1, 3.0, '9aa65a'), (0.5, 6.0, -0.3, 2.5, 3.1, 'aab462'))):
+        body(m, (x, y, z), (wide * 0.92, high, wide * 0.88), colour, 40 + k, 8 - k, 4, 0.22, 0.3 + 0.22 * k, 0.86 + 0.24 * k, far=(5, 3))
+        twigs(m, ('FruitLeaves', 'OakLeaves')[k], colour, (x, y, z), (wide, high * 0.98, wide * 0.96), 14 - k, 1.5, 40 + k, low=-0.55, out=0.98)
 
 
 @kit
@@ -576,6 +590,43 @@ def sign_speed(m):
 
 
 @kit
+@small
+def delineator(m):
+    """A white marker post with a red band beside a main road."""
+    m.paint('Plain', 'f0f0ec')
+    m.box(-0.06, -0.2, -0.03, 0.06, 1.05, 0.03, 'd')
+    m.paint('Plain', 'c8342e')
+    m.box(-0.065, 0.72, -0.035, 0.065, 0.9, 0.035, 'du')
+
+
+def direction_sign(m, picture, wide, high, foot):
+    """A large green sign on lattice posts beside a main road."""
+    m.paint('Plain', 'a3a9ac')
+    for x in (-wide * 0.3, wide * 0.3):
+        m.tube((x, -0.2, -0.05), (x, foot + high * 0.92, -0.05), 0.07, 4)
+        m.tube((x, -0.2, -0.95), (x, foot + high * 0.8, -0.1), 0.05, 3)
+    m.paint(picture)
+    m.pane((-wide / 2, foot, 0.06), (wide / 2, foot, 0.06), (wide / 2, foot + high, 0.06), (-wide / 2, foot + high, 0.06))
+    m.paint('Plain', '8d9293')
+    m.quad((wide / 2, foot, 0.04), (-wide / 2, foot, 0.04), (-wide / 2, foot + high, 0.04), (wide / 2, foot + high, 0.04))
+
+
+@kit
+def sign_west(m):
+    direction_sign(m, 'SignWest', 3.7, 2.8, 1.7)
+
+
+@kit
+def sign_east(m):
+    direction_sign(m, 'SignEast', 3.7, 2.8, 1.7)
+
+
+@kit
+def sign_town(m):
+    direction_sign(m, 'SignTown', 3.7, 2.7, 1.7)
+
+
+@kit
 def sign_road(m):
     """A small green direction sign beside the main road."""
     m.paint('Plain', '9b9fa0')
@@ -873,6 +924,49 @@ def grave(m):
     m.box(-0.42, 0.32, -0.95, 0.42, 1.15, -0.8)
     m.paint('Blossoms', 'e8c0b8')
     m.card((0, 0.48, -0.4), (0.3, 0, 0), (0, 0.2, 0), (0, 1, 0))
+
+
+@kit
+def digger(m):
+    """A small excavator; the tint is the colour of its body."""
+    m.paint('Plain', '2f3133')
+    for x in (-0.62, 0.62):
+        m.box(x - 0.2, 0, -0.95, x + 0.2, 0.5, 0.95, 'd')
+    m.paint('Plain', 'ffffff', tint=True)
+    m.box(-0.8, 0.5, -1.0, 0.8, 1.15, 0.75, 'd', [0.8, 1])
+    m.beam((0.35, 1.0, 0.8), (0.35, 2.5, 1.9), 0.22, 0.24)
+    m.beam((0.35, 2.5, 1.9), (0.35, 1.1, 2.9), 0.18, 0.2)
+    m.box(0.1, 0.6, 2.7, 0.6, 1.1, 3.1)
+    m.paint('Plain', '3c4246')
+    m.box(-0.7, 1.15, -0.75, 0.25, 2.35, 0.6, '', [0.9, 1.05])
+
+
+@kit
+def lift(m):
+    """A raised scissor lift; the tint is its colour."""
+    m.paint('Plain', 'ffffff', tint=True)
+    m.box(-0.6, 0.15, -1.2, 0.6, 0.8, 1.2, 'd')
+    for x in (-0.5, 0.5):
+        for k in range(3):
+            y = 0.8 + k * 1.05
+            m.beam((x, y, -1.05), (x, y + 1.05, 1.05), 0.09, 0.09)
+            m.beam((x, y, 1.05), (x, y + 1.05, -1.05), 0.09, 0.09)
+    m.paint('Plain', '8d9396')
+    m.box(-0.62, 3.95, -1.25, 0.62, 4.1, 1.25)
+    m.paint('Railing', 'ffffff', tint=True)
+    for x in (-0.6, 0.6):
+        m.pane((x, 4.1, -1.2), (x, 4.1, 1.2), (x, 5.1, 1.2), (x, 5.1, -1.2), 2)
+
+
+@kit
+def flag(m):
+    """A tall flag on a pole; the tint is its colour."""
+    m.paint('Plain', 'd9dcdd')
+    m.tube((0, -0.2, 0), (0, 8.2, 0), 0.05, 4)
+    m.paint('Plain', 'ffffff', tint=True)
+    for side in (1, -1):
+        for x0, z0, x1, z1 in ((0.06, 0, 0.5, 0.14), (0.5, 0.14, 1.05, 0.02)):
+            m.towards([(x0, 4.6, z0), (x1, 4.4, z1), (x1, 7.9, z1), (x0, 8.1, z0)], (0, 0, side), None, [0.9, 0.95, 1.05, 1.0])
 
 
 @kit

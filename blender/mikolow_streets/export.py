@@ -57,7 +57,8 @@ def read(obj):
     for name in names:
         picture, *flags = name.split('.')
         if picture in CUTOUTS:
-            kinds.append(('fence' if CUTOUT_LAYER[picture] < FENCES else 'leaf', CUTOUT_LAYER[picture], 'tint' in flags))
+            far = CUTOUT_LAYER[picture] < FENCES or picture in ('Creeper', 'Corn', 'Graffiti')          # seen from as far away as a fence
+            kinds.append(('fence' if far else 'leaf', CUTOUT_LAYER[picture], 'tint' in flags))
         else:
             kinds.append((next((f for f in flags if f != 'tint'), 'solid'), LAYER[picture], 'tint' in flags))
     return dict(pos=np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1), nrm=np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1),

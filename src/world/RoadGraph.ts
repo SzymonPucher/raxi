@@ -33,6 +33,17 @@ export interface RoadEdge {
   blocked?: boolean;
 }
 
+/**
+ * Whether a one-way road is a carriageway with two lanes. The map data gives the main roads of Mikołów
+ * one lane each, although every one of these is wide enough for two and has two.
+ */
+export function isTwoLaneCarriageway(
+  edge: Pick<RoadEdge, 'width' | 'lanesPerDir' | 'isOneWay'> & Partial<Pick<RoadEdge, 'roadType'>>
+): boolean {
+  if (!edge.isOneWay) return false;
+  return edge.lanesPerDir >= 2 || (edge.roadType === 'avenue' && edge.width >= 9);
+}
+
 export interface RouteResult {
   nodeIds: string[];
   waypoints: Array<{ x: number; y: number; z: number }>;

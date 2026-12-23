@@ -20,7 +20,7 @@ export const MIKOLOW_EAST_INFRASTRUCTURE: SectorInfrastructureDef = {
     // ul. 44 (1 edges)
     'm_301->m_292': { left: 0, right: 1.8 },
     // ul. Beskidzka (25 edges)
-    'm_292->m_293': { left: 0, right: 1.8 },
+    'm_292->m_293': { left: 0, right: 0 },
     'm_293->m_294': { left: 0, right: 0 },
     'm_294->m_295': { left: 0, right: 0 },
     'm_295->m_296': { left: 0, right: 0 },
@@ -36,7 +36,7 @@ export const MIKOLOW_EAST_INFRASTRUCTURE: SectorInfrastructureDef = {
     'm_368->m_369': { left: 0, right: 0 },
     'm_369->m_370': { left: 0, right: 0 },
     'm_370->m_371': { left: 0, right: 0 },
-    'm_371->m_302': { left: 0, right: 1.8 },
+    'm_371->m_302': { left: 0, right: 0 },
     'm_943->m_877': { left: 0, right: 0 },
     'm_946->m_947': { left: 0, right: 0 },
     'm_948->m_949': { left: 0, right: 0 },

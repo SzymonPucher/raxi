@@ -2864,6 +2864,11 @@ const MIKOLOW_RAIL_LINES: readonly RailLineDef[] = [
   { points: [[-416.6, -185.2], [-491.8, -126.2], [-610.2, -66.7], [-416.6, -185.2], [-387.6, -212.9], [-318.6, -312.4], [-221.3, -493.1]] },
 ];
 
+/** The line passes over ul. Cieszyńska. Its embankment and the bridge are modelled with the street, see blender/mikolow_streets. */
+const MIKOLOW_RAISED_RAILS: ReadonlyArray<ReadonlyArray<[number, number, number]>> = [
+  [[-159.4, 26.0, -832.8], [-157.4, 25.75, -841.6], [-147.4, 25.75, -886.2], [-100.6, 25.75, -999], [-81, 24.6, -1046.4], [-66, 22.7, -1082.5], [-21.2, 18.3, -1158]],
+];
+
 const MIKOLOW_LANDMARKS: readonly LandmarkDef[] = [
   { id: "ratusz_rynek", name: "Ratusz na Rynku", district: "downtown", x: -6.4, z: 145.6, footprintW: 34, footprintD: 28, height: 22, color: 0xe6cda6, accentColor: 0x9c422c, style: "townhall", curbX: 6, curbZ: 122.3 },
   { id: "bazylika_wojciecha", name: "Bazylika św. Wojciecha", district: "downtown", x: 358, z: 152, footprintW: 48, footprintD: 32, height: 46, color: 0xa44532, accentColor: 0x3b444b, style: "basilica", curbX: 331.4, curbZ: 136.3 },
@@ -6952,6 +6957,7 @@ export function createMikolowMapDefinition(): MapDefinition {
     greenZones,
     railLines,
     railwayBridges: MIKOLOW_RAILWAY_BRIDGES.map((b) => ({ ...b })),
+    raisedRails: MIKOLOW_RAISED_RAILS.map((stretch) => [...stretch]),
     customBuildings,
     fences,
     pedestrianZone: MIKOLOW_PEDESTRIAN_ZONE,

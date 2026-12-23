@@ -7,24 +7,32 @@ wall; a mint-green footbridge.
 import math
 import random
 
+import numpy as np
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 from houses import lettering
 from land import Street
 from plots import lines_in
-from roadside import HALL, Roadside, plain, stairs
+from roadside import GREENS, HALL, HEM, Roadside, plain, stairs
 
-BARRIER = 'base=Ribs:5f9c5a low=1.1 panel=Screen:7d888c high=3.2 post=Plain:8f9aa0 step=5 wide=0.2 tall=3.3'
-LOW_BARRIER = 'base=Concrete:b9b8b1 low=0.7 panel=Screen:7d888c high=2.6 post=Plain:8f9aa0 step=5 wide=0.2 tall=2.7'
-LIGHT_BARRIER = ('base=Concrete:e4e2da low=0.42', 'base=Ribs:86c058 low=2.3 panel=Screen:86969e high=3.6 post=Plain:9aa5aa step=4.5 wide=0.2 tall=3.7')
-PARAPET = 'base=Concrete:b7b6b0 low=0.9 panel=Bars:8f9aa0 high=1.5 post=Plain:8f9aa0 step=2.5'
+BARRIER = 'base=Ribs:34805c low=2.0 panel=Screen:eef2f3 high=4.0 post=Plain:b9c1c5 step=5 wide=0.24 tall=4.1'
+LOW_BARRIER = BARRIER.replace('low=2.0', 'low=1.8').replace('high=4.0', 'high=3.5').replace('tall=4.1', 'tall=3.6')
+LIGHT_BARRIER = ('base=Concrete:ebe9e0 low=0.8 base_wide=0.34', 'base=Ribs:9ccc72 low=3.1 panel=Screen:eef2f3 high=4.7 post=Plain:b9c1c5 step=5 wide=0.24 tall=4.8')
+PARAPET = 'base=Concrete:c6c4bc low=0.55 base_wide=0.3 panel=Tubes:dcdeda high=1.45 post=Plain:d5d7d2 step=2 wide=0.09 tall=1.45'
 STONE_WALL = 'base=SplitStone:d2c9b4 low=1.4 base_wide=0.42'
 PALE_PANELS = 'panel=Panel:d9d4c4 high=1.6 post=Concrete:cfcabb step=2.1 wide=0.16 tall=1.65'
 GREY_PANELS = 'panel=Panel:a5a6a2 high=1.5 post=Concrete:9b9c98 step=2.1 wide=0.16 tall=1.55'
 MESH = 'panel=Mesh:4a5a50 high=1.7 post=Plain:4a5a50 step=2.5'
 YELLOW_TUBES = 'panel=Tubes:e2b52e high=1.1 post=Plain:d9a928 step=2 wide=0.07'
 HEDGED_PICKETS = 'panel=Pickets:5e4132 high=1.1 post=Plain:4c3529 step=2.4 hedge=3f5a33:3.3'
+
+# Leaves: shaded walls of trees, the yellow-green edge of a wood, maples in the sun.
+DARK = ['6ea05a', '629650', '78a862', '5a8c4c', '84b068']
+OLIVE = ['ccdc8c', 'b8d080', 'dce09c', 'a4c474', 'e4dc90']
+WARM = [*OLIVE, *GREENS[:6]]
+LEAVES, SUNNY_LEAVES = 'Litter:8c7c60', 'Litter:d8b88a'          # what lies beside the asphalt in the shade and in the sun
+LAWN, STRAW = 'Grass:86ac4a', 'e2d294'
 
 BLOCK = dict(floors=4, storey=2.75, wall='e3e2dc', win='W', edge='6f7274', over=0.12, plinth=0.9, plinth_look='Plaster:8d9192', front='wwzww/wwzww/wwzww/wwzww', back='wfwwfw/wfwwfw/wfwwfw/wfwwfw', side='.w./.w./.w./.w.', face=255,
              rail_look='Panel:c7cdd0', door='steel', chimneys=2, fence='none', sides='none', drive='none', path='none', plants='birch*2 shrub*3 bush*2')
@@ -34,10 +42,10 @@ SHED = dict(floors=1, storey=2.7, wall='b8b2a5', plinth=0.1, front='S', side='',
 
 LOOKS = {
     # Behind the southbound carriageway.
-    '4c01e47d': {**SHED, 'name': 'Plebiscytowa 20 garage', 'wall': 'a8a49a', 'front': 'g'},
-    '81daa0cc': {**HOUSE, 'name': 'Plebiscytowa 20A', 'floors': 2, 'wall': 'Pebble:9d9a92', 'front': 'ww/ww', 'side': 'w/w', 'back': 'w/w', 'edge': '4b4a48', 'over': 0.15},
-    '2d5d5bee': {**HOUSE, 'name': 'Plebiscytowa 20', 'floors': 2, 'wall': 'Pebble:a29e95', 'roof': 'gable', 'pitch': 36, 'roof_look': 'RoofTile:5a4038', 'front': 'wwdw/wwww', 'side': 'w.w/w.w', 'back': 'www/www', 'plants': 'fruit*2 bush*2'},
-    '0ed09ca8': {**HOUSE, 'name': 'Plebiscytowa 18', 'floors': 2, 'wall': 'Pebble:a8a399', 'roof': 'gable', 'pitch': 36, 'roof_look': 'RoofTile:6a4438', 'front': 'wdw/www', 'side': 'w.w/w.w', 'back': 'www/www', 'plants': 'spruce fruit bush*2'},
+    '4c01e47d': {**SHED, 'push': 4, 'name': 'Plebiscytowa 20 garage', 'wall': 'a8a49a', 'front': 'g'},
+    '81daa0cc': {**HOUSE, 'push': 4, 'name': 'Plebiscytowa 20A', 'floors': 2, 'wall': 'Pebble:9d9a92', 'front': 'ww/ww', 'side': 'w/w', 'back': 'w/w', 'edge': '4b4a48', 'over': 0.15},
+    '2d5d5bee': {**HOUSE, 'push': 4, 'name': 'Plebiscytowa 20', 'floors': 2, 'wall': 'Pebble:a29e95', 'roof': 'gable', 'pitch': 36, 'roof_look': 'RoofTile:5a4038', 'front': 'wwdw/wwww', 'side': 'w.w/w.w', 'back': 'www/www', 'plants': 'fruit*2 bush*2'},
+    '0ed09ca8': {**HOUSE, 'push': 2, 'name': 'Plebiscytowa 18', 'floors': 2, 'wall': 'Pebble:a8a399', 'roof': 'gable', 'pitch': 36, 'roof_look': 'RoofTile:6a4438', 'front': 'wdw/www', 'side': 'w.w/w.w', 'back': 'www/www', 'plants': 'spruce fruit bush*2'},
     '3d03edbc': {**HOUSE, 'name': 'Podleska 19', 'floors': 2, 'wall': 'd9cdb2', 'roof': 'hip', 'pitch': 26, 'roof_look': 'RoofTile:5a4036', 'front': 'wdw/wbw', 'side': 'w.w/w.w', 'plants': 'spruce*2 fruit*3 shrub*4'},
     'e1ab8268': {**HOUSE, 'name': 'Podleska 17', 'floors': 2, 'wall': 'e4dcc6', 'roof': 'gable', 'pitch': 38, 'roof_look': 'RoofTile:7a4234', 'front': 'wwdww/wwbww', 'side': 'w.w/w.w', 'plants': 'spruce*2 fruit*3 shrub*4 roses*2'},
     '5ca56f69': {**HALL, 'name': 'Podleska 17 workshop', 'storey': 4.2, 'wall': 'c9c4b4', 'front': 'G.S.G', 'side': 'S.S'},
@@ -91,13 +99,14 @@ def build(scene):
                                        (327.7, -805.6), (290.2, -810.8), (256.0, -815.6)])
     forecourts = [
         (Polygon([(722, -258), (754, -299), (795, -283), (803, -240), (792, -218), (783, -221), (740, -239), (724, -249)]), 'Asphalt:85888a'),
-        (Polygon([(846, -298), (836, -276), (842, -262), (858, -272), (864, -285), (858, -302)]), 'Slabs:a5a199'),
+        (north.strip(1094, 1138, 14.8, 34), 'Slabs:a5a199'),
         (Polygon([(852, 90), (860, 112), (872, 110), (904, 78), (900, 48), (884, 44), (858, 82)]), 'Slabs:a19c92'),
         (Polygon([(806, -466), (822, -482), (852, -474), (850, -438), (832, -430), (816, -448)]), 'Gravel:aca89e'),
     ]
     blocks = [box(786, -85, 842, 20), box(790, 28, 862, 100), box(702, -262, 786, -186)]
     road = Roadside(scene, 'Beskidzka', north, south, LOOKS, more=blocks, lanes=LANES, forecourts=forecourts)
     road.raise_houses(plain)
+    banks(road, north, south)
     road.lay_out(defaults=lambda h: 'none', side_styles=['none'], reach=14)
     road.middle(gaps=(480, 1010, 1520))
     crossings(road, north, south)
@@ -108,11 +117,25 @@ def build(scene):
     furniture(scene, road, north, south)
     footbridge(scene, road, north, south)
     plants(scene, road, north, south)
-    leaves = [(south.strip(1338, 1612, 5, 10.2), 'Litter:8d7650'), (south.strip(1622, 1745, 5, 8.5), 'Litter:86784e'), (south.strip(1842, 1990, 5, 9.5), 'Litter:8d7650'), (north.strip(8, 262, 5, 10.5), 'Litter:91794f'),
-              (north.strip(400, 482, 5, 8.2), 'Litter:8d7650')]
-    dry = unary_union([north.strip(262, 400, 5, 23), north.strip(482, 812, 5, 23), north.strip(1215, 1520, 5, 23), south.strip(1222, 1338, 5, 23), north.strip(1040, 1180, 5, 13)])
-    road.ground([*leaves, (dry, 'rough:23')], wide=6.0, reach=34)
-    road.kerbs(area=unary_union([south.strip(1222, 2000, 3, 9), north.strip(0, 270, 3, 9), north.strip(400, 800, 3, 9), south.strip(905, 1015, 3, 9)]))
+    leaves = [(south.strip(1302, 1598, 5, 10), LEAVES), (south.strip(1842, 1990, 5, 10), LEAVES), (south.strip(440, 548, 6.6, 12), 'Litter:a08a58'), (north.strip(398, 484, 5, 8.4), 'Litter:b4a27c')]
+    lawns = [(south.strip(1700, 1842, 5, 34), LAWN), (south.strip(866, 1012, 5, 26), LAWN)]
+    dry = [(unary_union([north.strip(262, 398, 5, 46), north.strip(990, 1100, 5, 42)]), f'rough:52:{STRAW}'), (unary_union([north.strip(484, 566, 5, 23), north.strip(1100, 1180, 5, 14), north.strip(1215, 1600, 5, 23)]), f'rough:28:{STRAW}'),
+           (unary_union([north.strip(566, 812, 5, 23), south.strip(1212, 1302, 5, 23)]), 'rough:23'), (south.strip(806, 866, 5, 46), 'rough:60:ccc484')]
+    road.ground([*leaves, *lawns, *dry], wide=6.0, reach=46)
+    road.kerbs(area=unary_union([south.strip(1302, 1600, 3, 9), south.strip(1702, 2030, 3, 9), north.strip(0, 800, 3, 9), south.strip(905, 1008, 3, 9)]))
+
+
+def banks(road, north, south):
+    """The wooded slopes beside the road, a dry one under the light noise barrier."""
+    ivy, soil = 'Foliage:8c9a58', 'Litter:86784e'
+    road.bank(south, 302, 448, (7.4, 10.6, 14, 19), 1.4, ivy)
+    road.bank(south, 1838, 1896, (7.6, 11, 15, 20), 1.0, LEAVES, soil)
+    road.bank(south, 1920, 2086, (7.0, 10.6, 15, 20), 1.7, LEAVES, soil)
+    road.bank(north, 2, 148, (6.8, 11.4, 14, 18.4), 1.8, SUNNY_LEAVES, soil)
+    road.bank(north, 172, 262, (6.8, 11.4, 14, 19), 1.7, SUNNY_LEAVES, soil)
+    road.bank(north, 564, 802, (6.6, 8.6, 10.5, 14), 0.8, 'Litter:a8946a', 'DryGrass:c8b87c')
+    road.bank(north, 1696, 1852, (7.4, 11.0, 15, 19), 1.9, 'DryGrass:d0b884', 'DryGrass:b4ac70')
+    road.bank(north, 1872, 1984, (7.0, 8.4, 11, 13.2), 0.7, 'DryGrass:c4b47c', 'DryGrass:b4ac70', taper=6)
 
 
 def crossings(road, north, south):
@@ -126,18 +149,23 @@ def crossings(road, north, south):
 
 
 def barriers(road, north, south):
-    road.screen(south, 138, 254, 2.6, BARRIER)
-    road.screen(south, 545, 742, 2.6, BARRIER)
-    road.screen(south, 742, 806, 2.6, LOW_BARRIER)
-    road.screen(north, 1802, 1952, 3.4, LIGHT_BARRIER)
-    road.rails(south, (0, 862), (1012, 1215))
-    road.rails(north, (276, 392), (826, 1190), (1238, 2000))
+    """Noise barriers behind the rails, the parapet of the bridge, and rails wherever something lies below or close to the road."""
+    road.screen(south, 18, 114, 2.4, BARRIER)
+    road.screen(south, 202, 247, 2.4, BARRIER)
+    road.screen(south, 548, 735, 2.4, BARRIER)
+    road.screen(south, 735, 802, 2.4, LOW_BARRIER)
+    # Beside the northern carriageway it stands on the bank, in front of the house it comes down to the road.
+    m, light = road.model('barrier'), Street('barrier', [north.at(s, off)[:2] for s, off in ((1797, 11.6), (1840, 11.2), (1856, 7.1), (1870, 7.1), (1882, 8.9), (1968, 8.9))])
+    for part in lines_in(light.line.difference(road.asphalt.buffer(0.9))):
+        for style in LIGHT_BARRIER:
+            road.scene.fence(m, part, style)
     m = road.model('parapets')
-    for points in ([(148.0, -843.0), (174.0, -826.0), (203.0, -809.0)], [(47.0, -944.0), (92.0, -897.0), (134.0, -855.0)]):
-        line = LineString(points).difference(road.asphalt.buffer(0.8))
-        for part in getattr(line, 'geoms', [line]):
-            if part.length > 3:
-                road.scene.fence(m, part, PARAPET)
+    for line in road.beside(south, 132, 200, 2.2):
+        road.scene.fence(m, line, PARAPET)
+    road.rails(south, (0, 862), (1012, 1302), (1600, 1702))
+    road.rails(north, (876, 972), (1286, 1989))
+    road.markers(south, (870, 1000), (1310, 1600), (1710, 1840))
+    road.markers(north, (268, 560), (990, 1100))
 
 
 def yards(scene, road, fence, north, south):
@@ -145,8 +173,8 @@ def yards(scene, road, fence, north, south):
     def edge(street, s0, s1, off):
         return LineString([street.at(s, off)[:2] for s in range(s0, s1 + 1, 12)])
     for line, style in (
-            (edge(north, 1244, 1418, 13.5), PALE_PANELS), (edge(north, 1052, 1130, 11.5), MESH), (LineString([(829, -399), (848, -394), (872, -401)]), GREY_PANELS), (LineString([(817, -408), (827, -400)]), GREY_PANELS),
-            (LineString([(921, 26), (917.5, 15), (925, 20), (940, 21), (958, 13)]), YELLOW_TUBES),
+            (edge(north, 1244, 1418, 13.5), PALE_PANELS), (edge(north, 1064, 1108, 9.2), MESH), (LineString([(829, -399), (848, -394), (872, -401)]), GREY_PANELS), (LineString([(817, -408), (827, -400)]), GREY_PANELS),
+            (LineString([(921, 26), (917.5, 15), (925, 20), (940, 21), (958, 13)]), YELLOW_TUBES), (LineString([(918.6, -5), (922.4, 6.0), (926.6, 10.0), (934.5, 9.6)]), YELLOW_TUBES + ' hedge=46633a:0.6'),
             (LineString([(857, 113), (905, 74), (902, 47)]), MESH)):
         cut = line.difference(road.open.union(road.asphalt.buffer(0.9)))
         for part in getattr(cut, 'geoms', [cut]):
@@ -158,26 +186,30 @@ def yards(scene, road, fence, north, south):
         if line.length > 4:
             x, z = line.parallel_offset(1.0, 'left').interpolate(0.5, normalized=True).coords[0]
             scene.fence(fence, line if scene.land.street_area.distance(Point(x, z)) > 1 else line.reverse(), HEDGED_PICKETS)
-    # Wrapped insulation in racks under a green sheet.
-    m = scene.model('Insulation racks')
-    for s in (1066, 1078, 1090, 1102):
-        x, z, ux, uz = north.at(s, 17.5)
-        shape = Point(x, z).buffer(3)
+    # Wrapped insulation in racks under a green sheet, with the marks of its makers.
+    m, rng = scene.model('Insulation racks'), random.Random('racks')
+    for s in (1080, 1091.5, 1103, 1114.5, 1126):
+        x, z, ux, uz = north.at(s, 12.6)
+        shape = LineString([(x - ux * 5, z - uz * 5), (x + ux * 5, z + uz * 5)]).buffer(2)
         if scene.land.on_road.intersects(shape) or any(h.poly.intersects(shape) for h in road.houses):
             continue
         y = scene.land.height(x, z)
-        m.place(x, y, z, math.atan2(ux, uz))
-        for layer, colour in ((0.15, 'e6eaec'), (1.35, '9fb9d4')):
-            m.paint('Pebble', colour)
-            m.box(-1.8, layer, -4.8, 1.8, layer + 1.1, 4.8, 'd')
-        m.paint('Plain', '4a7a5a')
-        m.box(-2.2, 2.75, -5.2, 2.2, 2.95, 5.2, '')
-        m.paint('Plain', '8a8f8c')
-        for u in (-2.05, 2.05):
-            for v in (-5.0, 0.0, 5.0):
-                m.box(u - 0.06, -0.2, v - 0.06, u + 0.06, 2.75, v + 0.06, 'du')
+        m.place(x, y, z, math.atan2(ux, uz))          # +x faces the road
+        for layer in (0.15, 1.4):
+            m.paint('Pebble', 'f4f6f8')
+            m.box(-1.8, layer, -5.2, 1.8, layer + 1.15, 5.2, 'd')
+            for k in range(4):
+                v, wide, colour = -4.0 + k * 2.6, rng.uniform(0.5, 1.2), rng.choice(['3c5c9c', 'b8323a', '3f8a5a', '2c3440', '5a88c0'])
+                m.paint('Plain', colour)
+                m.towards([(1.82, layer + 0.35, v - wide / 2), (1.82, layer + 0.35, v + wide / 2), (1.82, layer + 0.8, v + wide / 2), (1.82, layer + 0.8, v - wide / 2)], (1, 0, 0))
+        m.paint('Plain', '3f9a78')
+        m.box(-2.1, 2.55, -5.7, 2.05, 2.95, 5.7, '')
+        m.paint('Plain', '7b8583')
+        for u in (-2.0, 1.95):
+            for v in (-5.2, -1.7, 1.7, 5.2):
+                m.box(u - 0.06, -0.2, v - 0.06, u + 0.06, 2.6, v + 0.06, 'du')
         m.place()
-        scene.taken.add(LineString([(x - ux * 5, z - uz * 5), (x + ux * 5, z + uz * 5)]).buffer(2.4))
+        scene.taken.add(shape.buffer(0.4))
         scene.fences.boxes.append((x - ux * 5, z - uz * 5, x + ux * 5, z + uz * 5, 3.0))
     rng = random.Random('store')
     for a, b in (((739.5, -272.5), (792.0, -251.0)), ((734.5, -255.5), (791.5, -232.0))):
@@ -218,12 +250,15 @@ def cemetery(scene, road, fence):
 def furniture(scene, road, north, south):
     road.gantry(south, 1966, [('SignTown', -2.4, 4.2, 3.0), ('SignLanes', 3.2, 3.0, 2.1)])
     road.gantry(south, 760, [('SignTown', -2.6, 3.6, 2.7), ('SignSmall', 3.0, 3.2, 2.2)])
-    road.gantry(north, 1330, [('SignWest', -2.6, 3.6, 2.7), ('SignSmall', 3.0, 3.2, 2.2)])
-    road.signs(('sign_road', south, 372, 8.4), ('sign_road', south, 474, 7.6), ('sign_warning', south, 640, 7.0), ('sign_lanes', south, 818, 7.4), ('sign_speed', south, 1078, 7.0), ('sign_road', south, 1762, 7.6),
-               ('sign_road', north, 126, 8.0), ('sign_warning', north, 930, 7.0), ('sign_lanes', north, 1086, 7.4), ('sign_speed', north, 1560, 7.0), ('sign_road', north, 1690, 8.0),
-               ('billboard', south, 214, 14.5, 10), ('billboard', north, 1232, 16.0, 14), ('billboard', north, 1252, 17.5, 8), ('billboard_mast', north, 1160, 15.5, 12))
-    road.outer_lamps(south, (1660, 1960))
+    road.gantry(north, 1086, [('SignWest', -2.8, 4.0, 2.9), ('SignTown', 2.4, 4.0, 2.7)])
+    road.gantry(north, 1932, [('SignWest', -2.6, 3.8, 2.8), ('SignTrade', 2.0, 3.4, 2.1)], far=8.2)
+    road.signs(('sign_road', south, 372, 8.4), ('sign_road', south, 474, 7.6), ('sign_warning', south, 640, 6.9), ('sign_lanes', south, 734, 7.0), ('sign_speed', south, 1078, 7.0), ('sign_town@1.35', south, 1822.5, 9.2), ('sign_speed', south, 1852, 7.2),
+               ('sign_town@1.35', north, 124, 10.4), ('sign_warning', north, 930, 7.0), ('sign_west@1.15', north, 1042, 9.9), ('sign_lanes', north, 1127, 7.8), ('sign_crossing@1.25', north, 828, 8.2), ('sign_speed', north, 1560, 7.0), ('sign_road@1.3', north, 1760, 9.4),
+               ('billboard', north, 1236, 24.0, 14), ('billboard', north, 1262, 26.0, 8), ('billboard_mast', north, 1160, 15.5, 12))
     road.outer_lamps(north, (1190, 1240))
+    # The mast on the island in the mouth of ul. Podleska, whose arm reaches over the lanes.
+    x, z, ux, uz = north.at(1221, 7.4)
+    scene.put('signal', x, z, math.atan2(uz, -ux), 1.05)
 
 
 def footbridge(scene, road, north, south):
@@ -275,36 +310,83 @@ def footbridge(scene, road, north, south):
 
 
 def plants(scene, road, north, south):
+    def single(street, *wanted):
+        """Trees at a distance along the road and off its axis, whose crowns may touch: (kind, metres, metres, tint)."""
+        for kind, s, off, *tint in wanted:
+            kind, _, size = kind.partition('@')
+            scene.plant(kind, *street.at(s, off)[:2], float(size or 1), 0.4, *tint, crowded=True)
     # Southbound, from the interchange to ul. Krakowska.
-    road.wood(south.strip(18, 138, 7.5, 28), 'maple*4 acacia*3 oak gold', 6.4, brush=0.8, seed='s1')
-    road.wood(south.strip(140, 252, 11, 30), 'spruce*2 fruit*2 birch maple', 9, near=5, brush=0.3, seed='s2')
-    road.wood(south.strip(254, 352, 8, 26), 'maple*4 ash*2 gold', 7, brush=0.9, seed='s3')
-    road.wood(south.strip(352, 446, 7.5, 30), 'gold*3 birch*3 maple*2', 8, brush=0.5, seed='s4')
-    road.wood(south.strip(446, 545, 7, 26), 'oak*4 ash*2 rust maple', 5.8, brush=1.0, seed='s5')
-    road.wood(south.strip(545, 800, 9.4, 26), 'acacia*3 ash*2 maple*2 spruce fruit gold', 8, near=3.6, brush=0.0, seed='s6')
-    road.row(south, 902, 1012, 11.0, 'maple acacia maple gold', 8.5, 1.0)
-    road.wood(south.strip(1012, 1200, 8, 36), 'oak*4 maple*3 ash acacia gold', 7, brush=0.9, seed='s7')
-    road.row(south, 1222, 1336, 10.0, 'ash@0.85 young@1.7 ash@0.9 birch@0.9', 6.5)
-    road.row(south, 1226, 1336, 14.5, 'ash@0.8 young@1.7 gold@0.8', 9.0)
-    road.wood(south.strip(1338, 1612, 10, 38), 'oak*3 maple*5 ash gold', 7, near=4.6, brush=0.7, seed='s8')
-    road.wood(south.strip(1612, 1742, 8.5, 30), 'maple*6 gold oak', 7, brush=0.4, seed='s9')
-    road.wood(south.strip(1842, 1992, 9.5, 34), 'maple*5 oak*2 acacia gold', 7, near=3.8, brush=0.6, seed='s10')
-    road.wood(south.strip(1992, 2082, 9.5, 28), 'maple*3 ash*2 birch', 8, brush=0.5, seed='s11')
+    road.edge_of_wood(south, 14, 122, 10.0, size=1.15, low=0, tints=DARK)
+    road.edge_of_wood(south, 126, 204, 13.5, size=0.95, low=0.3, tints=DARK, bare=0.3)
+    road.edge_of_wood(south, 200, 262, 10.0, size=1.1, low=0, tints=DARK, among='acacia maple', share=0.25)
+    single(south, ('clump@1.05', 231, 13.5, '6ea05a'), ('clump@1.1', 237, 14, '629650'), ('clump', 243, 13, '78a862'))
+    road.edge_of_wood(south, 234, 304, 9.3, every=4.0, size=0.95, low=0.2, tints=DARK, among='acacia birch@1.2', share=0.2, back=0)
+    road.edge_of_wood(south, 248, 300, 7.7, every=3.6, size=0.5, low=0.9, tints=DARK, back=0)
+    road.row(south, 250, 300, 9.0, 'birch@1.1 acacia', 11, 1.0, 1.5)
+    road.edge_of_wood(south, 300, 430, 9.4, every=4.4, low=1.0, tints=GREENS, among='birch@1.3 birch@1.15 birch acacia', share=0.45, back=2)
+    road.edge_of_wood(south, 430, 548, 8.2, every=4.4, size=1.05, low=0.7, tints=OLIVE, among='gold@1.1 pale@1.1 ash', share=0.4, back=2)
+    single(south, ('pale@1.35', 540, 9.4, 'f8d890'), ('pale@1.25', 527, 11, 'dcf0a0'), ('gold@1.1', 446, 9.6, 'e4ffb0'))
+    road.row(south, 554, 700, 12.5, 'ash@1.1 thicket@1.2 maple@0.9 thicket gold', 8.5, 1.0, 2.0, tint=[*DARK, *OLIVE])
+    road.row(south, 560, 730, 20, 'grove', 13, 0.8, 2.0)
+    road.edge_of_wood(south, 700, 806, 10.4, size=1.05, low=0, tints=[*DARK, *OLIVE[:2]], among='acacia ash', share=0.3)
+    single(south, ('fruit@1.35', 826.5, 24, 'c8e890'), ('bush@1.2', 838, 24), ('thicket', 852, 29, '9cc074'), ('thicket@1.1', 858, 34, '88b068'), ('clump@0.9', 822, 46), ('clump', 836, 48), ('clump@0.8', 848, 47))
+    single(south, ('maple@1.2', 945, 9.6, 'b8dca0'), ('clump@0.6', 947, 10.6, '8cbc6c'), ('maple@0.72', 936.5, 12.4, 'c0e8a0'), ('thicket@0.7', 940, 13.4), ('clump@0.62', 929, 14, 'b4c878'), ('thicket', 926.5, 16, '8cb068'), ('clump@0.55', 962, 11, 'e0d468'), ('clump@0.6', 970, 10.5, 'd0a860'), ('maple@0.9', 984, 10), ('clump@0.8', 996, 11))
+    road.row(south, 902, 924, 19, 'thicket@1.1 bush@1.4 thicket@0.8 clump@0.5', 3.0, 1.0, 1.8, tint=[*DARK, *OLIVE], gap=0.4)
+    road.row(south, 1012, 1104, 9.8, 'column@1.55 column@1.7 column@1.4', 2.8, tint=['8cbc70', '7cac60', '9cc478'], gap=0.4)
+    road.edge_of_wood(south, 1012, 1104, 12.5, every=5, size=1.1, low=0, tints=DARK, among='ash@1.2 acacia', share=0.4)
+    road.row(south, 1010, 1104, 8.2, 'thicket@0.7 bush thicket@0.8', 4.5, 1.0, 0.5, tint=[*DARK, *HEM])
+    road.edge_of_wood(south, 1104, 1226, 8.6, every=4.2, size=1.2, low=0.9, tints=DARK, among='acacia@1.2 maple@1.2', share=0.25, back=2)
+    road.row(south, 1230, 1310, 10.5, 'column@1.6 column@1.5 ash@1.1', 4.2, tint=['a4c878', '94bc68', 'c0cc78'])
+    road.row(south, 1236, 1310, 15, 'maple@1.05 ash gold@0.9 young@1.8', 7.0, 1.0, 1.0)
+    road.edge_of_wood(south, 1306, 1602, 10.0, every=4.3, size=1.08, low=0.95, tints=[*GREENS, *DARK], among='acacia@1.25 birch@1.3 ash@1.15 maple@1.1 acacia@1.1 pale', share=0.5, back=2)
+    road.edge_of_wood(south, 1602, 1706, 8.6, every=4.2, size=1.15, low=0.9, tints=DARK, back=2)
+    single(south, ('birch@1.6', 1730.5, 9.2, 'e4f4cc'), ('birch@1.35', 1732.5, 10.4, 'd8e8c0'), ('thicket@0.8', 1728.6, 8.4), ('thicket@0.9', 1732, 8.6), ('thicket@0.75', 1735.5, 9.4), ('clump@0.6', 1740, 10.6), ('clump@0.7', 1747, 11), ('clump@0.8', 1753, 10), ('fruit@1.4', 1759, 9.6), ('clump@0.65', 1764, 11))
+    road.edge_of_wood(south, 1690, 1762, 36, every=5, size=1.05, low=0, tints=DARK, back=0)
+    road.edge_of_wood(south, 1829, 1896, 10.4, every=4.2, size=1.2, low=0.8, tints=DARK, among='acacia@1.2 gold', share=0.2)
+    road.edge_of_wood(south, 1898, 1920, 11.4, every=4.2, size=1.0, low=0.8, tints=GREENS)
+    road.row(south, 1922, 1950, 9.4, 'thicket@1.1 clump@0.6 thicket', 3.2, 1.0, 0.5, tint=[*GREENS, *HEM], gap=0.3)
+    road.edge_of_wood(south, 1920, 2086, 10.8, every=4.4, size=1.1, low=0.9, tints=[*GREENS, *DARK], among='acacia@1.2 ash@1.2 maple@1.1', share=0.35)
     # Northbound, from ul. Krakowska to the interchange.
-    road.wood(north.strip(12, 128, 8.5, 26), 'maple*2 rust acacia*3 ash gold', 7, brush=0.5, seed='n1')
-    road.wood(north.strip(164, 264, 8, 32), 'maple*3 gold*2 oak*2 ash', 6.8, brush=0.7, seed='n2')
-    road.row(north, 270, 398, 38, 'grove', 11, 0.9)
-    road.wood(north.strip(400, 482, 7.2, 24), 'oak*3 ash*3 gold*2', 6.6, near=2.2, brush=0.7, seed='n3')
-    road.row(north, 482, 566, 9.5, 'gold maple ash gold@0.9', 13, 1.0, 1.0)
-    road.row(north, 566, 796, 9.2, 'oak', 6.6, 0.95, 0.4)
-    road.wood(north.strip(842, 1048, 8, 36), 'ash*3 acacia*3 oak*2 column gold', 6.8, brush=0.8, seed='n4')
-    road.trees(('gold', 929, 32), ('gold@0.9', 938, 27), ('willow', 846, -262), ('willow@0.9', 838, -262), ('ash@1.1', 800, -420), ('birch', 836, -392), ('spruce', 846, -388))
-    road.row(north, 1244, 1345, 9.3, 'ash@1.05 gold ash', 14)
-    road.row(north, 1345, 1560, 9.3, 'gold ash maple gold@0.9', 7.6, 1.0)
-    road.row(north, 1420, 1555, 14.5, 'maple ash gold', 9.0, 1.0)
-    road.row(north, 1562, 1702, 11.5, 'gold willow@0.8 gold maple', 15, 0.95, 1.5)
-    road.wood(north.strip(1700, 1802, 9, 32), 'maple*2 ash*2 gold fruit*2', 8.5, brush=0.7, seed='n5')
-    road.wood(north.strip(1804, 1952, 12, 32), 'spruce*2 fruit*4 maple birch', 9.5, near=6, brush=0.0, seed='n6')
-    for street, s0, s1, far, every, kinds in ((north, 264, 400, 7.0, 1.3, ('grass', 'grass', 'reeds')), (north, 484, 806, 5.5, 1.6, ('grass',)), (north, 1040, 1180, 4.5, 2.4, ('grass',)), (north, 1244, 1560, 6.0, 1.6, ('grass', 'grass', 'reeds')),
-                                              (south, 1222, 1338, 6.0, 1.7, ('grass',)), (south, 900, 1012, 4.0, 3.5, ('grass',)), (south, 20, 540, 3.2, 3.6, ('grass',)), (north, 1562, 2000, 3.4, 3.4, ('grass',))):
-        road.tufts(street, s0, s1, 1.4, far, every, kinds)
+    road.edge_of_wood(north, 4, 148, 11.0, every=4.3, size=0.92, low=1.0, tints=WARM, among='gold@0.9 maple@1.2 pale@0.8 maple', share=0.3)
+    road.edge_of_wood(north, 172, 232, 10.8, every=4.4, size=1.1, low=0.9, tints=[*DARK, *GREENS[:4]], among='maple@1.1', share=0.15)
+    single(north, ('pale@1.3', 236, 10.6, 'f8e0a0'), ('pale@1.1', 241, 11.6, 'ffffff'), ('clump@0.7', 239, 10.4, 'dce09c'), ('gold', 247, 12.5, 'e4ffb0'), ('thicket', 251, 10.5, 'c4dc70'))
+    road.edge_of_wood(north, 262, 402, 38, every=4.2, size=0.95, low=0, tints=WARM, among='gold pale@0.9 maple', share=0.3, back=1)
+    road.edge_of_wood(north, 402, 486, 7.8, every=4.3, size=1.1, low=0.6, tints=[*DARK, *DARK, *OLIVE], among='pale@1.15 pale@1.05 gold@1.05 ash@1.1', share=0.42, back=1)
+    single(north, ('pale@1.5', 526.5, 10.2, 'fce8a8'), ('pale@1.35', 520.5, 13.5, 'e8f0a8'), ('clump@0.85', 514, 11.5, 'dce09c'), ('clump@0.7', 523, 11.2, 'ccdc8c'), ('pale@0.95', 540, 10, 'f4d0b0'), ('pale@0.7', 548, 9.6, 'f8d898'), ('maple@0.75', 555, 11.4, 'c8e8a0'), ('pale@0.75', 561, 9.8, 'f0c888'), ('thicket@0.8', 532, 11.5), ('bush', 536, 9.6), ('thicket@0.7', 544, 11.4), ('clump@0.55', 551, 12), ('bush@1.3', 558, 10.4))
+    road.edge_of_wood(north, 486, 566, 24, every=6, size=0.8, low=0.6, tints=WARM, among='pale@0.9', share=0.3, bare=0.25)
+    road.row(north, 567, 800, 9.4, 'oak oak@1.08 oak@0.95', 6.4, 1.0, 0.4, tint=['c8e4b0', 'b8d8a0', 'd8ecc0'])
+    road.row(north, 570, 800, 10.2, 'young@1.2 fruit thicket@0.8 young@1.4', 6.4, 1.0, 1.2, tint=['f0dc70', 'd8d468', 'c4dc70', 'e8c458'], gap=0.4)
+    road.edge_of_wood(north, 572, 690, 13.2, every=6.4, size=0.8, low=0.5, tints=[*OLIVE, *GREENS[:4]], among='pale young@1.6', share=0.4, bare=0.4, back=0)
+    road.edge_of_wood(north, 690, 800, 12.6, every=4.8, size=0.95, low=0.6, tints=GREENS, among='pale@1.1 ash@1.1 maple', share=0.45, bare=0.1)
+    road.edge_of_wood(north, 836, 878, 11.0, every=4.0, size=1.1, low=0.9, tints=WARM, among='gold@1.1 pale@1.1 birch@1.3', share=0.55)
+    single(north, ('gold@1.15', 829, 15.6, 'fff0c0'), ('gold@1.0', 833, 12.8, 'e4ffb0'), ('pale@1.1', 826, 20.5, 'fce8a8'), ('birch@1.55', 830, 21, 'ecf0c0'), ('maple@1.2', 822, 24, 'd4f4a8'), ('maple@1.25', 819.5, 30, 'c8f0a0'), ('clump', 826, 27, 'ccdc8c'), ('clump@0.9', 831, 26, 'b8d080'), ('thicket', 828, 13.4, 'd8a470'), ('thicket@0.8', 824.5, 17.5, 'd0b070'), ('maple@1.1', 818, 38, 'c0e090'), ('clump@1.1', 823, 35, 'a8cc78'), ('clump', 820, 44))
+    road.edge_of_wood(north, 878, 988, 8.6, every=4.3, size=1.08, low=0.8, tints=[*GREENS, *OLIVE[:3]], among='acacia@1.2 ash@1.1 pale@1.1', share=0.38, back=2)
+    single(north, ('pale@1.25', 1052, 11.8, 'f0e090'), ('clump@0.6', 1049, 11.4, 'e8e08c'), ('young@1.6', 1084, 10.5), ('bush', 1090, 11), ('clump@0.8', 1098, 26), ('fruit@1.3', 1030, 30))
+    single(north, ('fir@1.45', 1137.5, 8.6, 'c0c890'), ('clump@0.62', 1133.5, 8.4, '94bc60'), ('thicket@1.15', 1131.4, 9.4, 'a0c468'), ('thicket@1.05', 1135, 10.8, '84ac58'), ('clump@0.6', 1141, 8.8, '84b068'), ('fir@1.2', 1142.5, 11, 'b0b880'), ('willow@0.9', 1062, 17))
+    single(north, ('pale@1.5', 1321, 9.8, 'd4f084'), ('clump@0.8', 1320.5, 9.4, 'e4ec94'), ('clump@0.62', 1323.5, 10.6, 'ccdc7c'), ('ash@1.1', 1362, 10), ('pale', 1374, 9.8), ('ash', 1384, 10.4), ('pale@1.1', 1393, 9.8))
+    road.edge_of_wood(north, 1396, 1600, 24, every=5, size=0.95, low=0, tints=[*DARK, *OLIVE], back=0)
+    road.edge_of_wood(north, 1396, 1484, 9.2, every=4.0, size=1.0, low=1.0, tints=OLIVE, among='pale@1.35 pale@1.2 gold@1.2 ash@1.2', share=0.55, back=2)
+    road.row(north, 1490, 1600, 12.6, 'willow@1.6 willow@1.45 ash@1.4 pale@1.2', 7.5, 1.0, 1.0, tint=['d8e4a8', 'e4e8b0', 'e8e4a0'], gap=0.4)
+    road.row(north, 1484, 1600, 9.2, 'thicket@1.15 thicket@1.05 bush@1.8', 2.4, 1.0, 0.4, tint=['d0ec88', 'c0e07c', 'dcf094', 'b0d470'], gap=0.4)
+    road.row(north, 1486, 1600, 11.8, 'thicket@1.25 bush@2', 3.0, 1.0, 0.6, tint=['c0e07c', 'b0d470'], gap=0.4)
+    road.row(north, 1490, 1600, 22, 'grove', 10, 0.9, 2.0)
+    road.row(north, 1602, 1694, 11.5, 'gold willow@0.8 gold maple', 13, 1.0, 1.5, tint=['ffffff', 'e4ffb0', 'd8f0b0'])
+    road.row(north, 1604, 1694, 20, 'grove clump@1.1', 11, 0.9, 2.0)
+    single(north, ('maple@1.7', 1723, 11.0, 'c4f094'), ('maple@1.55', 1712.5, 9.6, 'b4e088'), ('clump@1.05', 1731, 10.8, '9cd070'), ('clump@0.85', 1736, 11.8, '84b45c'), ('clump@0.9', 1742, 11, '94c868'), ('clump@1.1', 1750, 12, '7cac58'), ('maple@1.2', 1762, 13), ('clump@1.15', 1770, 11.6, '84b45c'), ('clump', 1777, 12), ('ash@1.1', 1786, 13.4))
+    for k in range(9):          # branches that somebody has cut and heaped up
+        scene.put('bush', *north.at(1715.5 + k * 1.5, 11.2 + math.sin(k * 2.1) * 0.6)[:2], k * 1.3, 0.9 + 0.2 * math.sin(k * 1.7), ('f0b888', 'e0a870', 'd09868')[k % 3], 0.75)
+    road.row(north, 1800, 1850, 18.5, 'spruce@1.1 fruit maple@0.8 spruce', 8.0, 1.0, 1.5)
+    road.row(north, 1872, 1986, 13.5, 'spruce@1.1 clump@0.8 spruce@1.25 spruce@0.9 clump@0.9', 6.0, 1.0, 1.0)
+    road.row(north, 1880, 1986, 21, 'grove spruce', 9.5, 0.9, 2.0)
+    single(north, ('bush@0.9', 1928, 7.7, 'a8d078'), ('thicket@0.55', 1926, 7.9, 'b4d880'), ('bush@0.7', 1924, 7.6, '9cc870'), ('bush@0.75', 1917, 7.7, 'd4ec8c'))
+    road.trees(('willow', 846, -262), ('willow@0.9', 838, -262), ('ash@1.1', 800, -420), ('birch', 836, -392), ('spruce', 846, -388))
+    for s in np.arange(918, 975, 1.6):          # dry reeds in the ditch behind the lawn
+        scene.put('reeds', *south.at(s, 14.6 + math.sin(s * 1.9) * 0.8)[:2], s * 1.7, 0.72, ('c8a878', 'b8986c', 'c4b47c')[int(s) % 3], 0.8)
+    for off in (7.6, 8.8, 10.2, 11.8, 13.4):          # and beside the lane to ul. Podleska
+        for s in np.arange(809, 864, 1.7):
+            scene.put('reeds', *south.at(s + off, off + math.sin(s * 2.3) * 0.6)[:2], s * 1.7, 1.0, ('d8c08a', 'ccb47c', 'b8b878', 'a8b070')[int(s) % 4], 1.0)
+    for street, s0, s1, near, far, every, kinds, tints in (
+            (north, 262, 398, 1.0, 12, 0.8, ('grass',), None), (north, 484, 800, 1.2, 5.5, 1.8, ('grass',), None), (north, 990, 1130, 1.0, 9, 0.9, ('grass',), None), (north, 1238, 1330, 1.6, 9, 0.9, ('grass', 'grass', 'reeds'), None),
+            (north, 1330, 1600, 1.4, 4, 1.4, ('grass',), None), (north, 1600, 1984, 1.4, 6, 1.5, ('grass',), None), (south, 1204, 1306, 1.4, 6, 1.4, ('grass',), None), (south, 900, 1012, 1.0, 5, 1.8, ('grass',), ('9cc05c', 'a8c868', 'b8b870')),
+            (south, 20, 540, 1.4, 3.2, 3.0, ('grass',), ('9cc05c', 'a8c868', 'b9b068')), (south, 1600, 1842, 1.0, 4, 2.4, ('grass',), ('8cb850', '9cc05c', 'a8c868'))):
+        road.tufts(street, s0, s1, near, far, every, kinds, tints or ('cdb878', 'b9b068', 'd8c48c', 'c8b47c'))

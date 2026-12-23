@@ -42,8 +42,8 @@ SURFACES = {
 CUTOUTS = {
     'Pickets': 1.0, 'PicketsArch': 2.4, 'Bars': 1.0, 'BarsSpear': 1.2, 'BarsOrnate': 2.4, 'Slatted': 1.0, 'Mesh': 1.0,
     'Diamond': 0.6, 'Openwork': 1.2, 'Lattice': 1.0, 'Railing': 1.2, 'RailingOrnate': 1.2, 'Tubes': 1.5, 'Truss': 1.6,
-    'Screen': 1.6,
-    'Thicket': 1.0,
+    'Screen': 1.667,
+    'Thicket': 1.0, 'Creeper': 4.0, 'Corn': 1.5, 'Graffiti': 4.0,
     'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0, 'FruitLeaves': 1.0, 'Thuja': 1.0, 'Skirt': 1.0,
     'PineTuft': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
 }
@@ -56,7 +56,7 @@ WORDS = {
 LAYER = {name: i for i, name in enumerate(SURFACES)}
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
 FENCES = 15          # the first cut-outs are fences and rails, which the game thins out differently from leaves
-SINGLE_LEAVES = 16   # from here on they are twigs around a crown, which the game hides when it sees them edge on
+SINGLE_LEAVES = 19   # from here on they are twigs around a crown, which the game hides when it sees them edge on
 
 rng = np.random.default_rng(43190)
 yy, xx = np.mgrid[0:SIZE, 0:SIZE] / SIZE
@@ -86,11 +86,11 @@ def surfaces():
                      [0.75, 1.3, 1.22, 0.92, 0.58, 0.45, 1.15, 1.25, 0.92, 0.6, 0.45])
     bolt = (np.abs(xx - 0.03) < 0.006) & (np.abs((yy * 4) % 1 - 0.5) < 0.12)
     s['Guardrail'] = np.where(bolt | (np.abs(xx - 0.06) < 0.003), 0.55, wave) + noise(0.2, (0.2, 1)) * 0.06 + grain(0.02)
-    # Noise barrier of dark cushions behind a wire grid.
-    fx, fy = (xx * 10) % 1, (yy * 4) % 1
-    cushion = 0.72 + 0.4 * np.sin(np.pi * fx) ** 0.6 + noise(0.05) * 0.18
-    grid = (np.abs(fx - 0.5) > 0.455) | (np.abs(fy - 0.5) > 0.475)
-    s['Cushions'] = np.where(grid, 1.75, cushion) + grain(0.04)
+    # Noise barrier from its foot to its top: dark mats behind a wire grid, with a pale rail halfway up.
+    fx, fy = (xx * 11) % 1, (yy * 14) % 1
+    mat = 0.62 + 0.3 * np.sin(np.pi * fx) ** 0.7 * np.sin(np.pi * fy) ** 0.4 + noise(0.05) * 0.16 + noise(0.3) * 0.1
+    grid = (np.abs(fx - 0.5) > 0.44) | (np.abs(fy - 0.5) > 0.46)
+    s['Cushions'] = np.where(np.abs(yy - 0.47) < 0.013, 2.6, np.where(np.abs(yy - 0.49) < 0.01, 0.35, np.where(grid, 1.1, mat))) + grain(0.04)
     fy = (yy * 6) % 1
     s['Ribs'] = np.interp(fy, [0, 0.08, 0.45, 0.55, 0.9, 1], [0.5, 1.2, 1.12, 0.8, 0.78, 0.5]) + noise(0.3) * 0.05
     return s
@@ -360,10 +360,12 @@ def signs():
         write(d, (16, y + 84, 240, y + 168), price, (255, 196, 40))
     s['Pylon'] = img
 
-    img = Image.new('RGB', (BIG // 4, BIG), (28, 60, 47))          # the tall sign of the hotel in ul. Cieszyńska
+    img = Image.new('RGB', (BIG // 4, BIG), (50, 40, 36))          # the tall sign of the hotel in ul. Jasna
     d = ImageDraw.Draw(img)
     for k, letter in enumerate('HOTEL'):
-        write(d, (44, 50 + k * 150, BIG // 4 - 44, 180 + k * 150), letter, (212, 230, 200))
+        for ink, by in (((226, 236, 226), 3), ((36, 146, 88), 0)):
+            for u, v in ((-by, -by), (by, by), (-by, by), (by, -by)):
+                write(d, (54 + u, 50 + k * 150 + v, BIG // 4 - 54 + u, 170 + k * 150 + v), letter, ink)
     s['Tower'] = img
     return {name: np.asarray(im.resize((BIG, BIG), Image.LANCZOS)).astype(float) for name, im in s.items()}
 
@@ -541,21 +543,73 @@ def fences():
         d.line([a_, b_], fill=grey(0.9), width=64)
     d.rectangle((0, 0, 44, BIG), fill=grey(0.95))
     c['Truss'] = img
-    img = blank()
+    # Three panes of a noise barrier. The game blends faint pixels of a fence with what lies behind them, which makes these clear glass.
+    img = Image.new('RGBA', (BIG, BIG), (196, 206, 210, 104))
     d = ImageDraw.Draw(img)
-    for k in range(1, 13):
-        d.rectangle((k / 13 * BIG - 5, 0, k / 13 * BIG + 5, BIG), fill=(46, 52, 56, 255))
-    d.rectangle((0, 0, BIG, 34), fill=(176, 184, 188, 255))
-    d.rectangle((0, 0, 24, BIG), fill=(168, 176, 180, 255))
+    for box in ((0, 0, BIG, 42), (0, BIG - 46, BIG, BIG), (0, 0, 34, BIG)):
+        d.rectangle(box, fill=(212, 216, 216, 255))
     c['Screen'] = img
     return c
+
+
+def creeper():
+    """Virginia creeper hanging over the top of a wall, 4 metres wide: dense at the top, below it strands of different length."""
+    r = np.random.default_rng(31)
+    img = blank()
+    d = ImageDraw.Draw(img)
+
+    def leaf(x, y, light):
+        size, turn = 25 * r.uniform(0.75, 1.25), r.uniform(0, 6.28)
+        green = r.random() < 0.35
+        tone = [int(np.clip(168 * light * k, 0, 255)) for k in ((0.72, 1.3, 0.7) if green else (r.uniform(0.95, 1.1), r.uniform(0.85, 1.05), 0.95))]
+        points = [(math.cos(turn + k * math.pi / 5) * size * (1 if k % 2 else 0.5), math.sin(turn + k * math.pi / 5) * size * (1 if k % 2 else 0.5)) for k in range(10)]
+        for shift in (-BIG, 0, BIG):
+            d.polygon([(x + shift + u, y + v) for u, v in points], fill=(*tone, 255))
+    def top(x):
+        t = x / BIG * 2 * math.pi
+        return 62 + 34 * math.sin(3 * t) + 24 * math.sin(7 * t + 1)
+    leaves = []
+    for k in range(30):
+        x0, long, wide = (k + r.uniform(0, 1)) / 30 * BIG, BIG * (0.24 + 0.74 * r.random() ** 1.6), r.uniform(20, 46)
+        drift, y = r.uniform(-0.05, 0.05), top(x0)
+        while y < long:
+            spread = wide * (1 - 0.75 * y / long) + 6
+            leaves.append((x0 + drift * y + 14 * math.sin(y / 90 + k) + r.normal(0, spread), y + r.uniform(-14, 14)))
+            y += 9
+    leaves += [(x, top(x) + abs(r.normal(0, 66))) for x in r.uniform(0, BIG, 640)]
+    order = r.permutation(len(leaves))
+    for n, k in enumerate(order):
+        leaf(*leaves[k], 0.55 + 0.6 * n / len(order) + r.uniform(-0.1, 0.1))
+    return img
+
+
+def graffiti():
+    """Swollen letters without a meaning, as they are sprayed on walls and bridges: 4 metres wide and 1.2 high."""
+    r = np.random.default_rng(77)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    strokes = []
+    for k in range(6):
+        x, y = (k + 0.5) / 6 * BIG, BIG * r.uniform(0.44, 0.56)
+        for _ in range(4):
+            ax, ay = x + r.uniform(-62, 62), y + r.uniform(-330, 330)
+            bx, by = x + r.uniform(-62, 62), y + r.uniform(-330, 330)
+            strokes.append((k, ax, ay, bx, by))
+    for wide, tone in ((74, (30, 34, 62)), (44, None)):
+        for k, ax, ay, bx, by in strokes:
+            ink = tone or ((236, 240, 246), (150, 186, 232), (206, 222, 244))[k % 3]
+            for t in np.linspace(0, 1, 40):
+                x, y = ax + (bx - ax) * t, ay + (by - ay) * t
+                d.ellipse((x - wide, y - wide * 1.9, x + wide, y + wide * 1.9), fill=(*ink, 255))
+    return img
 
 
 def settle(img, size=SIZE):
     """Shrinks a cut-out, spreads its colour under the mask and evens out the average tone."""
     alpha = np.asarray(img.resize((size, size), Image.LANCZOS)).astype(float)[..., 3]
     solid = np.asarray(img).astype(float)
-    weight = (solid[..., 3:] > 200).astype(float)
+    drawn = 200 if solid[..., 3].min() == 0 else 0          # a picture without holes is glass, whose faint pixels have a colour of their own
+    weight = (solid[..., 3:] > drawn).astype(float)
     small = [np.asarray(Image.fromarray((channel * 1.0).astype(np.float32)).resize((size, size), Image.BOX))
              for channel in (*(solid[..., i] * weight[..., 0] for i in range(3)), weight[..., 0])]
     colour, near = np.stack(small[:3], 2), small[3]
@@ -577,7 +631,7 @@ def settle(img, size=SIZE):
 
 def cutouts():
     leaves = village.cutouts()
-    c = fences()
+    c = {**fences(), 'Creeper': creeper(), 'Graffiti': graffiti()}
     c.update({name: leaves[name] for name in CUTOUTS if name not in c})
     return c
 

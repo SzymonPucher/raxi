@@ -11,15 +11,23 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
-from land import SUNLIT
+from land import SUNLIT, Bank
 from mesh import linear
 from plots import lines_in
 from quarter import Quarter, typical
 
 W_BEAM = 'panel=Guardrail:bcc1c4 foot=0.46 high=0.78 post=Plain:8d9396 step=4 wide=0.08 tall=0.72'
 FAST = ('avenue', 'highway')          # the kinds of road that have rails and gravel instead of kerbs
-SHOULDER = 'Gravel:b5a88e'
-ROAD = 'Asphalt:6c7278'
+SHOULDER = 'Soil:857a62'          # the bare strip between asphalt and grass
+ROAD = 'Asphalt:828382'
+# Tints for the leaves of a wood in early autumn, and for the undergrowth in front of it.
+GREENS = ['86c46e', '7cb464', '94c872', '8abc68', '78aa60', 'a4c870', 'a8b860', '6ea45c', '80b46a', 'd4c86c']
+HEM = ['b4d868', 'c4dc70', 'a0cc64', '98c060', 'd0cc68']
+FLOOR = 'Litter:7a7250'          # fallen leaves under the trees
+CROWNS = ['8cc070', '7fb468', '9ac878', '86b86a', 'a2c26e', '78ac62', 'c8c870', 'e0cc74']
+AMONG = ['e4f4cc', 'd4e8b8', 'ecf0c0', 'c8dcb0']          # trees whose trunks can be seen
+LIGHT = ['d0ffb8', 'e4ffb0', 'f4ffc0', 'fff0c0', 'c4f4a8']          # maples that are turning yellow
+PALE = ['f8f8d8', 'e4f4b0', 'f8ec9c', 'd0e89c', 'f4e0b0']          # ashes in cream and yellow
 HALL = dict(floors=1, storey=6.0, wall='Corrugated:b9bdbd', plinth=0.3, front='G.S.S', side='S..S', back='S..S', roof='flat', over=0.1, edge='6d7375', chimneys=0, plot=False)
 
 
@@ -40,7 +48,7 @@ class Roadside(Quarter):
         super().__init__(scene, name, [out, back], looks, verge=verge, area=area, **options)
         self.out, self.back = out, back
         self.main = unary_union([s.line.buffer(5.3, quad_segs=5) for s in (out, back)])
-        fast = [line.buffer(r['width'] / 2 + 0.85, quad_segs=5) for r, line in self.roads if r['type'] in FAST and not max(r['left'], r['right'])]
+        fast = [line.buffer(r['width'] / 2 + 0.4, quad_segs=5) for r, line in self.roads if r['type'] in FAST and not max(r['left'], r['right'])]
         self.shoulder = unary_union(fast).difference(self.asphalt)
         near = self.area.buffer(20)
         # Between the carriageways the game leaves out the sidewalks that the map data asks for.
@@ -49,7 +57,7 @@ class Roadside(Quarter):
         spots = [p.buffer(9) for p in self.land.spots if near.contains(p)]          # somebody waits here: no rail in the way
         self.open = unary_union([self.walks.buffer(0.3), self.land.keep_clear.intersection(near), *spots, *(line.buffer(width / 2 + 0.6) for line, width, _ in self.lanes)])
         self.lanes_area = unary_union([line.buffer(width / 2) for line, width, _ in self.lanes])
-        self.edges = {}
+        self.edges, self.banks, self.floors = {}, [], []
         self.rng = random.Random('roadside' + name)
 
     def model(self, name, tier='solid'):
@@ -57,6 +65,18 @@ class Roadside(Quarter):
 
     def cover(self):
         """The ground follows later (`ground`), because it depends on what stands beside the road."""
+
+    def bank(self, street, s0, s1, offs, high, front, behind=None, taper=12.0):
+        """A bank of earth on the outer side of a carriageway. `offs` are the metres from its axis to the foot, the upper edge, the
+        end of the level top and the foot behind; `front` and `behind` are the looks of its slopes. Add banks before anything
+        that stands on them."""
+        bank = Bank(street, s0, s1, *offs, high, taper)
+        self.land.banks.append(bank)
+        self.banks.append((bank, front, behind or front))
+        steps = np.linspace(s0 + taper * 0.6, s1 - taper * 0.6, max(2, round((s1 - s0) / 14)))
+        for a, b in zip(steps, steps[1:]):          # what stops the taxi halfway up the slope
+            (ax, az), (bx, bz) = (street.at(s, (offs[0] + offs[1]) / 2)[:2] for s in (a, b))
+            self.scene.fences.boxes.append((ax, az, bx, bz, 2.5))
 
     # -- along the road -----------------------------------------------------------------------------
 
@@ -75,8 +95,8 @@ class Roadside(Quarter):
                     if part.length > 9:
                         self.scene.fence(m, part, style)
 
-    def screen(self, street, s0, s1, gap, style, creeper=(), share=0.5):
-        """A noise barrier; two styles stand one above the other. `creeper` are the colours of the leaves that cover `share` of it."""
+    def screen(self, street, s0, s1, gap, style, creeper=(), share=0.5, top=4.0):
+        """A noise barrier; two styles stand one above the other. `creeper` are the colours of the leaves that hang over `share` of it."""
         m = self.model('barrier')
         for line in self.beside(street, s0, s1, gap):
             for part in lines_in(line.difference(self.open)):
@@ -84,16 +104,14 @@ class Roadside(Quarter):
                     continue
                 for text in (style,) if isinstance(style, str) else style:
                     self.scene.fence(m, part, text)
-                (ax, az), (bx, bz) = part.coords[0], part.coords[1]
-                right = Point(ax - (bz - az), az + (bx - ax)).distance(self.asphalt) < Point(ax + (bz - az), az - (bx - ax)).distance(self.asphalt)
-                at = self.rng.uniform(0, 6)
-                while creeper and at < part.length - 3:
-                    n = min(self.rng.uniform(3, 13), part.length - at)
-                    self.scene.fences.climb(m, shapely.ops.substring(part, at, at + n), self.rng.choice(creeper), self.rng.uniform(2.2, 4.1), self.rng, (0.14 if right else -0.14,))
-                    at += n * self.rng.uniform(0.8, 1.0) + self.rng.uniform(0, 14) * (1 - share) * 1.6
+                if creeper:
+                    (ax, az), (bx, bz) = part.coords[0], part.coords[1]
+                    right = Point(ax - (bz - az), az + (bx - ax)).distance(self.asphalt) < Point(ax + (bz - az), az - (bx - ax)).distance(self.asphalt)
+                    self.scene.fences.hang(m, part, creeper, top, self.rng, 0.16 if right else -0.16, share)
 
-    def middle(self, gaps=(), every=36, single=1.55):
-        """Rails and lamps between the carriageways. At `gaps` (metres along the outbound one) the median is paved and open."""
+    def middle(self, gaps=(), every=36, single=1.55, dark=()):
+        """Rails and lamps between the carriageways. At `gaps` (metres along the outbound one) the median is paved and open,
+        in the ranges `dark` it has no lamps."""
         rails, ground = self.model('median rails'), self.model('median openings', 'ground')
         between = self.median.difference(self.asphalt)
         for s in gaps:
@@ -120,7 +138,7 @@ class Roadside(Quarter):
             dx, dz = (bx - ax) / wide, (bz - az) / wide
             mid = ((ax + bx) / 2, (az + bz) / 2)
             closed = not any(abs(s - g) < 9 for g in gaps) and not self.open.intersects(Point(mid))
-            if closed and since >= every:
+            if closed and since >= every and not any(s0 < s < s1 for s0, s1 in dark):
                 self.scene.put('lamp_double', *mid, math.atan2(dx, dz))
                 self.lit.append(s)
                 since = 0
@@ -148,14 +166,14 @@ class Roadside(Quarter):
 
     # -- ground and plants --------------------------------------------------------------------------
 
-    def rough(self, limit):
+    def rough(self, limit, straw='c0ab6c'):
         """Colours for uncut grass in autumn: straw beside the road, green again `limit` metres from its axis."""
         axis = unary_union([self.out.line, self.back.line])
 
         def colour(x, z):
             t = 0.52 + 0.5 * math.sin(x * 0.071 + z * 0.043) * math.cos(z * 0.059 - x * 0.027) + 0.2 * math.sin(x * 0.31 - z * 0.23)
             t = min(1.0, max(0.1, t)) * min(1.0, max(0.0, (limit - axis.distance(Point(x, z))) / 3.0))
-            return tuple(a * (1 - t) + b / SUNLIT * t for a, b in zip(self.land.turf(x, z), linear('c0ab6c')))
+            return tuple(a * (1 - t) + b / SUNLIT * t for a, b in zip(self.land.turf(x, z), linear(straw)))
         return colour
 
     def gaps(self):
@@ -188,29 +206,74 @@ class Roadside(Quarter):
     def ground(self, looks=(), wide=6.5, reach=30):
         """Paves everything within `reach` metres of the road: gravel shoulder, `looks` as (area, look), rough verge, grass.
 
-        The look 'rough:20' is uncut grass that turns green 20 metres from the axis of the road."""
+        The look 'rough:20' is uncut grass that turns green 20 metres from the axis of the road, 'rough:20:e0d090' names its colour."""
         taken = [self.asphalt.buffer(-0.12), self.walks.buffer(-0.12), self.land.landmarks, *(h.poly for h in self.houses), *(p.shape for p in self.plots)]
         taken += [line.buffer(w / 2, cap_style='flat', join_style='mitre') for line, w, _ in self.lanes]
         left = self.area.intersection(self.main.buffer(reach)).difference(unary_union(taken))
         m = self.model('verges', 'ground')
         self.scene.pave(m, self.gaps(), ROAD, 0.02)
+        for bank, front, behind in self.banks:
+            foot, top, brow, back = bank.offs
+            knots = sorted({bank.s0, bank.s0 + bank.taper, bank.s1 - bank.taper, bank.s1, *np.arange(bank.s0 + bank.taper + 10, bank.s1 - bank.taper - 5, 10)})
+            for a, b in zip(knots, knots[1:]):
+                for near, far, text in ((foot, top, front), (top, brow, behind), (brow, back, behind)):
+                    if far - near > 0.05:
+                        self.scene.pave(m, bank.street.strip(a, b, near, far).intersection(left), text, 0.03)
+            left = left.difference(bank.shape)
         verge = (self.main.buffer(wide), f'rough:{wide + 5.3}')
-        for shape, text in [*self.forecourts, (self.shoulder, SHOULDER), (self.median, SHOULDER), *looks, verge, (left, 'Grass:ffffff')]:
+        for shape, text in [*self.forecourts, (self.shoulder, SHOULDER), (self.median, 'rough:14'), *looks, *((shape, FLOOR) for shape in self.floors), verge, (left, 'Grass:ffffff')]:
             part = left.intersection(shape)
             if text.startswith('rough'):
-                self.scene.pave(m, part, 'DryGrass:ffffff', 0.03, self.rough(float(text.partition(':')[2])))
+                limit, *straw = text.split(':')[1:]
+                self.scene.pave(m, part, 'DryGrass:ffffff', 0.03, self.rough(float(limit), *straw))
             else:
                 self.scene.pave(m, part, text, 0.03, self.land.turf if text == 'Grass:ffffff' else None)
             left = left.difference(shape)
 
     def row(self, street, s0, s1, off, kinds, every, size=1.0, sway=0.5, tint=None, gap=0.6):
-        """Trees in a row at a fixed distance from the axis of a carriageway."""
+        """Trees in a row at a fixed distance from the axis of a carriageway; `tint` is a colour or a list to choose from."""
         names, s = kinds.split(), s0 + every / 2
         while s < s1:
             x, z, *_ = street.at(s + self.rng.uniform(-sway, sway), off + self.rng.uniform(-sway, sway) * 0.6)
             kind, _, own = self.rng.choice(names).partition('@')
-            self.scene.plant(kind, x, z, size * float(own or 1) * self.rng.uniform(0.88, 1.12), gap, tint, spacing=0.3)
+            colour = tint if tint is None or isinstance(tint, str) else self.rng.choice(tint)
+            self.scene.plant(kind, x, z, size * float(own or 1) * self.rng.uniform(0.88, 1.12), gap, colour, spacing=0.3)
             s += every * self.rng.uniform(0.94, 1.06)
+
+    def edge_of_wood(self, street, s0, s1, off, every=4.6, size=1.0, low=0.6, back=1, tints=GREENS, hem=HEM, bare=0.0, among='', share=0.4):
+        """A closed wood beside a carriageway: trees with leaves down to the ground `off` metres from its axis, crowns behind them
+        in `back` rows and undergrowth in front of a share `low` of them. A share `bare` of the places stays empty, on a `share`
+        of the others stand trees of the kinds `among`, such as 'birch gold@1.2', whose trunks can be seen."""
+        rng, plant, others = self.rng, self.scene.plant, among.split()
+        if back:
+            self.floors.append(street.strip(s0, s1, off - 0.8, off + 8 * back + 6 * size))
+        s = s0 + every * 0.4
+        while s < s1:
+            x, z, *_ = street.at(s + rng.uniform(-0.7, 0.7), off + 2.2 * size + rng.uniform(-0.5, 1.1))
+            if rng.random() >= bare:
+                if others and rng.random() < share:
+                    kind, _, own = rng.choice(others).partition('@')
+                    plant(kind, x, z, size * float(own or 1) * rng.uniform(0.9, 1.15), 0.5, rng.choice({'gold': LIGHT, 'pale': PALE}.get(kind, AMONG)), rng.uniform(0.95, 1.2), spacing=0.25)
+                else:
+                    plant('clump', x, z, size * rng.uniform(0.82, 1.15), 0.5, rng.choice(tints), rng.uniform(0.85, 1.3), spacing=0.3)
+            if rng.random() < low:
+                x, z, *_ = street.at(s + every * 0.5 + rng.uniform(-0.8, 0.8), off + rng.uniform(-0.2, 0.9))
+                plant('thicket', x, z, rng.uniform(0.7, 1.05), 0.4, rng.choice(hem), rng.uniform(0.5, 0.8), spacing=0.25)
+            s += every * rng.uniform(0.86, 1.14)
+        for k in range(back):
+            s = s0 + rng.uniform(2, 6)
+            while s < s1:
+                x, z, *_ = street.at(s, off + 8.5 * size + k * 8 + rng.uniform(-1.2, 1.2))
+                plant('grove', x, z, size * rng.uniform(0.95, 1.2), 1.0, rng.choice(CROWNS), rng.uniform(1.0, 1.25), spacing=0.2)
+                s += rng.uniform(7.5, 10.5)
+
+    def markers(self, street, *ranges, every=50, off=6.5):
+        """White posts with a red band beside a carriageway."""
+        for s0, s1 in ranges:
+            for s in np.arange(s0 + every / 2, s1, every):
+                x, z, ux, uz = street.at(s, off)
+                if not self.open.contains(Point(x, z)) and self.asphalt.distance(Point(x, z)) > 0.5 and self.scene.taken.free(Point(x, z), 0.1):
+                    self.scene.put('delineator', x, z, math.atan2(-ux, -uz))
 
     def tufts(self, street, s0, s1, near=1.6, far=6.0, every=2.4, kinds=('grass',), tints=('cdb878', 'b9b068', '9aa85a', 'd8c48c')):
         """Uncut grass that stands up beside the road; only drawn close by."""
@@ -225,26 +288,53 @@ class Roadside(Quarter):
     # -- what stands beside or above the road ---------------------------------------------------------
 
     def signs(self, *wanted):
-        """Signs and billboards that face the traffic: (kind, carriageway, metres along it, metres off its axis, turn in degrees)."""
+        """Signs and billboards that face the traffic: (kind, carriageway, metres along it, metres off its axis, turn in degrees);
+        'sign_east@1.4' is larger than usual."""
         for kind, street, s, off, *turn in wanted:
+            kind, _, size = kind.partition('@')
             room = 3.0 if kind.startswith('billboard') else 0.7
             for shift in (0, -6, 6, -12, 12, -18, 18, -24, 24):          # another road may be in the way
                 x, z, ux, uz = street.at(s + shift, off)
                 if self.asphalt.distance(Point(x, z)) > room:
                     break
-            self.scene.put(kind, x, z, math.atan2(-ux, -uz) + math.radians(turn[0] if turn else 0))
+            self.scene.put(kind, x, z, math.atan2(-ux, -uz) + math.radians(turn[0] if turn else 0), float(size or 1))
             self.scene.taken.add(Point(x, z).buffer(0.5))
 
-    def gantry(self, street, s, boards, near=-5.9, far=6.9):
+    def hatch(self, shape, tip, end, every=2.3, wide=0.95, line=0.2):
+        """White chevrons on asphalt that nobody should drive over, with a line around them. They point at `tip`, where the lanes part."""
+        m = self.model('road paint', 'paint')
+        n = math.dist(tip, end)
+        ux, uz = (end[0] - tip[0]) / n, (end[1] - tip[1]) / n
+        stripes = []
+        for k in range(int(n / every) + 12):
+            x, z = tip[0] + ux * k * every, tip[1] + uz * k * every
+            for side in (-1, 1):
+                dx, dz = (ux - uz * side) * 20, (uz + ux * side) * 20
+                stripes.append(Polygon([(x, z), (x + dx, z + dz), (x + dx + ux * wide, z + dz + uz * wide), (x + ux * wide, z + uz * wide)]))
+        for part in shapely.get_parts(shape):
+            inside = part.buffer(-line)
+            self.scene.pave(m, part.difference(inside).union(inside.intersection(unary_union(stripes))), 'Plain:e6e6e2', 0.075)
+
+    def arrows(self, street, off, *wanted):
+        """Arrows on a lane: metres along the street and 's' straight on, 'r' to the right or 'l' to the left."""
+        m = self.model('road paint', 'paint')
+        straight = [[(0, -0.09), (3.6, -0.09), (3.6, 0.09), (0, 0.09)], [(3.5, -0.42), (5.4, 0.0), (3.5, 0.42)]]
+        bent = [[(0, -0.09), (3.0, -0.09), (3.0, 0.09), (0, 0.09)], [(2.75, -0.09), (3.95, 0.62), (3.75, 0.86), (2.95, 0.4), (2.75, 0.09)], [(3.0, 1.0), (4.5, 1.45), (4.45, 0.15)]]
+        for s, kind in wanted:
+            for ring in straight if kind == 's' else bent:
+                points = [street.at(s + along, off + (-side if kind == 'l' else side))[:2] for along, side in ring]
+                self.scene.pave(m, Polygon(points), 'Plain:e6e6e2', 0.075)
+
+    def gantry(self, street, s, boards, near=-5.9, far=6.9, arm=False):
         """A steel gantry over one carriageway with boards: (picture, metres off the axis, width, height).
 
-        Where the median has no room for a post, the gantry only stands on its outer one."""
+        With `arm`, or where the median has no room for a post, the gantry only stands on its outer one."""
         m = self.model('gantry')
         x, z, ux, uz = street.at(s)
         y = self.land.height(x, z)
         m.place(x, y, z, math.atan2(-ux, -uz))
         m.paint('Plain', 'a3a9ac')
-        posts = [off for off in (near, far) if self.asphalt.distance(Point(street.at(s, off)[:2])) > 0.35]
+        posts = [off for off in ((far,) if arm else (near, far)) if self.asphalt.distance(Point(street.at(s, off)[:2])) > 0.35]
         for off in posts:
             foot = self.land.height(*street.at(s, off)[:2]) - y
             m.box(off - 0.16, foot - 0.3, -0.16, off + 0.16, 7.5, 0.16)
@@ -263,9 +353,7 @@ class Roadside(Quarter):
         for off in posts:
             px, pz, *_ = street.at(s, off)
             self.scene.fences.boxes.append((px - 0.2, pz, px + 0.2, pz, 7.0))
-
-
-# Tints for the crowns of a wood, from green over olive to straw and rust.
+            self.scene.taken.add(Point(px, pz).buffer(0.8))
 
 
 def canopy(m, land, outline, high, fascia, stripe, pillars):

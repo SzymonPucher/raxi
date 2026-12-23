@@ -20,12 +20,12 @@ from houses import look
 from mesh import mix, scale
 from pictures import CUTOUTS
 
-STRETCHED = {'Guardrail'}          # pictures that always show their whole height
+STRETCHED = {'Guardrail', 'Cushions'}          # pictures that always show their whole height
 
 
 def parse(text):
     style = dict(word.split('=', 1) for word in text.split())
-    for key in ('high', 'low', 'step', 'wide', 'tall', 'gate_high', 'foot'):
+    for key in ('high', 'low', 'step', 'wide', 'tall', 'gate_high', 'foot', 'base_wide'):
         if key in style:
             style[key] = float(style[key])
     return style
@@ -132,7 +132,7 @@ class Fence:
         if 'base' in style and low:
             m.paint(*look(style['base']))
             for piece in pieces(self.land, LineString(parts)):
-                bar(m, piece, -0.35, low, style.get('base_wide', 0.24) if isinstance(style.get('base_wide'), float) else 0.24, shades=[0.8, 0.8, 1, 1])
+                bar(m, piece, -0.35, low, style.get('base_wide', 0.24), shades=[0.8, 0.8, 1, 1])
         for a, b in zip(parts, parts[1:]):
             n = math.dist(a, b)
             if n < 0.3:
@@ -279,3 +279,29 @@ class Fence:
                     x, z = p.x - uz * out, p.y + ux * out
                     m.tuft((x, self.land.height(p.x, p.y) + y, z), (ux, uz) if out > 0 else (-ux, -uz), rng.uniform(0.95, 1.35), rng.uniform(0, 6.28), 0.72 + 0.4 * y / high)
                     y += rng.uniform(0.5, 0.7)
+
+    def hang(self, m, line, colours, top, rng, out, share):
+        """Creeper that hangs over the top of a wall like a curtain with an uneven edge. It covers about `share` of the wall."""
+        turn, tone = rng.uniform(0, 6.28), {}
+
+        def depth(s):
+            return top * min(1.0, share * 1.15 + 0.32 * math.sin(s * 0.23 + turn) + 0.22 * math.sin(s * 0.91 + turn * 2))
+
+        def colour(s):
+            a, t = int(s // 5), s / 5 % 1
+            pair = [tone.setdefault(k, rng.choice(colours)) for k in (a, a + 1)]
+            return tuple(int(mix(*pair, t)[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        m.paint('Creeper')
+        for ax, az, ay, bx, bz, by, n, at in pieces(self.land, line):
+            count = max(1, round(n / 2.0))
+            for k in range(count):
+                ends = []
+                for t in (k / count, (k + 1) / count):
+                    s = at + n * t
+                    ends.append((ax + (bx - ax) * t - (bz - az) / n * out, ay + (by - ay) * t, az + (bz - az) * t + (bx - ax) / n * out, max(0.35, depth(s)), colour(s), s / 4.0))
+                p, q = ends
+                if max(p[3], q[3]) < top * 0.2:
+                    continue
+                shift = math.floor(p[5])
+                m.face([(p[0], p[1] + top - p[3], p[2]), (q[0], q[1] + top - q[3], q[2]), (q[0], q[1] + top + 0.3, q[2]), (p[0], p[1] + top + 0.3, p[2])],
+                       [(p[5] - shift, 1.0), (q[5] - shift, 1.0), (q[5] - shift, 0.0), (p[5] - shift, 0.0)], [tuple(c * k for c in e[4]) for e, k in ((p, 0.8), (q, 0.8), (q, 1.05), (p, 1.05))])

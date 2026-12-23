@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MapDefinition } from './mapData';
+import { isTwoLaneCarriageway } from './RoadGraph';
 
 const GLSL_SHARED_ROAD_HELPERS = `
 float roadHash(vec2 p) {
@@ -39,6 +40,11 @@ vec3 baseAsphaltColor(vec2 worldXZ) {
 // Old asphalt, bleached by the sun
 vec3 wornAsphaltColor(vec2 worldXZ) {
   return vec3(0.345, 0.338, 0.318) + roadGrain(worldXZ) * 0.7;
+}
+
+// age 0 is fresh and dark, 1 that of the old residential streets
+vec3 asphaltColor(vec2 worldXZ, float age) {
+  return mix(baseAsphaltColor(worldXZ), wornAsphaltColor(worldXZ), age);
 }
 
 vec3 evalSidewalkColor(vec2 worldXZ, float distFromCurb, float curbW, float distAlong, float styleCode) {
@@ -103,6 +109,8 @@ vec3 evalSidewalkColor(vec2 worldXZ, float distFromCurb, float curbW, float dist
 
 /** Residential streets with old, pale asphalt and no painted lines. */
 const WORN_STREETS = new Set(['ul. Stolarska', 'ul. Henryka Dąbrowskiego', 'ul. Stefana Okrzei', 'ul. Krótka', 'ul. Kwietna']);
+/** How much of that paleness the main roads of Mikołów have */
+const MAIN_ROAD_AGE = 0.45;
 
 /**
  * Creates a MeshLambertMaterial upgraded via onBeforeCompile with an analytic,
@@ -177,7 +185,7 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
           }
 
           // Base dark asphalt matching intersection hubs seamlessly in world space
-          vec3 asphaltCol = lanes < -1.5 ? wornAsphaltColor(vWorldXZ) : baseAsphaltColor(vWorldXZ);
+          vec3 asphaltCol = asphaltColor(vWorldXZ, lanes < -1.5 ? 1.0 : lanes > 2.5 ? ${MAIN_ROAD_AGE} : 0.0);
           float wear = aaBand(absLat, halfW * 0.5, halfW * 0.22);
           asphaltCol -= wear * 0.014;
 
@@ -235,15 +243,16 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
 
               if (lanes > -0.5) {
                 if (roadW >= 7.5) {
-                  float outerLine = aaBand(absLat, halfW - 0.32, 0.075) * inLaneZone;
-                  col = mix(col, vec3(0.91, 0.93, 0.95), outerLine * 0.9);
+                  // Main roads have a paved shoulder outside a wide line.
+                  float outerLine = lanes > 2.5 ? aaBand(absLat, halfW - 1.0, 0.11) : aaBand(absLat, halfW - 0.32, 0.075);
+                  col = mix(col, vec3(0.91, 0.93, 0.95), outerLine * inLaneZone * 0.9);
                 }
 
                 if (lanes > 2.5) {
                   // 1-way 2-lane carriageway: single dashed white lane divider down the center
-                  float dashPhase = fract(distStart / 8.0);
-                  float dashMask = aaRange(dashPhase, 0.15, 0.55);
-                  float laneLine = aaBand(lat, 0.0, 0.07) * dashMask * inLaneZone;
+                  float dashPhase = fract(distStart / 9.0);
+                  float dashMask = aaRange(dashPhase, 0.15, 0.6);
+                  float laneLine = aaBand(lat, 0.0, 0.08) * dashMask * inLaneZone;
                   col = mix(col, vec3(0.91, 0.93, 0.95), laneLine * 0.92);
                 } else if (lanes > 1.5) {
                   // 2-way 2-lane-per-dir avenue/highway: double solid white centerline + dashed lane dividers
@@ -303,14 +312,14 @@ function createIntersectionAsphaltMaterial(): THREE.MeshLambertMaterial {
       .replace(
         '#include <common>',
         `#include <common>
-        attribute float aWorn;
-        varying float vWorn;
+        attribute float aAge;
+        varying float vAge;
         varying vec2 vWorldXZ;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vWorn = aWorn;
+        vAge = aAge;
         vWorldXZ = (modelMatrix * vec4(position, 1.0)).xz;`
       );
 
@@ -318,14 +327,14 @@ function createIntersectionAsphaltMaterial(): THREE.MeshLambertMaterial {
       .replace(
         '#include <common>',
         `#include <common>
-        varying float vWorn;
+        varying float vAge;
         varying vec2 vWorldXZ;
         ${GLSL_SHARED_ROAD_HELPERS}`
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        diffuseColor.rgb = vWorn > 0.5 ? wornAsphaltColor(vWorldXZ) : baseAsphaltColor(vWorldXZ);`
+        diffuseColor.rgb = asphaltColor(vWorldXZ, vAge);`
       );
   };
 
@@ -577,6 +586,9 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const rynekZ = townhall ? townhall.z - 25 : 0;
 
   const isWorn = (edge: (typeof map.graph.edges)[number]): boolean => isMikolow && WORN_STREETS.has(edge.name ?? '');
+  /** How bleached the asphalt of a road is, from 0 to 1 */
+  const ageOf = (edge: (typeof map.graph.edges)[number]): number =>
+    isWorn(edge) ? 1 : isMikolow && isTwoLaneCarriageway(edge) ? MAIN_ROAD_AGE : 0;
 
   const computeStyleCode = (
     edge: (typeof map.graph.edges)[number],
@@ -602,9 +614,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const getLanesMode = (edge: (typeof map.graph.edges)[number]): number => {
     if (!isMikolow) return edge.lanesPerDir;
     if (isWorn(edge)) return -2.0;
-    if (edge.isOneWay) {
-      return edge.lanesPerDir >= 2 ? 3.0 : 0.0;
-    }
+    if (edge.isOneWay) return isTwoLaneCarriageway(edge) ? 3.0 : 0.0;
     return edge.lanesPerDir;
   };
 
@@ -916,7 +926,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const CROWDED = 14;
 
   /** Ground beside such short links that is asphalt instead of sidewalk, because a side road joins there */
-  const wideAsphalt = new Map<string, { corners: Array<[number, number]>; isWorn: boolean }>();
+  const wideAsphalt = new Map<string, { corners: Array<[number, number]>; age: number }>();
 
   /** Width of the sidewalks on both sides of a road, seen from its start */
   const sidewalksOf = (e: (typeof map.graph.edges)[number]): { left: number; right: number } => {
@@ -937,7 +947,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       if (!onAsphalt(...at(0.5, half + width * 0.5), 0.3)) return false;
       wideAsphalt.set(e.id + side, {
         corners: [at(0, half - 0.3), at(1, half - 0.3), at(1, half + width), at(0, half + width)],
-        isWorn: isWorn(e),
+        age: ageOf(e),
       });
       return true;
     };
@@ -1526,8 +1536,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
 
   // --- 2. Non-Overlapping Intersection Elements (Bend Bridges, Asphalt Hubs, Outward Curb Fillets, Cul-de-sacs) ---
   const hubPos: number[] = [];
-  /** From which junction point on the asphalt is worn (1) or not (0) */
-  const hubLooks: Array<[number, number]> = [];
+  /** From which junction point on the asphalt has which age */
+  const hubAges: Array<[number, number]> = [];
   const hubIdx: number[] = [];
   const filletPos: number[] = [];
   const filletStyle: number[] = [];
@@ -1540,8 +1550,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     pushUpTri(hubIdx, hubPos, base, base + 1, base + 2);
     pushUpTri(hubIdx, hubPos, base, base + 2, base + 3);
   };
-  for (const { corners, isWorn: worn } of wideAsphalt.values()) {
-    hubLooks.push([hubPos.length / 3, worn ? 1 : 0]);
+  for (const { corners, age } of wideAsphalt.values()) {
+    hubAges.push([hubPos.length / 3, age]);
     pushAsphalt(corners);
   }
 
@@ -1549,8 +1559,9 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     if (roundaboutNodeIds.has(node.id)) continue;
     const arms = nodeArms.get(node.id) ?? [];
     if (arms.length === 0) continue;
-    // A junction is worn where a worn street passes through it or ends without another
-    hubLooks.push([hubPos.length / 3, arms.filter((arm) => isWorn(arm.edge)).length >= Math.min(2, arms.length) ? 1 : 0]);
+    // A junction looks like the street that passes through it, or like the one that ends there
+    const ages = arms.map((arm) => ageOf(arm.edge)).sort((p, q) => q - p);
+    hubAges.push([hubPos.length / 3, ages[Math.min(1, ages.length - 1)]]);
 
     if (arms.length === 1) {
       // Dead-End / Cul-de-sac Cap
@@ -1889,7 +1900,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     return a;
   };
 
-  hubLooks.push([hubPos.length / 3, 0]);
+  hubAges.push([hubPos.length / 3, 0]);
 
   for (const rb of roundaboutInfos) {
     interface RbApproach {
@@ -2228,9 +2239,9 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   if (hubPos.length > 0) {
     const hubGeo = new THREE.BufferGeometry();
     hubGeo.setAttribute('position', new THREE.Float32BufferAttribute(hubPos, 3));
-    const hubWorn = new Float32Array(hubPos.length / 3);
-    hubLooks.forEach(([from, worn], k) => hubWorn.fill(worn, from, hubLooks[k + 1]?.[0]));
-    hubGeo.setAttribute('aWorn', new THREE.BufferAttribute(hubWorn, 1));
+    const ages = new Float32Array(hubPos.length / 3);
+    hubAges.forEach(([from, age], k) => ages.fill(age, from, hubAges[k + 1]?.[0]));
+    hubGeo.setAttribute('aAge', new THREE.BufferAttribute(ages, 1));
     hubGeo.setIndex(hubIdx);
     hubGeo.computeVertexNormals();
     const hubMesh = new THREE.Mesh(hubGeo, createIntersectionAsphaltMaterial());
@@ -2315,6 +2326,20 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const bridges = map.railwayBridges ?? [];
     const insideBridge = (wx: number, wz: number): boolean =>
       bridges.some((b) => Math.hypot(wx - b.x, wz - b.z) < b.spanLength * 0.52);
+    /** The ground, or the embankment where the line lies on one */
+    const railbed = (x: number, z: number): number => {
+      let y = hm.sample(x, z);
+      for (const stretch of map.raisedRails ?? []) {
+        for (let i = 1; i < stretch.length; i++) {
+          const [ax, ay, az] = stretch[i - 1];
+          const [bx, by, bz] = stretch[i];
+          const t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2);
+          const isBeside = t >= 0 && t <= 1 && Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z) < 5;
+          if (isBeside) y = Math.max(y, ay + (by - ay) * t);
+        }
+      }
+      return y;
+    };
 
     for (const line of map.railLines) {
       const pts = line.points;
@@ -2348,7 +2373,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
             for (const lat of [-halfBallast, 0, halfBallast]) {
               const vx = cx + rx * lat;
               const vz = cz + rz * lat;
-              railPos.push(vx, hm.sample(vx, vz) + railLift, vz);
+              railPos.push(vx, railbed(vx, vz) + railLift, vz);
               railUV.push(lat, distAlong);
             }
           }

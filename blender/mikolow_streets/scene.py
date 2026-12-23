@@ -73,15 +73,15 @@ class Scene:
         y = self.land.height(x, z) + lift if y is None else y
         self.copies.append((self.street, name, x, y, z, yaw, scale, tall, tint))
 
-    def plant(self, name, x, z, scale=1.0, gap=0.8, tint=None, tall=1.0, spacing=None, seed=None, force=False):
-        """Plants something unless it would stand on a road, a drive, in a wall or in another crown."""
+    def plant(self, name, x, z, scale=1.0, gap=0.8, tint=None, tall=1.0, spacing=None, seed=None, force=False, crowded=False):
+        """Plants something unless it would stand on a road, a drive, in a wall or, if it is not `crowded`, in another crown."""
         p = Point(x, z)
-        width = {'maple': 3.4, 'gold': 3.4, 'rust': 3.2, 'grove': 6.0, 'oak': 3.8, 'ash': 2.8, 'willow': 4.0, 'spruce': 2.3, 'fir': 1.6, 'pine': 1.8, 'birch': 1.7, 'acacia': 2.0,
-                 'column': 1.1, 'fruit': 1.7, 'young': 0.9, 'thicket': 1.7}.get(name, 0.6) * scale
+        width = {'maple': 3.4, 'gold': 3.4, 'rust': 3.2, 'grove': 6.0, 'oak': 3.8, 'ash': 2.8, 'pale': 3.0, 'willow': 4.0, 'spruce': 2.3, 'fir': 1.6, 'pine': 1.8, 'birch': 1.7, 'acacia': 2.0,
+                 'column': 1.1, 'fruit': 1.7, 'young': 0.9, 'thicket': 1.7, 'clump': 2.9}.get(name, 0.6) * scale
         if not force:
             if self.road.intersects(p.buffer(gap)) or self.land.keep_clear.intersects(p.buffer(0.6)) or not self.taken.free(p, gap):
                 return False
-            if not self.crowns.free(p, width * (0.75 if spacing is None else spacing)):
+            if not crowded and not self.crowns.free(p, width * (0.75 if spacing is None else spacing)):
                 return False
         self.crowns.add(p.buffer(width * 0.55, quad_segs=3))
         r = random.Random(f'{name}{x:.1f}{z:.1f}{seed}')
