@@ -371,19 +371,28 @@ def frequent_flyer():
 
 def drift_king():
     p = Part('drift_king')
+
+    def arch(y):
+        """How far back the lip of the front wheel arch reaches at this height."""
+        return -WHEEL_Z + math.sqrt(max(0.0, 0.43 ** 2 - (y - 0.34) ** 2))
+
+    # Hot-rod flames that pour out of the front wheel arches: (height at the arch, height of the tip, length, bend)
+    tongues = [(0.29, 0.235, 0.75, 0.02), (0.41, 0.345, 1.3, -0.05), (0.53, 0.53, 1.85, 0.05), (0.645, 0.665, 1.25, -0.045),
+               (0.745, 0.83, 1.8, 0.035)]
+    layers = [('DarkRed', 1.0, 1.0, 0.01), ('Red', 0.8, 0.9, 0.013), ('Orange', 0.52, 0.68, 0.016), ('Ivory', 0.25, 0.44, 0.019)]
     with p.both_sides():
-        # Hot-rod flames that lick back from the front wheels; each tongue is (start height, end height, length, width)
-        tongues = [(0.80, 0.86, 1.35, 0.1), (0.66, 0.74, 1.75, 0.115), (0.52, 0.5, 1.5, 0.115), (0.4, 0.36, 1.1, 0.1), (0.3, 0.27, 0.65, 0.07)]
-        for layer, (mat, grow, off) in enumerate((('Red', 1.0, 0.012), ('Orange', 0.72, 0.017), ('Yellow', 0.42, 0.022))):
-            for i, (y0, y1, length, w) in enumerate(tongues):
-                z0 = -0.93 - 0.03 * (i % 2)
-                w2, length2 = w * grow, length * (0.55 + 0.45 * grow)
-                sway = 0.05 * math.sin(i * 2.4)
-                low = [(1.1, y0 - w2, z0), (1.1, y0 - w2 * 0.9 + sway, z0 + length2 * 0.35), (1.1, lerp(y0, y1, 0.8) - w2 * 0.35, z0 + length2 * 0.7),
-                       (1.1, y1 + 0.02, z0 + length2)]
-                high = [(1.1, y0 + w2, z0), (1.1, y0 + w2 * 0.75 + sway, z0 + length2 * 0.35), (1.1, lerp(y0, y1, 0.8) + w2 * 0.2, z0 + length2 * 0.7),
-                        (1.1, y1 + 0.025, z0 + length2)]
-                p.blade('taxi', low, high, (-1, 0, 0), mat, off=off - 0.0061, nu=9, nv=2, mirror=False)
+        for mat, broad, reach, off in layers:
+            for y0, y1, length, bend in tongues:
+                low, high = [], []
+                for t, width in ((0.0, 1.0), (0.12, 0.93), (0.3, 0.62), (0.6, 0.34), (1.0, 0.03)):
+                    # The tongues run into each other at the arch and part further back
+                    half = 0.074 * width * (broad if t > 0 else lerp(1.0, broad, 0.45))
+                    along = t * reach  # so that the inner layers follow the same line
+                    y = lerp(y0, y1, along) + bend * math.sin(along * math.pi * 1.6)
+                    for edge, s in ((low, -1), (high, 1)):
+                        yy = y + s * half
+                        edge.append((1.1, yy, lerp(arch(yy), arch(y0) + length * reach, t)))
+                p.blade('taxi', low, high, (-1, 0, 0), mat, off=off, nu=12, nv=1, mirror=False)
     return [p.done(shade=0.0)]
 
 

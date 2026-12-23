@@ -3,10 +3,30 @@ import { Sway } from './Sway';
 
 const ROWS = 10;
 const COLUMNS = 9;
-const LENGTH = 1.12;
+const LENGTH = 0.95;
 /** Between the two clasps at the back of the roof */
 const TOP = { y: 1.425, z: 1.38, halfWidth: 0.5 };
-const HEM_HALF_WIDTH = 0.68;
+const HEM_HALF_WIDTH = 0.66;
+/** The taxi from the roof over the rear window to the boot lid, [z, y] along its middle */
+const BODYWORK = [
+  [1.3, 1.411],
+  [1.48, 1.361],
+  [1.75, 1.247],
+  [2.02, 1.11],
+  [2.36, 1.112],
+  [2.45, 0.75],
+];
+
+/** How high the cloth has to stay at this place so that it does not sink into the car. */
+function bodyworkHeight(x: number, z: number): number {
+  const i = BODYWORK.findIndex(([end]) => z < end);
+  if (i <= 0) return i === 0 ? BODYWORK[0][1] : 0;
+  const [z0, y0] = BODYWORK[i - 1];
+  const [z1, y1] = BODYWORK[i];
+  const middle = y0 + ((y1 - y0) * (z - z0)) / (z1 - z0);
+  // Roof and window fall off towards the sides, the boot is flat
+  return middle - (z < 2.02 ? 0.15 * x * x : 0);
+}
 
 /** Hero red with a golden hem and a bolt of lightning in a circle. */
 function createPattern(): THREE.DataTexture {
@@ -102,12 +122,14 @@ export class Cape {
         const u = (column / (COLUMNS - 1)) * 2 - 1;
         const fold = Math.sin(u * 7 + time * 0.35 + t * 2) * (0.012 + 0.035 * wind) * t;
         const curl = u * u * 0.09 * wind * t;
-        position.setXYZ(row * COLUMNS + column, u * half + aside, y + fold - curl, z);
+        const x = u * half + aside;
+        const height = Math.max(y + fold - curl, bodyworkHeight(x, z) + 0.02);
+        position.setXYZ(row * COLUMNS + column, x, height, z);
       }
-      // Down the rear window and onto the boot, or up and away in the wind
-      const lying = t < 0.6 ? -0.46 : -0.02;
-      const flying = 0.6 - t * 0.42;
-      const wave = Math.sin(time - row * 0.95) * (0.02 + 0.42 * wind) * Math.min(1, t * 1.6 + 0.12);
+      // Down the rear window and onto the boot, or streaming out behind the roof
+      const lying = t < 0.75 ? -0.46 : -0.02;
+      const flying = 0.22 - t * 0.5;
+      const wave = Math.sin(time - row * 0.95) * (0.02 + 0.36 * wind) * Math.min(1, t * 1.6 + 0.12);
       const angle = lying + (flying - lying) * Math.min(1, wind * 1.25) + wave;
       y += Math.sin(angle) * step;
       z += Math.cos(angle) * step;

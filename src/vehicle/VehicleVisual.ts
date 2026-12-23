@@ -12,10 +12,12 @@ const BLINKER_OFF = 0x6f6a66;
 
 /** Monster Raxi: how far the body rises, how much further out the wheels stand and their radius */
 const MONSTER = { lift: 0.98, wider: 0.27, wheelRadius: 0.78 };
+/** How much higher the body stands on its new legs, so that they show in the wheel arches */
+const STANCE: Record<string, number> = { moon_springs: 0.15, hydraulics: 0.07 };
 /** Height above the road that the taxi turns around in a barrel roll */
 const ROLL_AXIS = 0.75;
-/** Height above the road where rams and springs meet the body */
-const STRUT_TOP = 0.98;
+/** Height above the road where rams and springs meet the body, just below the bonnet */
+const STRUT_TOP = 0.9;
 const STEP = 1 / 60;
 
 function createTaxiStripeTexture(): THREE.CanvasTexture {
@@ -157,6 +159,7 @@ export class VehicleVisual {
   /** Leans with the body; its origin is the point on the road below the taxi */
   private readonly frame = new THREE.Group();
   private readonly rise = new Swing(1.9, 0.32);
+  private readonly stance = new Swing(1.6, 0.25);
 
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
@@ -331,6 +334,12 @@ export class VehicleVisual {
     this.car.position.y += Math.sin(Math.PI * progress) * (0.25 + this.parts.loadHeight * 0.6);
   }
 
+  private stanceOn({ powers }: PartsState): number {
+    let height = 0;
+    for (const id in STANCE) if (powers.has(id)) height = Math.max(height, STANCE[id]);
+    return height;
+  }
+
   update(alpha: number, dt: number, state: PartsState): void {
     const { vehicle } = this;
     vehicle.getInterpolatedTransform(alpha, this.tmpPos, this.tmpQuat);
@@ -346,7 +355,8 @@ export class VehicleVisual {
     this.bodyTiltGroup.rotation.z = vehicle.visualRoll * (1 + big * 0.8);
     this.bodyTiltGroup.rotation.x = vehicle.visualPitch * (1 + big * 0.8);
     // Extra squat while in Drift Mode
-    this.bodyTiltGroup.position.y = -vehicle.driftBlend * 0.055 + big * MONSTER.lift;
+    this.bodyTiltGroup.position.y =
+      -vehicle.driftBlend * 0.055 + big * MONSTER.lift + this.stance.update(dt, this.stanceOn(state));
 
     const { suspensionRestLength: rest, wheelRadius } = vehicle.vehicleStats.config;
     const bigWheel = MONSTER.wheelRadius - wheelRadius;
