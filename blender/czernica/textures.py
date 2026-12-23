@@ -25,7 +25,7 @@ SURFACES = {
     'WhiteStone': 2.4, 'Concrete': 3.0, 'Boards': 1.4, 'Asphalt': 6.0, 'Pavers': 1.6, 'Gravel': 3.0, 'Setts': 1.6,
     'Grass': 5.0, 'Soil': 5.0, 'Bark': 1.2, 'Corrugated': 1.2, 'Ballast': 2.5, 'SplitStone': 2.0, 'Gabion': 1.4,
     'Foliage': 1.8, 'FencePanel': 2.0, 'Slabs': 2.0, 'Glass': 1.0, 'Sleepers': 2.4, 'GridPavers': 1.6,
-    'Cloth': 1.6,
+    'Cloth': 1.6, 'LimeBrick': 1.5, 'RockFace': 2.0,
 }
 CUTOUTS = {      # the two kinds of wire come first: the game draws them differently far away
     'ChainLink': 0.5, 'WeldedMesh': 1.0, 'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0,
@@ -106,6 +106,7 @@ def stones(count, seed, joint, contrast, warm=0.0, stretch=1.0):
 
 
 def surfaces():
+    global rng
     s = {}
     s['Plain'] = np.ones((SIZE, SIZE))
     s['Plaster'] = 1 + noise(0.16) * 0.05 + noise(0.03) * 0.03 + noise(0.05, (1, 0.12)) * 0.045 + grain(0.022)
@@ -116,9 +117,9 @@ def surfaces():
     s['RoofTile'] = tint(wave * lip * tone + noise(0.2) * 0.07 + grain(0.02), noise(0.12) * 0.1)
     # Pressed metal tiles: waves lit from one side, and the lip of every course follows them.
     fx, fy = (xx * 10) % 1, (yy * 6) % 1
-    wave = 1 + 0.15 * np.sin(2 * np.pi * fx) + 0.12 * np.exp(-((fx - 0.27) / 0.1) ** 2)
+    wave = 1 + 0.25 * np.sin(2 * np.pi * fx) + 0.15 * np.exp(-((fx - 0.27) / 0.1) ** 2)
     lip = 0.915 - 0.05 * np.cos(2 * np.pi * (fx - 0.27))
-    s['RoofSheet'] = wave * np.where(fy > lip, 0.55, np.where(fy > lip - 0.06, 1.1, 1.0)) * (0.94 + 0.09 * fy) + noise(0.3) * 0.04
+    s['RoofSheet'] = wave * np.where(fy > lip, 0.66, np.where(fy > lip - 0.06, 1.1, 1.0)) * (0.94 + 0.09 * fy) + noise(0.3) * 0.04
     fx = (xx * 4) % 1
     s['Seam'] = 1 + noise(0.3) * 0.05 + np.where(fx < 0.035, 0.32, 0) - np.where((fx > 0.035) & (fx < 0.085), 0.35, 0)
     s['Felt'] = 1 + noise(0.12) * 0.09 + grain(0.05) - np.where((yy * 4) % 1 < 0.02, 0.18, 0)
@@ -169,6 +170,14 @@ def surfaces():
     # Woven sheet over a tunnel greenhouse; the game lets daylight shine through it.
     weave = np.sin(xx * 2 * np.pi * 64) * np.sin(yy * 2 * np.pi * 64)
     s['Cloth'] = 1 + weave * 0.03 + noise(0.22) * 0.05 + noise(0.07, (1, 0.25)) * 0.035
+    # Later additions draw from numbers of their own, so that the pictures above stay as they are.
+    kept, rng = rng, np.random.default_rng(55004)
+    tone, face, *_ = cells(6, 20, 0.5, 0.045, 0.1, 0.33)
+    s['LimeBrick'] = tint(tone * (0.7 + 0.3 * face) + noise(0.15) * 0.12 + noise(0.03) * 0.06 + grain(0.04), noise(0.1) * 0.12)
+    # Blocks with a hewn face, lit from above.
+    tone, face, _, fy = cells(8, 12, 0.5, 0.06, 0.1, 0.7)
+    s['RockFace'] = tone * (0.55 + 0.45 * face) * (1.14 - 0.26 * fy) + (noise(0.025) * 0.2 + noise(0.06) * 0.12) * face + grain(0.04)
+    rng = kept
     return s
 
 

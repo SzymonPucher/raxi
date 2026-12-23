@@ -70,7 +70,7 @@ python build_town.py    # streets, houses, placements and the driving graph (abo
 ```
 - `map_data.json` holds the streets, buildings, addresses and terrain (`fetch_map_data.py` downloads them again); `corrections.py` adds what has been built or pulled down since.
 - `survey.json` and the tables in `houses.py` hold what was seen in the streets: wall and roof colours, storeys, roof shapes and trees.
-- Two addresses are modelled whole, down to fences, paving and plants: Jana Pawła II 3 (`place_house.py`) and Centrum Ogrodnicze at Główna 2 (`place_garden_centre.py`). To add another, write a `place_*.py` with the tools in `placekit.py` and import it in `places.py`.
+- Three addresses are modelled whole, down to fences, paving and plants: Jana Pawła II 3 (`place_house.py`), Wrocławska 96 (`place_wroclawska.py`) and Centrum Ogrodnicze at Główna 2 (`place_garden_centre.py`). To add another, write a `place_*.py` with the tools in `placekit.py` and import it in `places.py`.
 - `node scripts/town-shots.mjs http://localhost:4173/ shots all` takes pictures from fixed viewpoints, to compare with the real streets.
 
 ### Performance benchmarks

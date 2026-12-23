@@ -64,12 +64,12 @@ PLACES = [
     ('stadion', 'Stadion w Czernicy', 'stadium', (600.0, -105.0), 'Wojska Polskiego', 4),
     ('swietlica', 'Świetlica i OSP Czernica', 'hall', (77.0, 239.0), 'Odrzańska', 7),
     ('osiedle', 'Osiedle przy Wojska Polskiego', 'block_estate', (385.0, 20.0), 'Wojska Polskiego', 15),
-    ('barn', 'Stara stodoła', 'hall', (-5.7, 168.6), 'Wrocławska', 9),
+    ('barn', 'Stara stodoła', 'hall', (-41.9, 152.2), 'Wrocławska', 7),
     ('centrum_ogrodnicze', 'Centrum Ogrodnicze, Główna 2', 'retail_center', (-1378.0, -567.5), 'Główna', 5),
     ('swietlica_jeszkowice', 'Świetlica w Jeszkowicach', 'hall', (-1333.0, -946.0), 'Główna', 6),
 ]
 # Addresses that always have a passenger spot; the others are drawn from the whole village.
-ALWAYS = {('Jana Pawła II', '3'), ('Truskawkowa', '8')}
+ALWAYS = {('Jana Pawła II', '3'), ('Truskawkowa', '8'), ('Wrocławska', '96')}
 # Workshops of the village, each with a bay to drive into: name, (x, z) wanted, street.
 GARAGES = [
     ('garage_wroclawska', 'Auto Naprawa, Wrocławska', (-92, 84), 'Wrocławska'),
@@ -173,8 +173,10 @@ def clear_spot(wanted, half_w, half_d, yaw, blocked, reach=60, way=None):
     raise ValueError(f'no free place near {wanted}')
 
 
-def ground_picture(streets, ground, data, height=2048):
-    """Paints the open ground from the satellite classes, softened, with worn verges."""
+def ground_picture(streets, ground, data, lawns, height=2048):
+    """Paints the open ground from the satellite classes, softened, with worn verges.
+
+    `lawns` are areas whose colour is known better: (polygon, colour)."""
     k = height / (Z1 - Z0)
     size = round((X1 - X0) * k), height
     # The classes cover the whole map, one pixel for every 1.5 m.
@@ -197,7 +199,7 @@ def ground_picture(streets, ground, data, height=2048):
     land = np.asarray(base)
     kind = np.where(grid == 0, np.where(land == 0, 1, land), np.where((grid == 3) & (land == 1), 2, grid))
     kind = np.where((kind == 5) & (land != 5), 1, kind)
-    colours = {1: '628a3a', 2: '7c853f', 3: '84704f', 4: '587f36', 5: '8b8674', 6: '4c602e', 0: '628a3a'}
+    colours = {1: '6a853c', 2: '7c853f', 3: '84704f', 4: '587f36', 5: '8b8674', 6: '4c602e', 0: '6a853c'}
     lut = np.zeros((8, 3), np.float32)
     for c, v in colours.items():
         lut[c] = [int(v[i:i + 2], 16) for i in (0, 2, 4)]
@@ -221,12 +223,13 @@ def ground_picture(streets, ground, data, height=2048):
             draw.line(pixels(line.coords), fill=150, width=round(8.5 * k))
     worn = np.asarray(mask.filter(ImageFilter.GaussianBlur(1.3)), np.float32)[..., None] / 255
     img = img * (1 - worn) + np.array([118, 126, 74], np.float32) * tone[..., None] * worn
-    for bank, colour in ((ground.water.buffer(7), (104, 100, 66)), (ground.water.buffer(1), (72, 74, 54))):
+    known = [(area, tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)), 1.2) for area, c in lawns]
+    for bank, colour, soft in ((ground.water.buffer(7), (104, 100, 66), 2), (ground.water.buffer(1), (72, 74, 54), 2), *known):
         mask = Image.new('L', size, 0)
         draw = ImageDraw.Draw(mask)
         for p in shapely.get_parts(bank):
             draw.polygon(pixels(p.exterior.coords), fill=255)
-        m = np.asarray(mask.filter(ImageFilter.GaussianBlur(2)), np.float32)[..., None] / 255
+        m = np.asarray(mask.filter(ImageFilter.GaussianBlur(soft)), np.float32)[..., None] / 255
         img = img * (1 - m) + np.array(colour, np.float32) * m
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
 
@@ -362,7 +365,7 @@ def main():
     keep_clear = [rail_zone, bell.buffer(1.2), *reserved, *[p.area for p in places]]
     log('garages', [(g['x'], g['z']) for g in garages], 'ramps', [(r['x'], r['z']) for r in ramps])
 
-    plots = Plots(data, streets, buildings, ground, keep_clear)
+    plots = Plots(data, streets, buildings, ground, keep_clear, unary_union([p.area for p in places if p.bare_edges]))
     greenery = Greenery(data, survey, streets, plots, buildings, ground, keep_clear)
     furniture = Furniture(data, streets, plots, ground)
     furniture.leave(unary_union([p.area for p in places]))
@@ -407,6 +410,8 @@ def main():
         parts += place.parts
         boxes += place.boxes
         furniture.wires += place.wires
+        for hook in place.hooks:
+            furniture.connect(hook)
         furniture.parked += [(round(x, 2), round(furniture.top(x, z), 2), round(z, 2), round(yaw, 3), model, colour) for x, z, yaw, model, colour in place.cars]
     for fences, height_at in ((plots.fences + [f for p in places for f in p.fences], ground.top), (plots.bridge_rails, ground.natural)):
         panels, fence_boxes = fence_panels(fences, height_at)
@@ -455,7 +460,7 @@ def main():
                   parked=[list(p) for p in furniture.parked], heights=heights(ground), waterLevel=WATER_LEVEL, cut=cut(ground), surfaces=MATERIALS)
     with open(os.path.join(OUT, 'layout.json'), 'w') as f:
         json.dump(layout, f, separators=(',', ':'), ensure_ascii=False)
-    ground_picture(streets, ground, data).save(os.path.join(OUT, 'ground.webp'), quality=82, method=4)
+    ground_picture(streets, ground, data, [lawn for p in places for lawn in p.lawns]).save(os.path.join(OUT, 'ground.webp'), quality=82, method=4)
     for name in ('town.pack', 'placements.pack', 'layout.json', 'ground.webp'):
         log(name, os.path.getsize(os.path.join(OUT, name)) // 1024, 'KB')
 

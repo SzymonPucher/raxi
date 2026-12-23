@@ -20,7 +20,7 @@ STOREY = 2.8
 # Built from their own models in landmarks.py; id prefix -> model.
 LANDMARKS = {
     '5163c6ab': 'church', 'de8e530d': 'town_hall', '6b7e0371': 'station', '2ea29d10': 'signal_box',
-    'ff937d14': 'dino', '579d13ef': 'bus_shelter_centre', '770d8fc9': 'brick_barn', '2da5875d': 'stihl',
+    'ff937d14': 'dino', '579d13ef': 'bus_shelter_centre', 'a0368bb5': 'brick_barn', '2da5875d': 'stihl',
     '63f5b75b': 'round_hall', '2d564327': 'boiler_house', '8c8f4a39': 'transformer_tower',
 }
 

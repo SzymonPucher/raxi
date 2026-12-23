@@ -89,8 +89,9 @@ class Nearby:
 
 
 class Plots:
-    def __init__(self, data, streets, buildings, ground, keep_clear):
+    def __init__(self, data, streets, buildings, ground, keep_clear, bare):
         self.streets, self.ground = streets, ground
+        self.bare = bare.buffer(0.6)          # no side fences along this area
         self.fences = []          # (style, tint, [points], height)
         self.gates = []           # (style, x, z, yaw, width, tint, open)
         self.drives = []          # paved strips from the street to the houses
@@ -159,7 +160,7 @@ class Plots:
             street = front_zone.around(edge, 1)
             front = [g for g in lines_in(edge.intersection(street)) if g.length > 3]
             self._front(b, front, style, tint, rng, roads, road_tree)
-            rest = edge.difference(street.buffer(0.05))
+            rest = edge.difference(street.buffer(0.05)).difference(self.bare)
             back = rng.choices(['mesh', 'hedge', 'concrete', 'mesh'], [5, 3, 1.5, 2])[0]
             if style:
                 sides += [(g, back) for g in lines_in(rest)]
@@ -477,18 +478,28 @@ class Furniture:
                     self.wires.append([(round(x0 + (x1 - x0) * t + nx * off, 2), round(y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), 2),
                                         round(z0 + (z1 - z0) * t + nz * off, 2)) for t in np.linspace(0, 1, 7)])
         self._pylons(towers)
+        self.poles = []           # feet of the poles along the streets
         for street, off, start, stop, pole in self.OVERHEAD:
             self._overhead(street, off, start, stop, pole)
+
+    def connect(self, hook):
+        """A wire from the nearest pole to a bracket on a house at (x, height, z)."""
+        x, y, z = min(self.poles, key=lambda p: math.hypot(p[0] - hook[0], p[2] - hook[2]))
+        self.wires.append([(round(x + (hook[0] - x) * t, 2), round(y + 7.4 + (hook[1] - y - 7.4) * t - 2.4 * t * (1 - t), 2), round(z + (hook[2] - z) * t, 2))
+                           for t in np.linspace(0, 1, 7)])
 
     def _overhead(self, street, off, start, stop, pole):
         """Low-voltage line along a street: concrete poles with four wires."""
         frame = self.ground.frame if street == 'Wrocławska' else RoadFrame(self.streets.line_of(street))
-        side = math.copysign(1, off)
-        last = None
-        for s in np.arange(start, min(stop, frame.line.length - 1), 41.0):
-            if street == 'Wrocławska' and 600 < s < 850:
+        spots = [(s, off) for s in np.arange(start, min(stop, frame.line.length - 1), 41.0)]
+        if street == 'Wrocławska':
+            # By the railway it runs underground, opposite number 96 on the other side of the street.
+            spots = [(s + 16.5, -8.4) if 1370 < s < 1520 else (s, off) for s, off in spots if not 600 < s < 850]
+        last, before = None, 0.0
+        for s, off in spots:
+            if s - before > 60:
                 last = None
-                continue
+            before, side = s, math.copysign(1, off)
             for d in (off, off + side * 0.8, off + side * 1.6, side * 0.2 - off):
                 x, z = frame.offset(s, d)[0]
                 if not shapely.contains_xy(self.road, x, z) and Point(x, z).distance(self.streets.built) > 0.8:
@@ -500,6 +511,7 @@ class Furniture:
             # The lamp reaches out over the street.
             self.put(pole, x, z, math.atan2(x2 - x, z2 - z) + (math.pi if d < 0 else 0))
             here = (x, self.top(x, z), z)
+            self.poles.append(here)
             if last:
                 for h in (8.1, 7.8, 7.5, 7.2):
                     self.wires.append([(round(last[0] + (here[0] - last[0]) * t, 2),

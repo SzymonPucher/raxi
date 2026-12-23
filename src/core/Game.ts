@@ -41,7 +41,7 @@ import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { VehicleStats } from '../vehicle/VehicleStats';
 import { VehicleVisual } from '../vehicle/VehicleVisual';
 import { buildWorld, loadWorldAssets } from '../world/buildWorld';
-import { CityBuildResult } from '../world/CityBuilder';
+import { CityBuildResult, SkyLight } from '../world/CityBuilder';
 import { MapDefinition } from '../world/mapData';
 import { MapId, createMapById } from '../world/MapRegistry';
 
@@ -77,6 +77,7 @@ function disposeObject3D(root: THREE.Object3D): void {
 
 /** Unless the map brings a sky of its own. */
 const DEFAULT_FOG_COLOR = 0x9bd4f8;
+const DEFAULT_SKY_LIGHT: SkyLight = { sky: 0xd9f2ff, ground: 0x5c6b4d, strength: 0.85 };
 
 /**
  * Top-level Raxi game engine & state machine (§3.1–3.2).
@@ -97,6 +98,7 @@ export class Game {
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
   private readonly sunLight: THREE.DirectionalLight;
+  private readonly skyLight = new THREE.HemisphereLight();
   private readonly fog: THREE.Fog;
 
   public activeMapId: MapId = 'mikolow';
@@ -168,8 +170,7 @@ export class Game {
 
     this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.3, 1100);
 
-    const hemi = new THREE.HemisphereLight(0xd9f2ff, 0x5c6b4d, 0.85);
-    this.scene.add(hemi);
+    this.scene.add(this.skyLight);
 
     this.sunLight = new THREE.DirectionalLight(0xfff6dc, 1.35);
     this.sunLight.position.set(120, 190, 90);
@@ -408,6 +409,10 @@ export class Game {
     this.city = buildWorld(this.map, this.physics);
     this.scene.add(this.city.root);
     this.fog.color.set(this.city.fogColor ?? DEFAULT_FOG_COLOR);
+    const light = this.city.skyLight ?? DEFAULT_SKY_LIGHT;
+    this.skyLight.color.set(light.sky);
+    this.skyLight.groundColor.set(light.ground);
+    this.skyLight.intensity = light.strength;
 
     const spawn = this.getMapSpawn();
     this.vehicle = new ArcadeVehicle(

@@ -69,6 +69,10 @@ export async function loadTownAssets(urls: TownUrls, surfaceNames: readonly stri
     texture.anisotropy = 4;
   }
   sky.wrapS = THREE.RepeatWrapping;
+  // Always seen larger than drawn. Smaller copies would only show as a line where the ends of the picture meet.
+  sky.generateMipmaps = false;
+  sky.minFilter = THREE.LinearFilter;
+  sky.anisotropy = 1;
   return {
     town: meshes,
     kit: readKit(kit.scene, surfaceNames, cutoutStart),
