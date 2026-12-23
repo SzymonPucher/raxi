@@ -159,6 +159,8 @@ export class PowerManager {
     const entry = this.owned.get(powerId);
     if (!entry || !entry.def.curse || entry.cleansed) return false;
     entry.cleansed = true;
+    // What a curse was counting, such as the fuse of the bomb, stops here
+    this.counters.delete(powerId);
     this.syncStatsFor(entry);
     return true;
   }

@@ -5,7 +5,7 @@ import { Shift } from '../../gameplay/Shift';
 import { OwnedPower, PowerManager } from '../../powers/PowerManager';
 import { PowerSense } from '../../powers/PowerTypes';
 import { ArcadeVehicle } from '../ArcadeVehicle';
-import { PowerMaterialName, getPowerPiece, powerMaterials, powerPieceNames } from '../PowerModels';
+import { PowerMaterialName, getPowerPiece, powerPieceNames, wornMaterials } from '../PowerModels';
 import { Cape } from './Cape';
 import { MOVES } from './moves';
 import { Joint, Rig } from './Rig';
@@ -261,7 +261,7 @@ export class PowerParts {
       bones,
       bones.map(() => new THREE.Matrix4())
     );
-    const materials = powerMaterials();
+    const materials = wornMaterials();
     for (const [name, list] of byMaterial) {
       const mesh = new THREE.SkinnedMesh(mergeGeometries(list), materials[name]);
       for (const g of list) g.dispose();
@@ -278,7 +278,7 @@ export class PowerParts {
   /** Draws everything with this material instead of its own; null = back to normal. */
   wear(disguise: THREE.Material | null): void {
     this.disguise = disguise;
-    const materials = powerMaterials();
+    const materials = wornMaterials();
     for (const mesh of this.meshes) mesh.material = disguise ?? materials[mesh.name as PowerMaterialName];
     this.cape?.wear(disguise);
   }

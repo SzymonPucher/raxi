@@ -130,6 +130,17 @@ export function powerMaterials(): Record<PowerMaterialName, THREE.Material> {
   return materials;
 }
 
+let worn: Record<PowerMaterialName, THREE.Material> | null = null;
+
+/** The same four for the parts on the taxi, which are skinned. Sharing them with plain meshes would swap shaders in every frame. */
+export function wornMaterials(): Record<PowerMaterialName, THREE.Material> {
+  if (!worn) {
+    const { Solid, Metal, Glow, Glass } = powerMaterials();
+    worn = { Solid: Solid.clone(), Metal: Metal.clone(), Glow: Glow.clone(), Glass: Glass.clone() };
+  }
+  return worn;
+}
+
 /** One mesh per material. Empty while the models are not loaded. */
 export function buildPowerModel(name: string, castShadow = true): THREE.Group {
   const group = new THREE.Group();

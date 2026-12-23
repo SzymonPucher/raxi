@@ -14,6 +14,7 @@ import { GARAGE_COLOR, StopMarker } from '../fx/StopMarker';
 import { EffectsManager } from '../fx/EffectsManager';
 import { PowerFx } from '../fx/PowerFx';
 import { TaxiFx } from '../fx/TaxiFx';
+import { warmUp } from '../fx/warmUp';
 import {
   ActiveFare,
   addFareStyleFraction,
@@ -41,6 +42,7 @@ import { Shop } from '../shop/Shop';
 import { PedestriansManager } from '../traffic/Pedestrians';
 import { TrafficLights } from '../traffic/TrafficLights';
 import { TrafficManager } from '../traffic/TrafficManager';
+import { preloadPowerPictures } from '../ui/PowerPicture';
 import { UIManager } from '../ui/UIManager';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { VehicleStats } from '../vehicle/VehicleStats';
@@ -715,6 +717,10 @@ export class Game {
 
     // The shift clock waits for the first passenger pickup.
     this.shift.timer.setFrozen(true);
+
+    // The countdown hides the pause this takes
+    preloadPowerPictures();
+    warmUp(this.renderer, this.scene, this.camera);
 
     this.stateTimer = BALANCE.shiftIntroSeconds;
     this.events.emit('shift:start', { seed });
