@@ -384,6 +384,7 @@ describe('EngineSound', () => {
 
 describe('EngineLoops', () => {
   type Bank = 'pulling' | 'coasting' | 'misfiring';
+  const FRAME = 1 / 60;
 
   function createLoops() {
     const fake = createFakeAudioContext();
@@ -429,7 +430,7 @@ describe('EngineLoops', () => {
 
   it('plays the two loops on either side of the engine speed, pitched to it', () => {
     const { loops, heard } = createLoops();
-    loops.update(3000, 1, 0);
+    loops.update(3000, 1, 0, FRAME);
     expect(heard().map((v) => v.bank)).toEqual(['pulling', 'pulling']);
     const [slower, faster] = heard();
     expect(slower.loop.rpm).toBeLessThan(3000);
@@ -443,40 +444,66 @@ describe('EngineLoops', () => {
   it('goes from pulling to coasting with the load, and to three cylinders when misfiring', () => {
     const { loops, heard } = createLoops();
     const banks = () => [...new Set(heard().map((v) => v.bank))].sort();
-    loops.update(3000, 0, 0);
+    loops.update(3000, 0, 0, FRAME);
     expect(banks()).toEqual(['coasting']);
-    loops.update(3000, 0.5, 0);
+    loops.update(3000, 0.5, 0, FRAME);
     expect(banks()).toEqual(['coasting', 'pulling']);
-    loops.update(3000, 1, 1);
+    loops.update(3000, 1, 1, FRAME);
     expect(banks()).toEqual(['misfiring']);
     // Dragged along by the car nothing fires, so nothing misfires either; at idle it does
-    loops.update(3000, 0, 1);
+    loops.update(3000, 0, 1, FRAME);
     expect(banks()).toEqual(['coasting']);
-    loops.update(760, 0, 1);
+    loops.update(760, 0, 1, FRAME);
     expect(banks()).toEqual(['misfiring']);
   });
 
-  it('keeps all loops in step with the crankshaft, however they come and go', () => {
-    const { fake, loops, heard } = createLoops();
-    let checked = 0;
+  /** Drives up and down through all speeds with uneven frames, and calls `check` after each of them. */
+  function driveAround({ fake, loops }: ReturnType<typeof createLoops>, check: (now: number) => void) {
     for (let frame = 0; frame < 900; frame++) {
-      const t = frame / 60;
-      const rpm = 3600 - 2700 * Math.cos(t * 1.3);
-      loops.update(rpm, 0.5 + 0.5 * Math.sin(t * 2.1), 0);
+      const t = frame * FRAME;
+      loops.update(3600 - 2700 * Math.cos(t * 1.3), 0.5 + 0.5 * Math.sin(t * 2.1), t > 8 && t < 11 ? 1 : 0, FRAME);
       fake.rawCtx.currentTime += frame % 7 === 0 ? 0.045 : 0.0145;
-      if (frame % 10 !== 9) continue;
-      const now = fake.rawCtx.currentTime;
-      const voices = heard().filter((v) => v.source.startedAt! < now - 0.05);
-      const phases = voices.map((v) => cyclesAt(v.source, v.loop, now));
-      for (const phase of phases) {
-        const apart = phase - phases[0];
-        expect(Math.abs(apart - Math.round(apart))).toBeLessThan(0.005);
-        checked++;
-      }
+      check(fake.rawCtx.currentTime);
     }
-    expect(checked).toBeGreaterThan(200);
-    // Loops that are out of range are let go
-    expect(fake.bufferSources.filter((s) => s.stoppedAt === null).length).toBeLessThan(12);
+  }
+
+  it('lets only loops play together that started together and turn alike', () => {
+    // Late changes, as after a slow frame in Firefox, then hit all of them at once and cannot bring them out of step
+    const setup = createLoops();
+    let most = 0;
+    driveAround(setup, () => {
+      const playing = setup.heard();
+      expect(playing.length).toBeGreaterThan(0);
+      const [first, ...others] = playing.map(({ source, loop }) => ({
+        startedAt: source.startedAt,
+        times: source.playbackRate.calls.map((c) => c.time),
+        rpm: source.playbackRate.value * loop.rpm,
+      }));
+      for (const other of others) {
+        expect(other.startedAt).toBe(first.startedAt);
+        expect(other.times).toEqual(first.times);
+        expect(other.rpm).toBeCloseTo(first.rpm, 6);
+      }
+      most = Math.max(most, setup.fake.bufferSources.filter((s) => s.stoppedAt === null).length);
+    });
+    expect(most).toBeLessThanOrEqual(9);
+  });
+
+  it('goes on at the same point of the crankshaft when it swaps loops', () => {
+    const setup = createLoops();
+    let playing: ReturnType<typeof setup.heard> = [];
+    let swaps = 0;
+    driveAround(setup, () => {
+      const before = playing;
+      playing = setup.heard();
+      const phases = playing.map((v) => cyclesAt(v.source, v.loop, v.source.startedAt!));
+      for (const phase of phases) expect(phase - phases[0] - Math.round(phase - phases[0])).toBeCloseTo(0, 3);
+      if (before.length === 0 || before[0].source === playing[0].source || before[0].source.stoppedAt === null) return;
+      const apart = cyclesAt(before[0].source, before[0].loop, playing[0].source.startedAt!) - phases[0];
+      expect(Math.abs(apart - Math.round(apart))).toBeLessThan(0.005);
+      swaps++;
+    });
+    expect(swaps).toBeGreaterThan(10);
   });
 });
 

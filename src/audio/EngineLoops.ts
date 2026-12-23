@@ -1,12 +1,14 @@
 import { IDLE_RPM } from './Drivetrain';
 import engineLoops from './engineLoops.json';
 
-/** Changes are scheduled this far ahead, so that the audio thread never has passed them already. */
-const LEAD_SECONDS = 0.03;
+/** Changes are scheduled at least this far ahead, so that the audio thread never has passed them already. */
+const LEAD_SECONDS = 0.02;
 /** The engine glides to each new speed with this time constant. */
 const GLIDE_SECONDS = 0.03;
-/** A loop that is no longer heard plays on for a while, because the engine speed often comes straight back. */
-const LINGER_SECONDS = 0.5;
+/** Loops fade over to others with this time constant. */
+const FADE_SECONDS = 0.015;
+/** How many loops of each kind play at a time: those on either side of the engine speed and the next one. */
+const LOOPS_AROUND = 3;
 /** Browsers hold a playback rate for this many samples. */
 const AUDIO_BLOCK = 128;
 
@@ -21,19 +23,20 @@ interface Voice {
   source: AudioBufferSourceNode;
   gain: GainNode;
   level: number;
-  neededAt: number;
 }
 
 /**
  * Plays the engine from loops made by audio/engine/build_engine_sounds.py at a row of engine speeds: pulling at full
  * throttle, coasting with the throttle shut, and running on three cylinders.
  *
- * Only the loops on either side of the current speed play. They have to turn in step with the crankshaft, or their
- * tones would cancel each other, so this class counts the turns and starts every loop at the right point.
+ * Loops that are heard together have to turn in step, or their tones cancel each other. So only loops that started
+ * together ever play together: when the engine needs another one, all of them are swapped for new ones. This class
+ * also counts the turns of the crankshaft, so that the new loops go on where the old ones are.
  */
 export class EngineLoops {
   private readonly voices = new Map<Loop, Voice>();
   private readonly levels = new Map<Loop, number>();
+  private lead = 0.04;
 
   // The crankshaft as the audio thread turns it: at `time` it has done `cycles` engine cycles and glides on to `target`
   private time = 0;
@@ -47,9 +50,12 @@ export class EngineLoops {
     private readonly destination: AudioNode
   ) {}
 
-  /** Load and misfire go from 0 to 1. */
-  update(rpm: number, load: number, misfire: number): void {
-    const at = this.ctx.currentTime + LEAD_SECONDS;
+  /** Load and misfire go from 0 to 1. `dt` is the length of a frame (s). */
+  update(rpm: number, load: number, misfire: number, dt: number): void {
+    // Firefox stops its audio clock during a frame and passes changes on only at the end of it, so slow frames need
+    // more lead. Other browsers fetch the sound in larger portions.
+    this.lead += (LEAD_SECONDS + dt + (this.ctx.baseLatency || 0) - this.lead) * 0.1;
+    const at = Math.max(this.time, this.ctx.currentTime + this.lead);
     this.turnCrankshaft(at, rpm);
 
     // A dead cylinder is heard when the others work: under load, or when idling
@@ -59,29 +65,29 @@ export class EngineLoops {
     this.share(engineLoops.coasting, rpm, (1 - load) * (1 - misfire * idling));
     this.share(engineLoops.misfiring, rpm, misfire * Math.max(load, idling));
 
-    for (const loop of this.levels.keys()) {
-      if (!this.voices.has(loop)) this.voices.set(loop, this.play(loop, at));
+    if ([...this.levels.keys()].some((loop) => !this.voices.has(loop))) {
+      this.release(at, FADE_SECONDS);
+      this.playAround(engineLoops.pulling, rpm, at);
+      this.playAround(engineLoops.coasting, rpm, at);
+      if (misfire > 0) this.playAround(engineLoops.misfiring, rpm, at);
     }
     for (const [loop, voice] of this.voices) {
       const level = this.levels.get(loop) ?? 0;
       voice.source.playbackRate.setTargetAtTime(rpm / loop.rpm, at, GLIDE_SECONDS);
-      if (level !== voice.level) voice.gain.gain.setTargetAtTime(level, at, 0.02);
+      if (level !== voice.level) voice.gain.gain.setTargetAtTime(level, at, FADE_SECONDS);
       voice.level = level;
-      if (level > 0) {
-        voice.neededAt = at;
-      } else if (at > voice.neededAt + LINGER_SECONDS) {
-        voice.source.stop(at);
-        this.voices.delete(loop);
-      }
     }
   }
 
   /** Falls silent within a fraction of a second. */
   stop(): void {
-    const at = this.ctx.currentTime + LEAD_SECONDS;
-    for (const voice of this.voices.values()) {
-      voice.gain.gain.setTargetAtTime(0, at, 0.06);
-      voice.source.stop(at + 0.5);
+    this.release(this.ctx.currentTime + this.lead, 0.06);
+  }
+
+  private release(at: number, fadeSeconds: number): void {
+    for (const { source, gain } of this.voices.values()) {
+      gain.gain.setTargetAtTime(0, at, fadeSeconds);
+      source.stop(at + 8 * fadeSeconds);
     }
     this.voices.clear();
   }
@@ -121,6 +127,12 @@ export class EngineLoops {
     if (between > 0) this.levels.set(b, level * between ** 0.6);
   }
 
+  private playAround(bank: Loop[], rpm: number, at: number): void {
+    const distance = (loop: Loop) => Math.abs(Math.log(rpm / loop.rpm));
+    const nearest = [...bank].sort((a, b) => distance(a) - distance(b)).slice(0, LOOPS_AROUND);
+    for (const loop of nearest) this.voices.set(loop, this.play(loop, at));
+  }
+
   private play(loop: Loop, at: number): Voice {
     const source = this.ctx.createBufferSource();
     source.buffer = this.recording;
@@ -132,9 +144,9 @@ export class EngineLoops {
     gain.gain.value = 0;
     source.connect(gain);
     gain.connect(this.destination);
-    const cyclesInLoop = (loop.rpm * loop.seconds) / 120;
+    const cyclesInLoop = Math.round((loop.rpm * loop.seconds) / 120);
     source.start(at, loop.start + ((this.cycles / cyclesInLoop) % 1) * loop.seconds);
-    return { source, gain, level: 0, neededAt: at };
+    return { source, gain, level: 0 };
   }
 }
 

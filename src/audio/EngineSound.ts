@@ -205,7 +205,7 @@ export class EngineSound {
   private updateEngine(nodes: Nodes, condition: number, dt: number, now: number): void {
     const { rpm, load } = this.drivetrain;
     nodes.engineBus.gain.setTargetAtTime(ENGINE_VOLUME, now, 0.05);
-    if (rpm > 0) this.loops?.update(rpm, load, this.misfire(condition, dt));
+    if (rpm > 0) this.loops?.update(rpm, load, this.misfire(condition, dt), dt);
   }
 
   /** Comes and goes at first, and stays on a wreck. */
