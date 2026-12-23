@@ -21,11 +21,20 @@ float fbm(vec2 p) {
   return 0.55 * noise(p) + 0.3 * noise(p * 2.1 + 7.3) + 0.15 * noise(p * 4.3 + 1.7);
 }`;
 
-const PLAIN_VERTEX = /* glsl */ `
+/**
+ * For light on the ground: draws a point where it is, but as if it were some metres closer to the camera.
+ * The drawn roads lie a little above the ground and would swallow it here and there.
+ */
+const NEARER = /* glsl */ `
+vec4 nearer(vec4 eye, float metres) {
+  return vec4(eye.xyz * max(0.1, 1.0 - metres / length(eye.xyz)), 1.0);
+}`;
+
+const plainVertex = (metresNearer: number) => /* glsl */ `
 varying vec2 vUv;
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * nearer(modelViewMatrix * vec4(position, 1.0), ${metresNearer.toFixed(2)});
 }`;
 
 /**
@@ -39,9 +48,11 @@ export function effectMaterial<U extends Record<string, THREE.IUniform>>(options
   uniforms: U;
   glow: number;
   side?: THREE.Side;
+  /** Lies on the ground: see `nearer` above */
+  onGround?: boolean;
 }): THREE.ShaderMaterial & { uniforms: U } {
   return new THREE.ShaderMaterial({
-    vertexShader: options.vertex ?? PLAIN_VERTEX,
+    vertexShader: NEARER + (options.vertex ?? plainVertex(options.onGround ? 0.5 : 0)),
     fragmentShader: /* glsl */ `
 ${NOISE}
 ${options.fragment}

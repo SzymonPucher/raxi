@@ -44,7 +44,7 @@ export class FloorLight {
           varying vec2 vAt;
           void main() {
             vAt = at;
-            gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * nearer(viewMatrix * vec4(position, 1.0), 0.5);
           }`,
         fragment: /* glsl */ `
           uniform float time;

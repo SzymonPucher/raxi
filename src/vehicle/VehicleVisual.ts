@@ -152,7 +152,7 @@ export class VehicleVisual {
   private ghostly = false;
 
   private readonly exhausts: Flame[] = [];
-  private readonly rocket = new Flame(0.3, 3.6, { hot: 0xffe9a8, tip: 0xff4a12, diamonds: true });
+  private readonly rocket = new Flame(0.4, 4.4, { hot: 0xffe9a8, tip: 0xff4a12, diamonds: true });
   /** Left and right side jets of the barrel roll */
   private readonly jets = [-1, 1].map(() => new Flame(0.11, 1.5, { hot: 0xbdf3ff, tip: 0x3d7bff }));
   private readonly wheelGap = [0.6, 0.6, 0.6, 0.6];
@@ -263,7 +263,7 @@ export class VehicleVisual {
     frame.position.y = groundY;
     this.bodyTiltGroup.add(frame);
     for (const x of [-0.65, 0.65]) {
-      const flame = new Flame(0.13, 1.5, { hot: 0x9df0ff, tip: 0x2f6bff });
+      const flame = new Flame(0.17, 2.1, { hot: 0x9df0ff, tip: 0x2f6bff });
       flame.mesh.position.set(x, 0.322, 2.44);
       this.exhausts.push(flame);
       frame.add(flame.mesh);
@@ -395,7 +395,7 @@ export class VehicleVisual {
     for (const flame of this.exhausts) {
       if (nitro) flame.setColors(0xb6f6ff, 0x2f6bff);
       else if (surging) flame.setColors(0xffe28a, 0xff5a14);
-      flame.update(dt, rocketOn ? 0 : nitro ? 1.1 : surging ? 0.7 : 0);
+      flame.update(dt, rocketOn ? 0 : nitro ? 1.15 : surging ? 0.6 : 0);
     }
     this.rocket.update(dt, rocketOn ? 1 : 0);
     // The jets on one side throw the car over to the other

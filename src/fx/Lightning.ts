@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { effectMaterial } from './effectMaterial';
 
-const MAX_BOLTS = 14;
-const JOINTS = 11;
+const MAX_BOLTS = 24;
+/** One more than a power of two, because the path is bent by halving it again and again */
+const JOINTS = 17;
 /** Seconds between two shapes of the same bolt */
 const FLICKER = 0.045;
 
@@ -16,6 +17,8 @@ interface Bolt {
   life: number;
   reshape: number;
   joints: THREE.Vector3[];
+  /** Side branches start at a joint of the bolt that they belong to */
+  trunk?: { bolt: Bolt; joint: number };
 }
 
 /** Jagged bolts of light between two points, all in one mesh that always faces the camera. */
@@ -81,18 +84,19 @@ export class Lightning {
     to: THREE.Vector3,
     options: { color: number; width?: number; life?: number; wild?: number }
   ): void {
+    const { color, width = 0.3, wild = 0.12, life = 0.28 } = options;
+    const bolt = this.add({ from: from.clone(), to: to.clone(), color: new THREE.Color(color), width, wild, life });
+    if (from.distanceTo(to) < 3) return;
+    for (const joint of [4 + Math.floor(Math.random() * 4), 9 + Math.floor(Math.random() * 4)]) {
+      this.add({ ...bolt, width: width * 0.45, life: life * 0.8, trunk: { bolt, joint } });
+    }
+  }
+
+  private add(bolt: Omit<Bolt, 'age' | 'reshape' | 'joints'>): Bolt {
     if (this.bolts.length >= MAX_BOLTS) this.bolts.shift();
-    this.bolts.push({
-      from: from.clone(),
-      to: to.clone(),
-      color: new THREE.Color(options.color),
-      width: options.width ?? 0.3,
-      wild: options.wild ?? 0.12,
-      age: 0,
-      life: options.life ?? 0.28,
-      reshape: 0,
-      joints: Array.from({ length: JOINTS }, () => new THREE.Vector3()),
-    });
+    const added = { ...bolt, age: 0, reshape: 0, joints: Array.from({ length: JOINTS }, () => new THREE.Vector3()) };
+    this.bolts.push(added);
+    return added;
   }
 
   clear(): void {
@@ -101,13 +105,16 @@ export class Lightning {
   }
 
   update(dt: number, eye: THREE.Vector3): void {
-    for (let b = this.bolts.length - 1; b >= 0; b--) {
-      const bolt = this.bolts[b];
+    let alive = 0;
+    // Trunks come before their branches, which grow out of the new shape
+    for (const bolt of this.bolts) {
       bolt.age += dt;
       bolt.reshape -= dt;
-      if (bolt.age >= bolt.life) this.bolts.splice(b, 1);
-      else if (bolt.reshape <= 0) this.shape(bolt);
+      if (bolt.age >= bolt.life) continue;
+      if (bolt.reshape <= 0) this.shape(bolt);
+      this.bolts[alive++] = bolt;
     }
+    this.bolts.length = alive;
     this.bolts.forEach((bolt, b) => {
       const alpha = Math.min(1, (1 - bolt.age / bolt.life) * 1.6) * (0.75 + Math.random() * 0.25);
       for (let j = 0; j < JOINTS; j++) {
@@ -131,13 +138,27 @@ export class Lightning {
 
   private shape(bolt: Bolt): void {
     bolt.reshape = FLICKER;
-    const off = bolt.from.distanceTo(bolt.to) * bolt.wild;
-    for (let j = 0; j < JOINTS; j++) {
-      const t = j / (JOINTS - 1);
-      const loose = Math.sin(t * Math.PI) * off;
-      bolt.joints[j]
-        .lerpVectors(bolt.from, bolt.to, t)
-        .add(this.side.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(loose * 2));
+    const { from, to, joints, wild, trunk } = bolt;
+    if (trunk) {
+      const { bolt: main, joint } = trunk;
+      from.copy(main.joints[joint]);
+      const reach = main.from.distanceTo(main.to) * (0.18 + Math.random() * 0.2);
+      to.subVectors(main.to, main.from).normalize();
+      to.addScaledVector(this.anywhere(), 1.6).normalize().multiplyScalar(reach).add(from);
     }
+    joints[0].copy(from);
+    joints[JOINTS - 1].copy(to);
+    // Bend the middle, then the middle of each half, and so on, less every time
+    let off = from.distanceTo(to) * wild;
+    for (let step = JOINTS - 1; step > 1; step /= 2) {
+      for (let j = step / 2; j < JOINTS; j += step) {
+        joints[j].lerpVectors(joints[j - step / 2], joints[j + step / 2], 0.5).addScaledVector(this.anywhere(), off);
+      }
+      off *= 0.52;
+    }
+  }
+
+  private anywhere(): THREE.Vector3 {
+    return this.side.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1);
   }
 }

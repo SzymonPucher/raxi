@@ -84,6 +84,7 @@ export class GroundWave implements Passing {
         fragment: WAVE_FRAGMENT,
         glow: dust > 0.5 ? 0 : 0.55,
         side: THREE.DoubleSide,
+        onGround: true,
         uniforms: {
           color: { value: new THREE.Color(options.color) },
           trail: { value: new THREE.Color(options.trail) },

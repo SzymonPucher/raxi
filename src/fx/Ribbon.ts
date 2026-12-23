@@ -67,7 +67,7 @@ export class Ribbon {
             vUv = uv;
             age = info.x;
             vAt = info.y;
-            gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * nearer(viewMatrix * vec4(position, 1.0), 0.5);
           }`,
         fragment: /* glsl */ `
           uniform float time;

@@ -633,6 +633,15 @@ export const MOVES: Record<string, Move> = {
     const second = Math.floor(rig.turn('time', on ? 0 : 1, now.dt));
     hands.rotation.z = (-second * TURN) / 12 + clock.rotation.z;
     if (on && age > 1.1) sizeOf(clock, 1 + 0.05 * Math.sin(now.time * 3));
+    // One snore after the other drifts up and away
+    ['z1', 'z2', 'z3'].forEach((name, i) => {
+      const snore = rig.at(name);
+      const way = (now.time * 0.45 + i / 3) % 1;
+      snore.shown = on && age > 0.6;
+      snore.position.set(snore.position.x + 0.1 + Math.sin(way * 9) * 0.07, snore.position.y + 0.45 + way * 0.95, snore.position.z);
+      snore.rotation.z = Math.sin(way * 7 + i) * 0.3;
+      sizeOf(snore, Math.sin(Math.PI * Math.min(1, way * 1.15)) * (0.8 + way * 0.7));
+    });
   },
 
   wormhole(rig, now) {

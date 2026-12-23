@@ -56,6 +56,10 @@ export class TaxiFx {
       events.on('power:activated', ({ powerId }) => {
         if (powerId === 'hydraulics') this.hop();
         if (powerId === 'nitro_tank') this.kick(0x9df0ff, 0x2f6bff);
+        if (powerId === 'snooze_button') {
+          const { x, z } = vehicle.currPosition;
+          fx.wave(x, z, { from: 1, to: 26, seconds: 1.4, color: 0xb3e5fc, trail: 0x4f8fd8, depth: 12, wall: 1.2 });
+        }
       }),
       events.on('style:jumpLand', ({ airtime }) => {
         const p = vehicle.currPosition;
@@ -253,15 +257,19 @@ export class TaxiFx {
     }
 
     if (powers.getSlot('rocket_booster')?.isActive && this.every('rocket', 0.016, dt)) {
-      const p = visual.pointOnBody((Math.random() - 0.5) * 0.4, 1.36 + (Math.random() - 0.5) * 0.4, 5, this.at);
-      fx.glow.spawn(p.x, p.y, p.z, velocity.x * 0.3, (Math.random() - 0.5) * 3, velocity.z * 0.3, {
-        life: 0.45,
-        size: 1.5,
-        endSize: 0.3,
-        color: 0xffe082,
-        endColor: 0xff3d00,
-        stretch: 2,
-      });
+      // Several at a time, spread over the way the taxi makes in between
+      for (let i = 0; i < 3; i++) {
+        const p = visual.pointOnBody((Math.random() - 0.5) * 0.5, 1.36 + (Math.random() - 0.5) * 0.5, 4.5 + Math.random(), this.at);
+        fx.glow.spawn(p.x, p.y, p.z, velocity.x * 0.35, (Math.random() - 0.5) * 3, velocity.z * 0.35, {
+          life: 0.25 + Math.random() * 0.2,
+          size: 0.7,
+          endSize: 0.15,
+          color: 0xffa040,
+          endColor: 0xe03000,
+          alpha: 0.75,
+          stretch: 3,
+        });
+      }
     }
 
     if (powers.getCounter('ticking_bomb') > 0 && this.every('fuse', 0.05, dt)) {
@@ -332,8 +340,8 @@ export class TaxiFx {
         const { x, y, z } = this.at;
         effects.puff(x, y + 0.5, z, velocity.x * 0.55, 1.3 + logs * 0.35, velocity.z * 0.55, {
           life: 0.7 + logs * 0.12,
-          from: 0.16,
-          to: 0.6 + logs * 0.18,
+          from: 0.22,
+          to: 0.9 + logs * 0.28,
           color: logs > 0 ? 0x3a3532 : 0x77716b,
           rise: 0.5,
         });
@@ -343,7 +351,7 @@ export class TaxiFx {
     if (powers.has('coffee_thermos') && this.every('coffee', 0.45, dt)) {
       if (visual.partPosition('coffee_thermos', 'still', this.at)) {
         const { x, y, z } = this.at;
-        effects.puff(x, y + 0.5, z, velocity.x * 0.85, 0.7, velocity.z * 0.85, { life: 0.6, from: 0.08, to: 0.28, color: 0xffffff, rise: 0.2 });
+        effects.puff(x, y + 0.5, z, velocity.x * 0.85, 0.7, velocity.z * 0.85, { life: 0.7, from: 0.1, to: 0.45, color: 0xffffff, rise: 0.2 });
       }
     }
 
@@ -352,8 +360,8 @@ export class TaxiFx {
         const { x, y, z } = this.at;
         effects.puff(x, y + 0.1, z, velocity.x * 0.6 + (Math.random() - 0.5), 0.8, velocity.z * 0.6 + (Math.random() - 0.5), {
           life: 0.7,
-          from: 0.2,
-          to: 0.8,
+          from: 0.25,
+          to: 1.4,
           color: 0xd8f6ff,
           rise: -0.6,
         });
@@ -362,13 +370,13 @@ export class TaxiFx {
 
     if (powers.getSlot('rocket_booster')?.isActive && this.every('exhaust', 0.03, dt)) {
       const p = visual.pointOnBody((Math.random() - 0.5) * 0.5, 1.2, 6, this.at);
-      effects.puff(p.x, p.y, p.z, velocity.x * 0.12, 0.6, velocity.z * 0.12, { life: 0.9, from: 0.6, to: 2.1, color: 0xf1ede6, rise: 0.3 });
+      effects.puff(p.x, p.y, p.z, velocity.x * 0.12, 0.6, velocity.z * 0.12, { life: 1.1, from: 0.7, to: 3.4, color: 0xf1ede6, rise: 0.3 });
     }
 
     const big = vehicle.isMonster;
     if (big && this.every('stacks', sense.throttle > 0.1 ? 0.06 : 0.2, dt)) {
       const p = visual.pointOnBody(Math.random() < 0.5 ? -0.87 : 0.87, 1.92, 1.8, this.at);
-      effects.puff(p.x, p.y, p.z, velocity.x * 0.5, 2.6, velocity.z * 0.5, { life: 0.6, from: 0.18, to: 0.75, color: 0x2e2a28, rise: 0.4 });
+      effects.puff(p.x, p.y, p.z, velocity.x * 0.5, 2.6, velocity.z * 0.5, { life: 0.8, from: 0.25, to: 1.4, color: 0x2e2a28, rise: 0.4 });
     }
     // Back on its own wheels with a thud
     if (this.wasBig && !big) this.host.fx.dustRing(vehicle.currPosition.x, vehicle.currPosition.z, 5, 1.4);

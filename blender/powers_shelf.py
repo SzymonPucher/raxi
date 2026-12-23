@@ -1113,7 +1113,12 @@ def snooze_button():
         hands.box((0, 0.045, 0), (0.013, 0.1, 0.008), 'Ink', bevel=0)
         hands.box((0.03, 0.0, 0), (0.07, 0.016, 0.008), 'Ink', bevel=0)
         hands.cylinder((0, 0, 0.003), 0.013, 0.014, 'Red', axis='z', segs=8)
-    return [p.done(), clock.done(pivot=(0, 0.04, 0)), hands.done(pivot=(0, 0.225, 0.07))]
+    snores = []
+    for i, height in enumerate((0.13, 0.17, 0.22)):
+        z = Part(f'snooze_button__z{i + 1}')
+        z.letters('Z', height, 0.03, 'GlowBlue', bold=0.06)
+        snores.append(z.done())
+    return [p.done(), clock.done(pivot=(0, 0.04, 0)), hands.done(pivot=(0, 0.225, 0.07)), *snores]
 
 
 def wormhole():
