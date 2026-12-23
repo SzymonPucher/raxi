@@ -1194,6 +1194,10 @@ function addSlopedFenceSpan(
   geo.dispose();
 }
 
+/**
+ * Walls, hedges and rails wide enough to be seen from afar go in the 'fences' material group. Posts,
+ * thin rails and pickets go in 'fencePickets', which is drawn only as far as they cover a pixel.
+ */
 function buildFences(
   map: MapDefinition,
   chunks: ChunkBuilder,
@@ -1286,9 +1290,9 @@ function buildFences(
           const pz = z0 + dz * t;
           const py = map.heightMap.sample(px, pz);
           // Slim upright bollard post + base plinth + reflective/accent band near top
-          chunks.addOrientedBox(px, pz, 'fences', px, py + 0.04, pz, 0.15, 0.08, 0.15, yaw, 0x3a3f45, uvVal, true, false);
-          chunks.addOrientedBox(px, pz, 'fences', px, py + h * 0.5, pz, 0.11, h, 0.11, yaw, mainCol, uvVal, true, false);
-          chunks.addOrientedBox(px, pz, 'fences', px, py + h * 0.78, pz, 0.125, 0.15, 0.125, yaw, postCol, uvVal, false, false);
+          chunks.addOrientedBox(px, pz, 'fencePickets', px, py + 0.04, pz, 0.15, 0.08, 0.15, yaw, 0x3a3f45, uvVal, true, false);
+          chunks.addOrientedBox(px, pz, 'fencePickets', px, py + h * 0.5, pz, 0.11, h, 0.11, yaw, mainCol, uvVal, true, false);
+          chunks.addOrientedBox(px, pz, 'fencePickets', px, py + h * 0.78, pz, 0.125, 0.15, 0.125, yaw, postCol, uvVal, false, false);
           physics.createStaticBox(
             px,
             py + h * 0.5,
@@ -1342,8 +1346,8 @@ function buildFences(
         for (let p = 0; p < postCount; p++) {
           if (i > 0 && p === 0) continue;
           const pt = samplePts[p];
-          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + 0.08, pt.z, 0.14, 0.16, 0.14, yaw, 0x495057, uvVal, true, false);
-          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + h * 0.5, pt.z, 0.09, h, 0.11, yaw, postCol, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fencePickets', pt.x, pt.y + 0.08, pt.z, 0.14, 0.16, 0.14, yaw, 0x495057, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fencePickets', pt.x, pt.y + h * 0.5, pt.z, 0.09, h, 0.11, yaw, postCol, uvVal, true, false);
         }
         const railOff = h * 0.7;
         for (let s = 0; s < spanCount; s++) {
@@ -1359,16 +1363,16 @@ function buildFences(
         for (let p = 0; p < postCount; p++) {
           if (i > 0 && p === 0) continue;
           const pt = samplePts[p];
-          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + h * 0.5, pt.z, 0.075, h, 0.075, yaw, postCol, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fencePickets', pt.x, pt.y + h * 0.5, pt.z, 0.075, h, 0.075, yaw, postCol, uvVal, true, false);
         }
         for (let s = 0; s < spanCount; s++) {
           const a = samplePts[s];
           const b = samplePts[s + 1];
-          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.94, a.z, b.x, b.y + h * 0.94, b.z, 0.065, 0.065, mainCol, uvVal, false, true);
-          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.54, a.z, b.x, b.y + h * 0.54, b.z, 0.055, 0.055, postCol, uvVal, false, true);
-          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.18, a.z, b.x, b.y + h * 0.18, b.z, 0.055, 0.055, mainCol, uvVal, false, true);
+          addSlopedFenceSpan(chunks, 'fencePickets', a.x, a.y + h * 0.94, a.z, b.x, b.y + h * 0.94, b.z, 0.065, 0.065, mainCol, uvVal, false, true);
+          addSlopedFenceSpan(chunks, 'fencePickets', a.x, a.y + h * 0.54, a.z, b.x, b.y + h * 0.54, b.z, 0.055, 0.055, postCol, uvVal, false, true);
+          addSlopedFenceSpan(chunks, 'fencePickets', a.x, a.y + h * 0.18, a.z, b.x, b.y + h * 0.18, b.z, 0.055, 0.055, mainCol, uvVal, false, true);
         }
-        // Vertical infill bars (distance-culled with fencePickets)
+        // Vertical infill bars
         const barCount = Math.max(2, Math.floor(len / 0.36));
         const barH = h * 0.74;
         for (let k = 1; k < barCount; k++) {
@@ -1414,14 +1418,14 @@ function buildFences(
         const postH = h + 0.08;
         for (let p = 0; p < postCount; p++) {
           const pt = samplePts[p];
-          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + postH * 0.5, pt.z, 0.14, postH, 0.14, yaw, postCol, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fencePickets', pt.x, pt.y + postH * 0.5, pt.z, 0.14, postH, 0.14, yaw, postCol, uvVal, true, false);
         }
 
         for (let s = 0; s < spanCount; s++) {
           const a = samplePts[s];
           const b = samplePts[s + 1];
           for (const ry of [h * 0.25, h * 0.85]) {
-            addSlopedFenceSpan(chunks, 'fences', a.x, a.y + ry, a.z, b.x, b.y + ry, b.z, 0.06, 0.08, mainCol, uvVal, false, true);
+            addSlopedFenceSpan(chunks, 'fencePickets', a.x, a.y + ry, a.z, b.x, b.y + ry, b.z, 0.06, 0.08, mainCol, uvVal, false, true);
           }
         }
 

@@ -3,14 +3,14 @@
  * a JSON header, then the numbers of all meshes, stored as differences from one vertex to the next.
  */
 
-/** solid: always drawn, near: details for close up, cut: fences and leaves with holes, paint: on the road. */
-export type StreetMeshKind = 'solid' | 'near' | 'cut' | 'paint';
+/** solid: always drawn, near: details for close up, fence and leaf: pictures with holes, paint: on the road. */
+export type StreetMeshKind = 'solid' | 'near' | 'fence' | 'leaf' | 'paint';
 
 export interface MeshInfo {
   kind: StreetMeshKind;
   vertices: number;
   indices: number;
-  /** The first so many indices belong together: what throws shadows (solid) or the fences (cut). */
+  /** The first so many indices are what throws shadows; the paving behind them does not. */
   split: number;
 }
 
@@ -22,8 +22,8 @@ export type StreetSolid =
 interface Header {
   steps: number;
   kitSteps: number;
-  tile: number;
-  nearTile: number;
+  /** Edge length of the map squares, by kind of mesh. */
+  tiles: Record<StreetMeshKind, number>;
   meshes: Array<MeshInfo & { at: [number, number, number] }>;
   parts: Array<MeshInfo & { name: string }>;
   names: string[];

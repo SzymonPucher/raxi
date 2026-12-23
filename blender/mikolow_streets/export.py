@@ -27,7 +27,7 @@ BLEND = os.path.join(HERE, 'mikolow_streets.blend')
 STEPS = 200           # positions are whole 5 mm steps from the middle of the tile
 KIT_STEPS = 1000
 UV_STEPS = 256
-TILE, NEAR_TILE = 128, 64
+TILE = {'solid': 128, 'near': 128, 'paint': 128, 'fence': 128, 'leaf': 64}          # edge of the map squares by kind
 
 
 def read(obj):
@@ -56,9 +56,10 @@ def read(obj):
     kinds = []
     for name in names:
         picture, *flags = name.split('.')
-        cut = picture in CUTOUTS
-        layer = CUTOUT_LAYER[picture] if cut else LAYER[picture]
-        kinds.append(('cut' if cut else 'near' if 'near' in flags else 'solid', layer, 'tint' in flags))
+        if picture in CUTOUTS:
+            kinds.append(('fence' if CUTOUT_LAYER[picture] < FENCES else 'leaf', CUTOUT_LAYER[picture], 'tint' in flags))
+        else:
+            kinds.append(('near' if 'near' in flags else 'solid', LAYER[picture], 'tint' in flags))
     return dict(pos=np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1), nrm=np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1),
                 uv=np.stack([uv[0::2], 1 - uv[1::2]], 1), rgb=colour.reshape(-1, 4)[:, :3], tris=corners.reshape(-1, 3), slot=slots, kinds=kinds)
 
@@ -147,20 +148,20 @@ def export(blend=BLEND, target=os.path.join(OUT, 'streets.pack')):
         for k, (kind, layer, tint) in enumerate(data['kinds']):
             tris = data['tris'][data['slot'] == k]
             if obj.name in kit_names:
-                parts.setdefault(kind, Bundle()).add(data, tris, layer, tint, kind != 'cut' or layer < FENCES)
+                parts.setdefault(kind, Bundle()).add(data, tris, layer, tint, True)
                 continue
             if tier == 'paint':
                 kind = 'paint'
-            side = TILE if kind in ('solid', 'paint') else NEAR_TILE
+            side = TILE[kind]
             at = middles[data['slot'] == k] if middles is not None else np.tile((low + high) / 2, (len(tris), 1))
             cells = np.floor(at[:, [0, 2]] / side).astype(int)
             for cell in np.unique(cells, axis=0):
                 bundle = tiles.setdefault((kind, *cell.tolist()), Bundle())
-                bundle.add(data, tris[(cells == cell).all(1)], layer, False, layer < FENCES if kind == 'cut' else tier != 'ground')
+                bundle.add(data, tris[(cells == cell).all(1)], layer, False, tier != 'ground')
             counts[kind] = counts.get(kind, 0) + len(tris)
     blob, meshes = [], []
     for (kind, ix, iz), bundle in sorted(tiles.items()):
-        side = TILE if kind in ('solid', 'paint') else NEAR_TILE
+        side = TILE[kind]
         heights = np.concatenate([p[:, 1] for part in bundle.parts.values() for p in part])
         origin = np.array([(ix + 0.5) * side, float(round((heights.min() + heights.max()) / 2)), (iz + 0.5) * side])
         info, data = bundle.pack(origin, STEPS)
@@ -177,7 +178,7 @@ def export(blend=BLEND, target=os.path.join(OUT, 'streets.pack')):
         blob.append(np.array([[c[1], c[2], c[3], c[4], c[5], c[6]] for c in copies], '<f4').tobytes())
         blob.append(np.array([[names.index(c[0]), *c[7]] for c in copies], np.uint8).tobytes())
     notes = json.loads(bpy.data.texts['for the game'].as_string())
-    header = json.dumps(dict(steps=STEPS, kitSteps=KIT_STEPS, tile=TILE, nearTile=NEAR_TILE, meshes=meshes, parts=parts,
+    header = json.dumps(dict(steps=STEPS, kitSteps=KIT_STEPS, tiles=TILE, meshes=meshes, parts=parts,
                              names=names, copies=len(copies), wires=wires, **notes), separators=(',', ':')).encode()
     header += b' ' * (-len(header) % 4)
     raw = struct.pack('<I', len(header)) + header + b''.join(blob)

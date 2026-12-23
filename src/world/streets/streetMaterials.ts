@@ -34,6 +34,24 @@ const VERTEX_SHOWN_FIRST = /* glsl */ `
   if ( vGain < 1.5 ) gl_Position.z -= 0.00025;
 `;
 
+/**
+ * Shadow edges blurred between the four nearest texels instead of nine. Paving and walls fill most of the picture,
+ * and on a laptop's graphics chip the wide blur alone costs a millisecond per frame.
+ */
+const FOUR_TAP_SHADOWS = `${PLAIN_SHADOWS}\n${THREE.ShaderChunk.shadowmap_pars_fragment.replace(
+  'shadow = texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z );',
+  /* glsl */ `
+    vec2 texel = 1.0 / shadowMapSize;
+    vec2 grid = shadowCoord.xy * shadowMapSize - 0.5;
+    vec2 near = ( floor( grid ) + 0.5 ) * texel;
+    vec2 part = fract( grid );
+    shadow = mix(
+      mix( texture2DCompare( shadowMap, near, shadowCoord.z ), texture2DCompare( shadowMap, near + vec2( texel.x, 0.0 ), shadowCoord.z ), part.x ),
+      mix( texture2DCompare( shadowMap, near + vec2( 0.0, texel.y ), shadowCoord.z ), texture2DCompare( shadowMap, near + texel, shadowCoord.z ), part.x ),
+      part.y
+    );`
+)}`;
+
 export function createStreetMaterials(assets: StreetAssets): StreetMaterials {
   const textured = (material: THREE.MeshLambertMaterial) =>
     patched(material, 'street-solid', (shader) => {
@@ -44,6 +62,7 @@ export function createStreetMaterials(assets: StreetAssets): StreetMaterials {
         .replace('#include <project_vertex>', VERTEX_SHOWN_FIRST);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}\nvarying float vGain;`)
+        .replace('#include <shadowmap_pars_fragment>', FOUR_TAP_SHADOWS)
         .replace('#include <map_fragment>', 'diffuseColor.rgb *= vGain * texture( layers, vec3( vTile, floor( vLayer + 0.5 ) ) ).rgb;')
         .replace('#include <opaque_fragment>', `${SUNLIT}\n#include <opaque_fragment>`);
     });

@@ -17,6 +17,7 @@ interface DirectBuffer {
   normals: number[];
   uvs: number[];
   colors: number[];
+  indices: number[];
 }
 
 /**
@@ -42,7 +43,7 @@ export class ChunkBuilder {
     }
     let buf = matMap.get(materialKey);
     if (!buf) {
-      buf = { positions: [], normals: [], uvs: [], colors: [] };
+      buf = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
       matMap.set(materialKey, buf);
     }
     return buf;
@@ -73,7 +74,7 @@ export class ChunkBuilder {
     const cellZ = Math.floor(worldZ / this.chunkSize);
     const chunkKey = `${cellX}_${cellZ}`;
     const buf = this.getDirectBuffer(chunkKey, materialKey);
-    const { positions, normals, uvs, colors } = buf;
+    const { positions, normals, uvs, colors, indices } = buf;
 
     const hw = w * 0.5;
     const hh = h * 0.5;
@@ -121,16 +122,15 @@ export class ChunkBuilder {
       const wny = ny;
       const wnz = -nx * sin + nz * cos;
 
-      // Tri 1: 0, 1, 2; Tri 2: 0, 2, 3
+      const first = positions.length / 3;
+      indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
       positions.push(
         wx0, wy0, wz0,
         wx1, wy1, wz1,
         wx2, wy2, wz2,
-        wx0, wy0, wz0,
-        wx2, wy2, wz2,
         wx3, wy3, wz3
       );
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 4; k++) {
         normals.push(wnx, wny, wnz);
         uvs.push(uvValue, uvValue);
         colors.push(cr, cg, cb);
@@ -166,13 +166,16 @@ export class ChunkBuilder {
     const cz = Math.floor(worldZ / this.chunkSize);
     const chunkKey = `${cx}_${cz}`;
 
-    const nonIndexed = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-    if (!nonIndexed.attributes.uv) {
-      const count = nonIndexed.attributes.position.count;
-      nonIndexed.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    // Every part keeps or gets an index, so that they can be merged and shared corners are shaded once
+    const indexed = geometry.clone();
+    const posCount = indexed.attributes.position.count;
+    if (!indexed.index) {
+      indexed.setIndex(Array.from({ length: posCount }, (_, i) => i));
+    }
+    if (!indexed.attributes.uv) {
+      indexed.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(posCount * 2), 2));
     }
 
-    const posCount = nonIndexed.attributes.position.count;
     const colors = new Float32Array(posCount * 3);
     this.tmpColor.setHex(colorHex ?? 0xffffff);
     const cr = this.tmpColor.r;
@@ -183,7 +186,7 @@ export class ChunkBuilder {
       colors[i * 3 + 1] = cg;
       colors[i * 3 + 2] = cb;
     }
-    nonIndexed.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    indexed.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     let matMap = this.buckets.get(chunkKey);
     if (!matMap) {
@@ -195,7 +198,7 @@ export class ChunkBuilder {
       list = [];
       matMap.set(materialKey, list);
     }
-    list.push(nonIndexed);
+    list.push(indexed);
   }
 
   build(): { root: THREE.Group; chunks: SpatialChunk[] } {
@@ -232,6 +235,7 @@ export class ChunkBuilder {
           dGeo.setAttribute('normal', new THREE.Float32BufferAttribute(directBuf.normals, 3));
           dGeo.setAttribute('uv', new THREE.Float32BufferAttribute(directBuf.uvs, 2));
           dGeo.setAttribute('color', new THREE.Float32BufferAttribute(directBuf.colors, 3));
+          dGeo.setIndex(directBuf.indices);
           geos.push(dGeo);
         }
 

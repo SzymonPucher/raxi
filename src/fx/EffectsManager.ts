@@ -88,6 +88,7 @@ export class EffectsManager {
       this.solidMesh.setMatrixAt(i, this.zeroMatrix);
       this.solidMesh.setColorAt(i, new THREE.Color(0xffffff));
     }
+    this.solidMesh.count = 0;
     this.group.add(this.solidMesh);
 
     // Translucent soft smoke pool (low opacity, no depth write -> never obscures road/view!)
@@ -107,6 +108,7 @@ export class EffectsManager {
       this.smokeMesh.setMatrixAt(i, this.zeroMatrix);
       this.smokeMesh.setColorAt(i, new THREE.Color(0xffffff));
     }
+    this.smokeMesh.count = 0;
     this.group.add(this.smokeMesh);
 
     // Skid mark pool
@@ -123,6 +125,7 @@ export class EffectsManager {
     for (let i = 0; i < MAX_SKIDS; i++) {
       this.skidMesh.setMatrixAt(i, this.zeroMatrix);
     }
+    this.skidMesh.count = 0;
     this.group.add(this.skidMesh);
 
     for (let i = 0; i < 4; i++) {
@@ -256,15 +259,19 @@ export class EffectsManager {
       this.skidMesh.setMatrixAt(i, this.zeroMatrix);
     }
     this.skidMesh.instanceMatrix.needsUpdate = true;
+    this.skidMesh.count = 0;
+    this.skidCursor = 0;
     this.wheelHadSkid.fill(false);
   }
 
   private stepPool(pool: Particle[], mesh: THREE.InstancedMesh, dt: number, fadeScaleOut: boolean): void {
     let dirty = false;
+    let used = 0;
     for (let i = 0; i < pool.length; i++) {
       const p = pool[i];
       if (!p.active) continue;
       dirty = true;
+      used = i + 1;
       p.age += dt;
       if (p.age >= p.maxAge) {
         p.active = false;
@@ -287,6 +294,8 @@ export class EffectsManager {
       mesh.setMatrixAt(i, this.dummy.matrix);
       mesh.setColorAt(i, p.color);
     }
+    // Slots after the last live particle are empty: leave them out of the draw call
+    mesh.count = used;
     if (dirty) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -339,6 +348,7 @@ export class EffectsManager {
             this.dummy.scale.set(1, 1, dist + 0.15);
             this.dummy.updateMatrix();
             this.skidMesh.setMatrixAt(this.skidCursor, this.dummy.matrix);
+            this.skidMesh.count = Math.max(this.skidMesh.count, this.skidCursor + 1);
             this.skidCursor = (this.skidCursor + 1) % MAX_SKIDS;
             this.skidMesh.instanceMatrix.needsUpdate = true;
             this.lastWheelPos[i].copy(w.contactPoint);
