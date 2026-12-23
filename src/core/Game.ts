@@ -2210,7 +2210,8 @@ export class Game {
         inp.cameraLeft,
         inp.cameraRight,
         inp.throttle > 0.1 || inp.brake > 0.1,
-        this.vehicleVisual.cameraRaise
+        this.vehicleVisual.cameraRaise,
+        this.powerWorld.cameraRetreat
       );
     }
 

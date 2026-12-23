@@ -45,8 +45,9 @@ uniform float halfHeight;
 varying vec4 vTint;
 varying vec4 vShape;
 void main() {
-  vTint = tint;
   vec4 eye = viewMatrix * vec4(position, 1.0);
+  // Fades before it flies into the camera and blinds it
+  vTint = vec4(tint.rgb, tint.a * smoothstep(0.8, 5.0, -eye.z));
   gl_Position = projectionMatrix * eye;
   vec2 along = (viewMatrix * vec4(heading.xyz, 0.0)).xy;
   float len = length(along);
@@ -68,7 +69,7 @@ vec4 shade() {
     float d = length(vec2(dot(p, vShape.xy), dot(p, vec2(-vShape.y, vShape.x)) * vShape.z));
     light = max(0.0, 1.0 - d);
   }
-  return vec4(mix(vTint.rgb, vec3(1.0), smoothstep(0.55, 1.0, light) * 0.85), vTint.a * light * light * 1.7);
+  return vec4(mix(vTint.rgb, vec3(1.0), smoothstep(0.6, 1.0, light) * 0.7), vTint.a * light * light * 1.7);
 }`;
 
 /** Sparks, embers and glitter: soft dots of light, all drawn in one go. */
@@ -115,7 +116,7 @@ export class GlowParticles {
     const uniforms = { halfHeight: { value: 400 } };
     this.points = new THREE.Points(
       geometry,
-      effectMaterial({ vertex: VERTEX, fragment: FRAGMENT, uniforms, glow: 0.7 })
+      effectMaterial({ vertex: VERTEX, fragment: FRAGMENT, uniforms, glow: 0.4 })
     );
     this.points.frustumCulled = false;
     this.points.renderOrder = 6;

@@ -31,7 +31,7 @@ function follow(current: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, 
  * - Raycast pull-in against buildings
  * - Smooth swing when reversing > 2s, instant look-back key
  * - Shake on impacts/explosions
- * - Rises by `raise` metres when the taxi itself gets taller
+ * - Rises by `raise` metres for a taller taxi, and backs off by `retreat` metres for a queue behind it
  */
 export class ChaseCamera {
   private readonly currentPos = new THREE.Vector3(0, 6, 12);
@@ -44,6 +44,8 @@ export class ChaseCamera {
   private readonly prevLookTarget = new THREE.Vector3();
   private hasPrevTargets = false;
 
+  private raised = 0;
+  private retreated = 0;
   private shakeIntensity = 0;
   private shakeTimer = 0;
   private shakeDuration = 0.2;
@@ -143,7 +145,8 @@ export class ChaseCamera {
     cameraLeft = false,
     cameraRight = false,
     isDrivingInput = false,
-    raise = 0
+    raise = 0,
+    retreat = 0
   ): void {
     vehicle.getInterpolatedTransform(alpha, this.tmpPos, this.tmpQuat);
     this.tmpFwd.set(0, 0, -1).applyQuaternion(this.tmpQuat);
@@ -205,15 +208,17 @@ export class ChaseCamera {
       activeDir.z = oz;
     }
 
-    const baseBack = 6.7;
-    const baseUp = 2.6;
+    this.raised += (raise - this.raised) * (1 - Math.exp(-6 * dt));
+    this.retreated += (retreat - this.retreated) * (1 - Math.exp(-2 * dt));
+    const baseBack = 6.7 + this.raised * 0.65 + this.retreated;
+    const baseUp = 2.6 + this.retreated * 0.45;
     const backDist = baseBack * Math.cos(this.orbitPitch);
     const upHeight = baseUp + baseBack * Math.sin(this.orbitPitch);
     const pivot = this.pivot.set(this.tmpPos.x, this.tmpPos.y + 1.35, this.tmpPos.z);
     const idealPos = this.idealPos
       .copy(pivot)
       .addScaledVector(activeDir, -backDist);
-    idealPos.y += upHeight - 1.35 + raise;
+    idealPos.y += upHeight - 1.35 + this.raised;
 
     // Raycast from car to ideal camera position to prevent building clipping (§5.5)
     const rayVec = this.rayVec.subVectors(idealPos, pivot);
@@ -242,7 +247,7 @@ export class ChaseCamera {
     this.prevIdealPos.copy(idealPos);
 
     // Look ahead of car along velocity
-    const lookTarget = this.lookTarget.set(this.tmpPos.x, this.tmpPos.y + 1.15 + raise * 0.45, this.tmpPos.z);
+    const lookTarget = this.lookTarget.set(this.tmpPos.x, this.tmpPos.y + 1.15 + this.raised * 0.45, this.tmpPos.z);
     lookTarget.addScaledVector(activeDir, 4.5 + Math.min(5, horizSpeed * 0.14));
 
     if (lookBack) {

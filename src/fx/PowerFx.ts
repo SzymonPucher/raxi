@@ -224,17 +224,18 @@ export class PowerFx {
     }
   }
 
-  /** One firework; `number` picks its colour. */
-  launchRocket(at: THREE.Vector3, velocity: THREE.Vector3, number: number): void {
-    const angle = Math.random() * Math.PI * 2;
+  /** One firework that climbs over the street in front of the taxi; `number` picks its colour. */
+  launchRocket(at: THREE.Vector3, velocity: THREE.Vector3, ahead: THREE.Vector3, number: number): void {
+    const aside = (Math.random() - 0.5) * 16;
+    const forward = 20 + Math.random() * 10;
     this.rockets.push({
       position: at.clone(),
       velocity: new THREE.Vector3(
-        velocity.x * 0.8 + Math.cos(angle) * 5,
-        25 + Math.random() * 9,
-        velocity.z * 0.8 + Math.sin(angle) * 5
+        velocity.x + ahead.x * forward - ahead.z * aside,
+        10.5 + Math.random() * 4.5,
+        velocity.z + ahead.z * forward + ahead.x * aside
       ),
-      fuse: 0.75 + Math.random() * 0.25,
+      fuse: 0.95 + Math.random() * 0.3,
       color: FIREWORK_COLORS[number % FIREWORK_COLORS.length],
     });
   }
@@ -244,12 +245,12 @@ export class PowerFx {
       const r = this.rockets[i];
       r.fuse -= dt;
       const p = r.position;
-      r.velocity.y -= 12 * dt;
+      r.velocity.y -= 9 * dt;
       p.addScaledVector(r.velocity, dt);
       this.glow.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 2, -3, (Math.random() - 0.5) * 2, {
         life: 0.4,
         size: 0.8,
-        color: 0xffecb3,
+        color: 0xffb74d,
         endColor: 0xff6d00,
       });
       if (r.fuse > 0) continue;
@@ -259,7 +260,7 @@ export class PowerFx {
         size: 0.95,
         endSize: 0.25,
         color: r.color,
-        endColor: 0xffffff,
+        endColor: r.color,
         gravity: 5,
         drag: 1.7,
         stretch: 2.5,

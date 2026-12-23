@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { buildPowerModel, mergedPowerGeometry, powerMaterials } from '../../vehicle/PowerModels';
+import { buildPowerModel, mergedPowerGeometry } from '../../vehicle/PowerModels';
 import { MapDefinition } from '../../world/mapData';
 import { RouteLine, laneOffset } from './RouteLine';
 
 const MAX_COINS = 24;
 const COIN_REACH = 2.9;
-const COIN_HEIGHT = 0.95;
+const COIN_HEIGHT = 1.05;
+const COIN_SIZE = 1.35;
 const VISIBLE_DISTANCE = 190;
 
 interface Coin {
@@ -26,7 +27,9 @@ export class CoinTrail {
 
   constructor(private readonly map: MapDefinition) {
     const geometry = mergedPowerGeometry('road_coin');
-    this.mesh = geometry && new THREE.InstancedMesh(geometry, powerMaterials().Metal, MAX_COINS);
+    // Shines by itself: a mirror would only show the grey road
+    const gold = new THREE.MeshPhongMaterial({ vertexColors: true, emissive: 0x8a5a00, specular: 0xffe9a0, shininess: 60 });
+    this.mesh = geometry && new THREE.InstancedMesh(geometry, gold, MAX_COINS);
     if (!this.mesh) return;
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
@@ -78,7 +81,7 @@ export class CoinTrail {
       const gone = Math.max(0, c.taken) / 0.35;
       this.dummy.position.set(c.x, c.y + Math.sin(this.time * 3 + i * 0.7) * 0.1 + gone * 2.4, c.z);
       this.dummy.rotation.set(0, this.time * (gone > 0 ? 16 : 3.2) + i * 0.45, 0);
-      this.dummy.scale.setScalar(1 - gone * 0.75);
+      this.dummy.scale.setScalar(COIN_SIZE * (1 - gone * 0.75));
       this.dummy.updateMatrix();
       this.mesh.setMatrixAt(shown++, this.dummy.matrix);
     }
@@ -124,7 +127,7 @@ function createCurtainMaterial(): THREE.ShaderMaterial {
         float edge = pow(abs(vUv.x * 2.0 - 1.0), 3.0);
         float stripe = smoothstep(0.35, 0.65, fract(vUv.y * 3.0 - time * 0.9 + abs(vUv.x - 0.5) * 1.6));
         float fade = 1.0 - vUv.y * 0.55;
-        float light = (0.10 + 0.16 * stripe + 0.55 * edge) * fade * (1.0 - burst) + burst * (1.0 - burst) * 2.2;
+        float light = (0.10 + 0.16 * stripe + 0.55 * edge) * fade * (1.0 - burst) + burst * (1.0 - burst) * 1.5;
         gl_FragColor = vec4(mix(vec3(0.15, 0.85, 1.0), vec3(0.45, 1.0, 0.6), burst) * light, 1.0);
         #include <colorspace_fragment>
       }`,

@@ -296,8 +296,13 @@ export class PowerWorld implements PowerWorldActions {
     const { fx } = this.host;
     const p = this.onTaxi(0, 0.3, -2.6);
     fx.dustRing(p.x, p.z, 7, 2);
-    fx.glow.burst(p.x, p.y, p.z, 24, 9, { life: 0.5, size: 1.4, color: 0xffecb3, endColor: 0xff3d00, drag: 2 });
+    fx.glow.burst(p.x, p.y, p.z, 22, 9, { life: 0.45, size: 0.8, color: 0xffcc80, endColor: 0xff3d00, drag: 2, stretch: 2 });
     this.host.shake(0.9, 0.5);
+  }
+
+  /** How far the camera should back off to see who follows the taxi */
+  get cameraRetreat(): number {
+    return Math.min(3, this.convoy.places.length * 0.6);
   }
 
   get rocketOn(): boolean {
@@ -470,8 +475,9 @@ export class PowerWorld implements PowerWorldActions {
     if (this.rocketTimer > 0) return;
     this.rocketTimer = ROCKET_INTERVAL;
     this.rocketsLeft--;
+    const { fx, vehicle } = this.host;
     const rack = this.atPart('fireworks_rack', 'rockets', 0, 1.9, -1.3);
-    this.host.fx.launchRocket(rack, this.host.vehicle.velocity, this.rocketsLeft);
+    fx.launchRocket(rack, vehicle.velocity, vehicle.forwardDir, this.rocketsLeft);
   }
 
   // --- Every frame ---

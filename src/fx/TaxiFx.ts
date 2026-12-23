@@ -275,7 +275,8 @@ export class TaxiFx {
     if (powers.getCounter('ticking_bomb') > 0 && this.every('fuse', 0.05, dt)) {
       if (visual.partPosition('ticking_bomb', 'spark', this.at)) {
         const { x, y, z } = this.at;
-        fx.glow.burst(x, y, z, 2, 2.2, { life: 0.3, size: 0.22, color: 0xfff3c4, endColor: 0xff6d00, gravity: 8, stretch: 3 }, 1.4);
+        fx.glow.burst(x, y, z, 3, 2.6, { life: 0.35, size: 0.34, color: 0xfff3c4, endColor: 0xff6d00, gravity: 8, stretch: 3 }, 1.4);
+        fx.glow.spawn(x, y, z, velocity.x, velocity.y, velocity.z, { life: 0.09, size: 0.7 + Math.random() * 0.5, color: 0xffc46b });
       }
     }
 
@@ -339,11 +340,12 @@ export class TaxiFx {
         // The chimney stands behind the door of the stove
         const { x, y, z } = this.at;
         effects.puff(x, y + 0.5, z, velocity.x * 0.55, 1.3 + logs * 0.35, velocity.z * 0.55, {
-          life: 0.7 + logs * 0.12,
-          from: 0.22,
-          to: 0.9 + logs * 0.28,
-          color: logs > 0 ? 0x3a3532 : 0x77716b,
+          life: 0.8 + logs * 0.15,
+          from: 0.4,
+          to: 1.1 + logs * 0.4,
+          color: logs > 0 ? 0x2c2826 : 0x77716b,
           rise: 0.5,
+          opacity: 0.6 + logs * 0.09,
         });
       }
     }

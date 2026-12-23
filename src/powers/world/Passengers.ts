@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { effectMaterial } from '../../fx/effectMaterial';
 import { buildPowerModel } from '../../vehicle/PowerModels';
 
-const CHUTE_OPENS = 0.65;
+const CHUTE_OPENS = 0.85;
 
 /** Ejector Seat: out through the roof, then down to the stop on a parachute. */
 export class Ejection {
@@ -20,7 +20,8 @@ export class Ejection {
 
   launch(from: THREE.Vector3, carVelocity: THREE.Vector3, stopX: number, stopZ: number): void {
     this.group.position.copy(from);
-    this.velocity.copy(carVelocity).multiplyScalar(0.55).setY(15);
+    // Rises above the taxi at the same pace, so that the driver can watch it go
+    this.velocity.copy(carVelocity).setY(11.5);
     this.target.set(stopX, this.groundAt(stopX, stopZ), stopZ);
     this.age = 0;
     this.group.visible = true;

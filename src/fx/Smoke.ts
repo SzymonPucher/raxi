@@ -97,8 +97,9 @@ export class Smoke {
           void main() {
             vAt = position.xy;
             vTint = tint;
-            vLook = look.yzw;
             vec4 eye = viewMatrix * vec4(centre, 1.0);
+            // Thins out before it covers the whole view
+            vLook = vec3(look.y, look.z * smoothstep(0.5, 4.0, -eye.z), look.w);
             eye.xy += position.xy * look.x;
             gl_Position = projectionMatrix * nearer(eye, look.x * 0.5);
           }`,
