@@ -729,7 +729,14 @@ body {
   max-width: 960px;
   width: 100%;
   max-height: 92vh;
+  /* Size the panel from its fixed overlay, not from vh: on mobile fullscreen
+     vh can be taller than the visible area, which left the panel clipped and
+     unscrollable. The overlay has 20px padding, so 100% is the space inside it. */
+  max-height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
 }
 
