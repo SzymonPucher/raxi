@@ -6,7 +6,8 @@ type HeldAction = 'resetCar';
 
 type EdgeAction = 'indicatorLeft' | 'indicatorRight' | 'shopBreak' | 'pause';
 
-const STEER_DEADZONE = 0.06;
+/** Share of the way to full lock around the center where the taxi goes straight: about 10 px each way */
+const STEER_DEADZONE = 0.16;
 /** How far beside a button of the thumb pad a touch still counts (px) */
 const PAD_MARGIN = 20;
 /** The brake becomes the reverse gear below the first speed, and the brake again above the second (m/s) */
