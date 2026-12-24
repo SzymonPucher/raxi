@@ -197,8 +197,9 @@ def build(scene):
     for street, s, off in ((east, 34, -5.9), (east, 52, -5.9), (link, 34, 5.5)):
         x, z, ux, uz = street.at(s, off)
         quarter.stand(x, z, ux, uz, rng)
-    for x, z, tint in ((799.5, 266.2, '6a4a36'), (870.6, 285.6, '3f6b4c'), (909.6, 293.2, '5a3a30'), (910.5, 293.4, '3f6b4c'), (836.0, 315.2, '3f6b4c'), (836.9, 315.6, '3f6b4c'), (924.0, 332.6, '3f6b4c'), (928.0, 369.4, '3f6b4c'), (895.5, 368.6, '6a4a36'), (928.2, 296.0, '3f6b4c')):
+    for x, z, tint in ((799.5, 266.2, '6a4a36'), (870.6, 285.6, '3f6b4c'), (928.2, 296.0, '3f6b4c')):
         scene.put('bin', x, z, 3.14, 1.0, tint)
+    quarter.loose_bins((821.4, 265.2, '3f6b4c'), (909.6, 293.2, '5a3a30'), (910.5, 293.4, '3f6b4c'), (836.0, 315.2, '3f6b4c'), (836.9, 315.6, '3a3e42'), (924.0, 332.9, '3f6b4c'), (928.0, 369.4, '3f6b4c'), (895.5, 368.6, '6a4a36'))
 
     # The edge of the wood in the east and along the railway, old trees in the gardens.
     quarter.trees(('spruce@1.35', 783.6, 250.4), ('ball@2.0', 861.8, 270.6), ('spruce@0.95', 866.5, 268.5), ('oak@0.9', 777, 288), ('birch', 783, 291), ('fruit@1.1', 803, 292), ('fruit', 812, 294), ('fruit@1.1', 829, 299), ('spruce@0.8', 921, 317), ('fir@0.9', 929, 318),

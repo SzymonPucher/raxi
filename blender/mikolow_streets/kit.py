@@ -706,6 +706,30 @@ def bin(m):
 
 
 @kit
+def loose_bin(m):
+    """A wheeled bin that the taxi can knock over, so it is closed on all sides; the tint is its colour."""
+    m.paint('Plain', 'ffffff', tint=True)
+    foot, rim, ring = (0.21, 0.24), (0.27, 0.35), [(-1, 1), (1, 1), (1, -1), (-1, -1)]
+    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+        m.quad((ax * foot[0], 0.06, az * foot[1]), (bx * foot[0], 0.06, bz * foot[1]), (bx * rim[0], 0.92, bz * rim[1]), (ax * rim[0], 0.92, az * rim[1]), None, [0.7, 0.7, 1, 1])
+    m.quad((-0.21, 0.06, -0.24), (0.21, 0.06, -0.24), (0.21, 0.06, 0.24), (-0.21, 0.06, 0.24), None, [0.5] * 4)
+    m.box(-0.3, 0.9, -0.38, 0.3, 0.955, 0.38, '', [0.85, 0.9])
+    # The lid is highest in the middle, with a lip at the front to lift it by and the bar for pushing at the back.
+    m.quad((-0.29, 0.955, 0.4), (0.29, 0.955, 0.4), (0.27, 1.05, 0.12), (-0.27, 1.05, 0.12))
+    m.quad((-0.27, 1.05, 0.12), (0.27, 1.05, 0.12), (0.27, 1.05, -0.2), (-0.27, 1.05, -0.2))
+    m.quad((-0.27, 1.05, -0.2), (0.27, 1.05, -0.2), (0.29, 0.955, -0.38), (-0.29, 0.955, -0.38), None, [0.9] * 4)
+    for side in (-1, 1):
+        m.towards([(side * 0.29, 0.955, 0.4), (side * 0.27, 1.05, 0.12), (side * 0.27, 1.05, -0.2), (side * 0.29, 0.955, -0.38)], (side, 0, 0), None, [0.85] * 4)
+    m.beam((-0.24, 0.98, -0.45), (0.24, 0.98, -0.45), 0.04, 0.04)
+    for x in (-0.22, 0.22):
+        m.beam((x, 0.95, -0.36), (x, 0.98, -0.46), 0.04, 0.04)
+    m.paint('Plain', '232527')
+    for x in (-0.27, 0.27):
+        m.tube((x - 0.03, 0.1, -0.25), (x + 0.03, 0.1, -0.25), 0.1, 8, cap=True)
+        m.tube((x + 0.03, 0.1, -0.25), (x - 0.03, 0.1, -0.25), 0.1, 8, cap=True)
+
+
+@kit
 @small
 def clothes_bin(m):
     m.paint('Plain', 'e6e6e2')
@@ -885,6 +909,9 @@ def coachwork(m, length, wide, sill, waist, roof, bonnet, screen, rear, boot, bo
                 m.towards([(s * (w + 0.008), r + math.sin(a) * 0.4, z + math.cos(a) * 0.4) for a in (0, 0.6, 1.2, 1.94, 2.54, math.pi)], (s, 0, 0))
             m.paint('Plain', '1f2022')
             m.towards(ring, (s, 0, 0))
+            with m.seen('near'):          # the tread, without which a car seen from the front would seem to float
+                for end in (-1, 1):
+                    m.towards([(s * (w + 0.01), 0.01, z + end * 0.1), (s * (w - 0.2), 0.01, z + end * 0.1), (s * (w - 0.2), 0.36, z + end * 0.32), (s * (w + 0.01), 0.36, z + end * 0.32)], (0, 0, end))
             with m.seen('near'):
                 m.paint('Plain', 'a4a8aa')
                 m.towards([(s * (w + 0.02), r + (y - r) * 0.6, z + (q - z) * 0.6) for _, y, q in ring], (s, 0, 0))

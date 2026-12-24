@@ -78,6 +78,7 @@ python blender/mikolow_streets/export.py         # the game files again, after e
 - Each street has its own file with a table of its houses: storeys, walls, roof, windows, fence and plants. ul. Kwietna is in `krotka.py`. What a table leaves open follows what is typical for that street.
 - `houses.py`, `fences.py` and `kit.py` (trees, lamps, parked cars) hold the building blocks, `pictures.py` the textures, `roadside.py` what stands along the two main roads.
 - `map_data.json` holds the outlines of the buildings and their house numbers (`fetch_map_data.py` downloads them again), `game_map.json` the ground and the roads of the game. After changing the Mikołów map, run `npx tsx blender/mikolow_streets/export_game_map.ts` and build again.
+- The wheeled bins that `loose_bins()` puts beside the pavements can be knocked over. They take the place of the hydrants, cones and boxes that the game scatters elsewhere.
 - In the game, `src/world/streets/` draws the streets. `replaced.ts` takes out the generated houses, fences and trees that they stand in for. The list of what throws shadows is made for the sun's fixed place (`SUN_OFFSET` in `src/core/config/graphics.ts`).
 
 ### Czernica map

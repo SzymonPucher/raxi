@@ -4,7 +4,7 @@ import { ChunkBuilder } from '../src/world/Chunks';
 
 /** Builds one chunk and returns its only mesh. */
 function build(fill: (chunks: ChunkBuilder) => void): THREE.BufferGeometry {
-  const chunks = new ChunkBuilder(100);
+  const chunks = new ChunkBuilder();
   chunks.registerMaterial('fence', new THREE.MeshBasicMaterial());
   fill(chunks);
   let found: THREE.BufferGeometry | undefined;

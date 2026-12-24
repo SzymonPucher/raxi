@@ -131,15 +131,30 @@ class Street:
         return Polygon(a + b[::-1]).buffer(0)
 
 
+def roundabout(centre, parts):
+    """The lawn of a roundabout and everything inside the outer edge of its road, as VectorRoads.ts draws them: the road runs
+    at a distance from the centre that changes evenly from one junction to the next."""
+    cx, cz = centre
+    half = max(7.0, sum(r['width'] for r in parts) / len(parts)) / 2
+    corners = sorted({(math.atan2(z - cz, x - cx), math.dist((x, z), centre)) for r in parts for x, z in (r['a'], r['b'])})
+    angles, radii = [], []
+    for (a0, r0), (a1, r1) in zip(corners, corners[1:] + [(corners[0][0] + math.tau, corners[0][1])]):
+        angles += np.linspace(a0, a1, 12, endpoint=False).tolist()
+        radii += np.linspace(r0, r1, 12, endpoint=False).tolist()
+    return [Polygon([(cx + math.cos(a) * (r + off), cz + math.sin(a) * (r + off)) for a, r in zip(angles, radii)]) for off in (-half, half)]
+
+
 class Bank:
     """Earth heaped up beside a street, which the terrain of the game does not have. It climbs from `foot` to `top` metres beside
-    the axis, stays level as far as `brow` and has come down again at `back`. At both ends it runs out over `taper` metres."""
+    the axis, stays level as far as `brow` and has come down again at `back`. At both ends it runs out over `taper` metres, and
+    it falls to the level of any road or sidewalk (`paved`) that cuts through it."""
 
-    def __init__(self, street, s0, s1, foot, top, brow, back, high, taper=12.0):
+    def __init__(self, street, s0, s1, foot, top, brow, back, high, taper=12.0, paved=Polygon()):
         self.street, self.s0, self.s1, self.taper, self.high = street, s0, s1, taper, high
         self.offs = (foot, top, brow, back)
         self.shape = street.strip(s0, s1, foot, back)
         self.bounds = self.shape.bounds
+        self.paved = paved.intersection(self.shape.buffer(2 * high))
 
     def rise(self, x, z):
         x0, z0, x1, z1 = self.bounds
@@ -147,6 +162,8 @@ class Bank:
             return 0.0
         s, off = self.street.locate(x, z)
         ends = max(0.0, min(1.0, (s - self.s0) / self.taper, (self.s1 - s) / self.taper))
+        if ends and not self.paved.is_empty:
+            ends *= min(1.0, self.paved.distance(Point(x, z)) / (2 * self.high))
         return self.high * ends * float(np.interp(off, self.offs, (0, 1, 1, 0)))
 
 
@@ -156,11 +173,14 @@ class Land:
     def __init__(self):
         self.game, self.osm = load('game_map.json'), load('map_data.json')
         self.ground, self.banks = Ground(self.game['ground']), []
-        carriageways, walks = [], []
+        carriageways, walks, rings = [], [], {}
         self.roads = []
         for r in self.game['roads']:
             line = LineString([r['a'], r['b']])
             self.roads.append((r, line))
+            if 'ring' in r:
+                rings.setdefault(tuple(r['ring']), []).append(r)
+                continue
             carriageways.append(line.buffer(r['width'] / 2, quad_segs=6))
             if r['left'] or r['right']:
                 (ax, az), (bx, bz) = r['a'], r['b']
@@ -173,6 +193,12 @@ class Land:
                                               (bx + ox * k1, bz + oz * k1), (ax + ox * k1, az + oz * k1)]))
                         walks.append(Point(ax, az).buffer(r['width'] / 2 + width, quad_segs=6))
                         walks.append(Point(bx, bz).buffer(r['width'] / 2 + width, quad_segs=6))
+        self.lawns = []          # in the middle of roundabouts
+        for centre, parts in rings.items():
+            lawn, ring = roundabout(centre, parts)
+            self.lawns.append(lawn)
+            carriageways.append(ring.difference(lawn))
+            walks.append(ring.buffer(max(max(r['left'], r['right']) for r in parts)))
         self.carriageway = unary_union(carriageways)
         self.street_area = unary_union([self.carriageway, *walks])
         self.road_tree = shapely.STRtree([line for _, line in self.roads])

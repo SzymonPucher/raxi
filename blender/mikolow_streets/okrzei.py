@@ -429,6 +429,7 @@ def build(scene):
     for k in range(4):          # wheeled bins in front of the tenement
         x, z, *_ = middle.at(168 + k * 0.75, 8.9)
         scene.put('bin', x, z, 3.0, 1.0, ['4c5a44', '3f6a4c', '6a5a3a', '4a4d50'][k])
+    quarter.loose_bins((413.1, 83.1, '3f6a4c'), (545.3, 157.7, '3a3e42'), (718.6, 170.1, '6a4a36'), (832.1, 188.7, '3f6a4c'))
     quarter.crossing(west, 213, 4.2)
     quarter.crossing(west, 22, 4.2, None)
     quarter.crossing(middle, 150, 3.5, None)

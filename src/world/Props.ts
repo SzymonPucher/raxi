@@ -21,6 +21,8 @@ interface BreakableProp {
 
 /** Height of a breakable prop's centre above the ground. */
 export const BREAKABLE_CENTRE = 0.55;
+/** How far away breakable props are drawn, at the draw distance of the medium preset. */
+const BREAKABLE_RANGE = 170;
 
 /** Loose things supplied by the map. Their geometry is centred, standing BREAKABLE_CENTRE above the ground. */
 export interface OwnProps {
@@ -85,17 +87,15 @@ export class PropsManager {
   private readonly breakableById = new Map<number, BreakableProp>();
 
   /**
-   * With `own` props the map brings its own trees and lamps, and these are the only loose things.
-   * `isReplaced` tells where modelled streets stand, which have their own trees and lamps too.
+   * With `own` props the map brings its own trees and lamps, and these are the only loose things. If only some of its
+   * streets are modelled, `isReplaced` tells where; everywhere else trees, lamps and loose things are generated.
    */
   constructor(map: MapDefinition, physics: PhysicsWorld, own?: OwnProps, private readonly isReplaced?: (x: number, z: number) => boolean) {
-    if (own) {
-      for (const { geometry, x, z, yaw } of own.items) {
-        const mesh = new THREE.Mesh(geometry, own.material);
-        this.addBreakable('bin', mesh, x, map.heightMap.sample(x, z), z, physics, yaw);
-      }
-      return;
+    for (const { geometry, x, z, yaw } of own?.items ?? []) {
+      const mesh = new THREE.Mesh(geometry, own!.material);
+      this.addBreakable('bin', mesh, x, map.heightMap.sample(x, z), z, physics, yaw);
     }
+    if (own && !isReplaced) return;
     const rng = new Rng(201207);
     this.buildInstancedTreesAndLamps(map, rng);
     this.buildBreakableProps(map, physics, rng);
@@ -596,13 +596,13 @@ export class PropsManager {
     for (const s of spots) {
       if (s.landmarkId) continue;
       const kinds: BreakableProp['kind'][] = ['hydrant', 'cone', 'stand'];
-      const kind = kinds[id % kinds.length];
+      const kind = kinds[id++ % kinds.length];
+      if (this.isReplaced?.(s.x, s.z)) continue;
       const mesh = new THREE.Mesh(
         kind === 'hydrant' ? hydrantGeo : kind === 'cone' ? coneGeo : standGeo,
         kind === 'hydrant' ? hydrantMat : kind === 'cone' ? coneMat : standMat
       );
       this.addBreakable(kind, mesh, s.x, map.heightMap.sample(s.x, s.z), s.z, physics);
-      id++;
     }
   }
 
@@ -655,6 +655,12 @@ export class PropsManager {
     };
     this.breakables.push(prop);
     this.breakableById.set(id, prop);
+  }
+
+  /** Things as small as these are only drawn nearby. */
+  updateVisibility(x: number, z: number, drawDistance: number): void {
+    const reach = (BREAKABLE_RANGE * drawDistance) / 620;
+    for (const { mesh } of this.breakables) mesh.visible = Math.hypot(mesh.position.x - x, mesh.position.z - z) < reach;
   }
 
   /** Called when player hits a breakable prop. Returns true if first smash (award style). */

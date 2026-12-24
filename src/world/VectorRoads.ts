@@ -171,7 +171,7 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
         `#include <map_fragment>
         {
           // vRoadData: x = signed lateral meters from centerline, y = distFromStart, z = distFromEnd, w = asphaltWidth
-          // vRoadFlags: x = lanesPerDir (1 or 2, -1 without lines, -2 also with worn asphalt), y = startHasLight, z = endHasLight
+          // vRoadFlags: x = lanesPerDir (1 or 2, 3 on main roads; without lines: -1, -2 on worn and -3 on main roads), y = startHasLight, z = endHasLight
           // vRoadStyle: x = curbWidth, y = startCurbTrim, z = endCurbTrim, w = styleCode
           float lat = vRoadData.x;
           float absLat = abs(lat);
@@ -192,7 +192,7 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
           }
 
           // Base dark asphalt matching intersection hubs seamlessly in world space
-          vec3 asphaltCol = asphaltColor(vWorldXZ, lanes < -1.5 ? 1.0 : lanes > 2.5 ? ${MAIN_ROAD_AGE} : 0.0);
+          vec3 asphaltCol = asphaltColor(vWorldXZ, abs( lanes ) > 2.5 ? ${MAIN_ROAD_AGE} : lanes < -1.5 ? 1.0 : 0.0);
           float wear = aaBand(absLat, halfW * 0.5, halfW * 0.22);
           asphaltCol -= wear * 0.014;
 
@@ -590,9 +590,16 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const rynekZ = townhall ? townhall.z - 25 : 0;
 
   const isWorn = (edge: (typeof map.graph.edges)[number]): boolean => isMikolow && WORN_STREETS.has(edge.name ?? '');
+  const onMainRoad = new Set(isMikolow ? map.graph.edges.filter(isTwoLaneCarriageway).flatMap((e) => [e.from, e.to]) : []);
+  /** A few metres of a side road between the carriageways of a main road, in the middle of a large junction */
+  const isInJunction = (edge: (typeof map.graph.edges)[number]): boolean => {
+    if (isTwoLaneCarriageway(edge) || !onMainRoad.has(edge.from) || !onMainRoad.has(edge.to)) return false;
+    const [a, b] = [map.graph.getNode(edge.from)!, map.graph.getNode(edge.to)!];
+    return Math.hypot(a.x - b.x, a.z - b.z) < 30;
+  };
   /** How bleached the asphalt of a road is, from 0 to 1 */
   const ageOf = (edge: (typeof map.graph.edges)[number]): number =>
-    isWorn(edge) ? 1 : isMikolow && isTwoLaneCarriageway(edge) ? MAIN_ROAD_AGE : 0;
+    isWorn(edge) ? 1 : isMikolow && (isTwoLaneCarriageway(edge) || isInJunction(edge)) ? MAIN_ROAD_AGE : 0;
 
   const computeStyleCode = (
     edge: (typeof map.graph.edges)[number],
@@ -618,6 +625,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const getLanesMode = (edge: (typeof map.graph.edges)[number]): number => {
     if (!isMikolow) return edge.lanesPerDir;
     if (isWorn(edge)) return -2.0;
+    if (isInJunction(edge)) return -3.0;
     if (edge.isOneWay) return isTwoLaneCarriageway(edge) ? 3.0 : 0.0;
     return edge.lanesPerDir;
   };
@@ -660,6 +668,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     nodeSet: Set<string>;
     sampleRadiusAtAngle: (ang: number) => number;
     styleCode: number;
+    /** Part of an old residential street, where the modelled streets bring the lawn in the middle */
+    worn: boolean;
   }
 
   const nodeArms = new Map<string, NodeArm[]>();
@@ -859,6 +869,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       nodeSet: rbNodeSet,
       sampleRadiusAtAngle,
       styleCode: rbStyle,
+      worn: isWorn(rbEdges[0]),
     });
   }
 
@@ -878,6 +889,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     dirX: number;
     dirZ: number;
     halfW: number;
+    isMain: boolean;
     minX: number;
     maxX: number;
     minZ: number;
@@ -910,6 +922,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         dirX: dx / len,
         dirZ: dz / len,
         halfW: e.width * 0.5,
+        isMain: isTwoLaneCarriageway(e),
         minX: Math.min(a.x, b.x) - pad,
         maxX: Math.max(a.x, b.x) + pad,
         minZ: Math.min(a.z, b.z) - pad,
@@ -1221,6 +1234,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
 
     const crossingWith = (ps: ParallelSeg): Array<[number, number]> => {
       const sin = dirX * ps.dirZ - dirZ * ps.dirX;
+      if (Math.abs(sin) < 0.01) return [];
       const at = ((ps.ax - a.x) * ps.dirZ - (ps.az - a.z) * ps.dirX) / sin;
       const along = ((ps.ax - a.x) * dirZ - (ps.az - a.z) * dirX) / sin;
       if (at < 0 || at > len || along < 0 || along * along > ps.lenSq) return [];
@@ -1232,6 +1246,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const nearbyParallel: ParallelSeg[] = [];
     // Where the road crosses another one without a junction (a bridge in reality): from and to, metres along it
     const crossings: Array<[number, number]> = [];
+    // The same where the other one is a main road, whose surface has to be on top
+    const beneath: Array<[number, number]> = [];
     if (isMikolow) {
       const eMinX = Math.min(a.x, b.x);
       const eMaxX = Math.max(a.x, b.x);
@@ -1241,6 +1257,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         if (ps.id === e.id) continue;
         if (ps.from === e.from || ps.from === e.to || ps.to === e.from || ps.to === e.to) continue;
         if (eMaxX < ps.minX || eMinX > ps.maxX || eMaxZ < ps.minZ || eMinZ > ps.maxZ) continue;
+        if (ps.isMain && !isTwoLaneCarriageway(e)) beneath.push(...crossingWith(ps));
         if (Math.abs(dirX * ps.dirX + dirZ * ps.dirZ) < 0.78) {
           if (maxCurbW > 0) crossings.push(...crossingWith(ps));
           continue;
@@ -1250,7 +1267,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     }
 
     const clip = edgeClips.get(e.id);
-    const hasClip = Boolean(clip) || nearbyParallel.length > 0 || crossings.length > 0;
+    const hasClip = Boolean(clip) || nearbyParallel.length > 0 || crossings.length > 0 || beneath.length > 0;
     const lanesMode = getLanesMode(e);
     const startLight = a.hasTrafficLight ? 1 : 0;
     const endLight = b.hasTrafficLight ? 1 : 0;
@@ -1361,7 +1378,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         addSepDist(len - halfW / clip.endRightTan);
         addSepDist(len - (halfW + rightCurbW) / clip.endRightTan);
       }
-      for (const [from, to] of crossings) for (const d of [from - 0.07, from + 0.07, to - 0.07, to + 0.07]) addSepDist(d);
+      for (const [from, to] of [...crossings, ...beneath]) for (const d of [from - 0.07, from + 0.07, to - 0.07, to + 0.07]) addSepDist(d);
       rawDists.sort((u, v) => u - v);
       const sVals: number[] = [];
       for (const d of rawDists) {
@@ -1429,12 +1446,13 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
           rightAsph + rightCurb,
         ];
         const curbWs = [leftCurb, leftCurb, 0, rightCurb, rightCurb];
+        const lift = beneath.some(([from, to]) => distStart > from && distStart < to) ? visualLift - 0.012 : visualLift;
 
         for (let c = 0; c < cols; c++) {
           const lat = lats[c];
           const vx = cx + rx * lat;
           const vz = cz + rz * lat;
-          const vy = hm.sample(vx, vz) + visualLift;
+          const vy = hm.sample(vx, vz) + lift;
           positions.push(vx, vy, vz);
           roadData.push(lat, distStart, distEnd, e.width);
           roadFlags.push(lanesMode, startLight, endLight);
@@ -1461,7 +1479,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const islandIdx: number[] = [];
 
   for (const rb of roundaboutInfos) {
-    const { cx, cz, ringW, halfRing, avgR, sampleRadiusAtAngle } = rb;
+    const { cx, cz, ringW, halfRing, avgR, sampleRadiusAtAngle, worn } = rb;
     const segs = 48;
     const baseV = positions.length / 3;
     const totalCirc = Math.PI * 2 * avgR;
@@ -1481,8 +1499,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         const vy = hm.sample(vx, vz) + visualLift;
         positions.push(vx, vy, vz);
         roadData.push(lat, distAlong, totalCirc - distAlong, ringW);
-        // -1.0 suppresses crossing white centerlines/edge lines on Polish roundabout rings
-        roadFlags.push(isMikolow ? -1.0 : 1.0, 0, 0);
+        // -1.0 suppresses crossing white centerlines/edge lines on Polish roundabout rings, -2.0 also bleaches the asphalt
+        roadFlags.push(worn ? -2.0 : isMikolow ? -1.0 : 1.0, 0, 0);
         roadStyle.push(0, 0, 0, isMikolow ? 1.0 : 0.0);
       }
     }
@@ -1497,6 +1515,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         pushUpTri(indices, positions, i00, i10, i11);
       }
     }
+
+    if (worn) continue;
 
     // Central island: outer granite curb + brick/cobble apron + lush green lawn center
     const islandCenterIdx = islandPos.length / 3;
@@ -1904,9 +1924,8 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     return a;
   };
 
-  hubAges.push([hubPos.length / 3, 0]);
-
   for (const rb of roundaboutInfos) {
+    hubAges.push([hubPos.length / 3, rb.worn ? 1 : 0]);
     interface RbApproach {
       nid: string;
       otherId: string;

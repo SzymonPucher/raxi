@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { SUN_OFFSET } from '../src/core/config/graphics';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { createMapById } from '../src/world/MapRegistry';
+import type { HeightMap } from '../src/world/HeightMap';
+import { BREAKABLE_CENTRE } from '../src/world/Props';
 import type { FenceDef } from '../src/world/mapData';
 import { buildStreets } from '../src/world/streets/buildStreets';
 import { createReplacedTest, withoutReplaced } from '../src/world/streets/replaced';
@@ -25,6 +27,12 @@ function distanceToLine(x: number, z: number, [ax, az, bx, bz]: Line): number {
   return Math.hypot(ax + dx * t - x, az + dz * t - z);
 }
 
+/** How far a place is from the middle of a road. A roundabout is a ring and not straight from node to node. */
+function distanceToRoad(x: number, z: number, { edge, a, b }: (typeof roads)[number]): number {
+  const ring = edge.roundaboutCenter;
+  return ring ? Math.abs(Math.hypot(x - ring.x, z - ring.z) - ring.radius) : distanceToLine(x, z, [a.x, a.z, b.x, b.z]);
+}
+
 /** Points along a line, half a metre apart. */
 function pointsAlong([x0, z0, x1, z1]: Line): Array<[number, number]> {
   const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) * 2));
@@ -45,7 +53,7 @@ describe('Modelled streets of Mikołów', () => {
       expect(mesh.indices % 3).toBe(0);
       expect(mesh.split % 3).toBe(0);
       expect(mesh.split).toBeLessThanOrEqual(mesh.indices);
-      expect(mesh.index.reduce((most, i) => Math.max(most, i), 0)).toBeLessThan(mesh.vertices);
+      expect((mesh.index as Uint32Array).reduce((most, i) => Math.max(most, i), 0)).toBeLessThan(mesh.vertices);
     }
     expect(pack.copies.length).toBeGreaterThan(5000);
     expect([...new Set(pack.copies.map((copy) => copy.name))].filter((name) => !pack.parts.has(name))).toEqual([]);
@@ -55,10 +63,11 @@ describe('Modelled streets of Mikołów', () => {
 
   it('put no wall or fence on a street, only parked cars with two wheels', () => {
     const onStreet = barriers.flatMap((line) =>
-      roads.flatMap(({ edge, a, b }) => {
+      roads.flatMap((road) => {
+        const { edge, a, b } = road;
         const reach = edge.width / 2 - 0.3;
         if (Math.min(line[0], line[2]) > Math.max(a.x, b.x) + reach || Math.max(line[0], line[2]) < Math.min(a.x, b.x) - reach) return [];
-        const hit = pointsAlong(line).find(([x, z]) => distanceToLine(x, z, [a.x, a.z, b.x, b.z]) < reach);
+        const hit = pointsAlong(line).find(([x, z]) => distanceToRoad(x, z, road) < reach);
         return hit ? [`${edge.name} at ${hit.map((v) => v.toFixed(1))}`] : [];
       })
     );
@@ -67,7 +76,7 @@ describe('Modelled streets of Mikołów', () => {
 
   it('put no tree, lamp or bin on a street', () => {
     const onStreet = pack.copies.flatMap(({ name, x, z }) =>
-      roads.filter(({ edge, a, b }) => distanceToLine(x, z, [a.x, a.z, b.x, b.z]) < edge.width / 2).map(({ edge }) => `${name} on ${edge.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`)
+      roads.filter((road) => distanceToRoad(x, z, road) < road.edge.width / 2).map(({ edge }) => `${name} on ${edge.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`)
     );
     expect(onStreet).toEqual([]);
   });
@@ -129,7 +138,7 @@ describe('Fences at the edge of a modelled street', () => {
 });
 
 describe('Map squares of the modelled streets', () => {
-  /** An upright square of two triangles that faces east (towards the sun) or west (away from it). */
+  /** An upright square, 2 by 2 metres, of two triangles that face east (towards the sun) or west (away from it). */
   function panel(kind: StreetMeshKind, facing: 'east' | 'west', casting: boolean): PackedMesh & { at: [number, number, number] } {
     const index = facing === 'east' ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
     const column = (...values: number[]) => new Int16Array(values);
@@ -153,12 +162,18 @@ describe('Map squares of the modelled streets', () => {
     steps: 100,
     kitSteps: 100,
     tiles,
-    names: [],
+    names: ['car_test', 'loose_bin'],
     wires: [],
     solids: [],
     replaced: [],
-    parts: new Map(),
-    copies: [],
+    parts: new Map([
+      ['car_test', [{ ...panel('paint', 'west', false), tinted: new Uint8Array(4) }]],
+      ['loose_bin', [{ ...panel('solid', 'west', true), tinted: new Uint8Array([1, 1, 0, 0]) }]],
+    ]),
+    copies: [
+      { name: 'car_test', x: 20, y: 2, z: 20, yaw: Math.PI / 2, scale: 1, tall: 1, tint: [255, 255, 255] },
+      { name: 'loose_bin', x: 30, y: 3, z: 25, yaw: 1, scale: 1, tall: 1, tint: [255, 51, 0] },
+    ],
     meshes: [
       panel('far', 'west', true),
       panel('solid', 'west', true),
@@ -170,7 +185,9 @@ describe('Map squares of the modelled streets', () => {
   };
   const texture = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1);
   const physics = { createStaticBox: vi.fn(), createStaticTrimesh: vi.fn() } as unknown as PhysicsWorld;
-  const streets = buildStreets({ pack: small, surfaces: texture, cutouts: texture } as StreetAssets, map.heightMap, physics);
+  /** Ground that rises by 10 cm per metre to the east. */
+  const slope = { sample: (x: number) => x * 0.1 } as unknown as HeightMap;
+  const streets = buildStreets({ pack: small, surfaces: texture, cutouts: texture } as StreetAssets, slope, physics);
   const solid = streets.group.children.find((child) => child.name === 'street_solid') as THREE.Mesh;
   const leaf = streets.group.children.find((child) => child.name === 'street_leaf') as THREE.Mesh;
 
@@ -198,6 +215,27 @@ describe('Map squares of the modelled streets', () => {
     expect(leaf.visible).toBe(true);
     streets.updateVisibility(20, 150, 620);
     expect(leaf.visible).toBe(false);
+  });
+
+  it('stand parked cars on all four wheels, also on a slope', () => {
+    const car = streets.group.children.find((child) => child.name === 'street_paint') as THREE.Mesh;
+    const position = car.geometry.getAttribute('position');
+    const corners = Array.from({ length: 4 }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(car.matrix));
+    // Turned by a quarter, the panel runs from the middle of the car to 2 m west of it.
+    const wheels = corners.filter(({ y }) => y < 2.5);
+    expect(wheels.map(({ x }) => x).sort()).toEqual([18, 20]);
+    for (const { x, y } of wheels) expect(y).toBeCloseTo(slope.sample(x, 20), 2);
+  });
+
+  it('leave out the bins that the taxi can knock over', () => {
+    const { items } = streets.loose;
+    expect(items.map(({ x, z, yaw }) => [x, z, yaw])).toEqual([[30, 25, 1]]);
+    const { position, color } = items[0].geometry.attributes;
+    // The game moves them by their middle, so they are centred on that.
+    expect(Array.from({ length: 4 }, (_, i) => position.getY(i))).toEqual([0, 2, 2, 0].map((y) => expect.closeTo(y - BREAKABLE_CENTRE, 5)));
+    const painted = Array.from({ length: 4 }, (_, i) => [color.array[i * 4], color.array[i * 4 + 1], color.array[i * 4 + 2]]);
+    expect(painted).toEqual([[200, 40, 0], [200, 40, 0], [200, 200, 200], [200, 200, 200]]);
+    expect(panels()).not.toContain(5);
   });
 
   it('give the shadow map only what throws shadows and faces away from the sun', () => {

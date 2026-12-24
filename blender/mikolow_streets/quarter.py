@@ -182,11 +182,21 @@ class Quarter:
         lanes = [line.buffer(w / 2 + 0.2, cap_style='square') for line, w, _ in self.lanes] + [p.drive.buffer(0.1) for p in self.plots if p.drive is not None]
         if lanes:
             edge = edge.difference(unary_union(lanes))
-        for line in gardens.lines_in(edge):
-            # The road lies on the left of its outline; turn the kerb's face towards it.
-            for piece in pieces(self.land, line.simplify(0.05)):
-                m.paint('Concrete', colour)
-                bar(m, piece, -0.05, high, 0.15, shades=[0.75, 0.75, 1, 1])
+        for line in gardens.lines_in(edge):          # the road lies on the left of its outline
+            self.kerb(m, line, colour, high)
+
+    def kerb(self, m, line, colour='b3b0a8', high=0.09):
+        """A kerb along a line that has the road on its left."""
+        for piece in pieces(self.land, line.simplify(0.05)):
+            m.paint('Concrete', colour)
+            bar(m, piece, -0.05, high, 0.15, shades=[0.75, 0.75, 1, 1])
+
+    def loose_bins(self, *places):
+        """Wheeled bins put out on the sidewalk, their fronts to the road: (x, z, colour). The taxi can knock them over."""
+        for x, z, tint in places:
+            *_, (ox, oz) = self.land.nearest_road(x, z)
+            self.scene.put('loose_bin', x, z, math.atan2(-ox, -oz), 1.0, tint)
+            self.scene.taken.add(Point(x, z).buffer(0.4))
 
     def fence(self, m, line, style, gap=0.1):
         """A fence on ground that belongs to no house, left open where a drive, a wall or a parked car is already."""

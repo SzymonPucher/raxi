@@ -590,7 +590,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   root.add(garages);
 
   // 9. Props (instanced trees, lamps + dynamic breakables)
-  const props = new PropsManager(map, physics, undefined, isReplaced);
+  const props = new PropsManager(map, physics, streets?.loose, isReplaced);
   root.add(props.group);
 
   // Pedestrian square and streets with their fountain, benches and trees (Mikołów only)
@@ -627,6 +627,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
       updateDistanceCulling(culled, playerX, playerZ, drawDistance + 180);
       // Roads lie flat, so the fog makes them one with the ground, while hills and houses still stand out against the sky.
       updateDistanceCulling(culledRoads, playerX, playerZ, drawDistance + 130);
+      props.updateVisibility(playerX, playerZ, drawDistance);
       mainSquare?.updateVisibility(playerX, playerZ, drawDistance);
       streets?.updateVisibility(playerX, playerZ, drawDistance, view);
     },

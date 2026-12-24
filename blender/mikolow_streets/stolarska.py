@@ -6,6 +6,7 @@ import math
 import random
 
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from houses import dots, outer_stairs, ribbon_sections
@@ -156,6 +157,7 @@ def build(scene):
     verges = scene.model('Stolarska verges', 'ground')
     quarter.edge_strips(verges, [(main.strip(140, 292, 0, 9), pavers), (north.strip(0, 82, -8, 0), pavers), (loop.strip(100, 160, -8, 0), pavers)])
     quarter.kerbs()
+    fork(scene, quarter)
 
     quarter.bays(main, 9, 63, 5.5, 10.5, fill=0.45, blue=(2, 3), line='4b4a48')
     quarter.bays(main, 12, 72, -10.5, -5.5, fill=0.5, line='4b4a48')
@@ -203,6 +205,8 @@ def build(scene):
         for k in range(n):
             scene.put('recycling', x + k * 1.7, z, 0.0, 1.0, ('3f7a4c', 'd8b23c', '3a5f94')[k % 3])
 
+    quarter.loose_bins((-1329.9, -35.5, '3f6a4c'), (-1310.5, -56.2, '3a3e42'), (-1411.3, -96.6, '6a4a36'))
+
     # Guard rails where the road crosses the stream, and the thicket along it.
     rails = scene.model('Stolarska guard rails')
     for off in (-4.6, 5.9):
@@ -241,6 +245,34 @@ def build(scene):
     for k in range(9):
         p = line.interpolate(k * 1.6)
         scene.plant('tall_thuja', p.x, p.y, 1.35, 0.1, spacing=0.1)
+
+
+def fork(scene, quarter):
+    """The lawn where the street parts in two, around which the game draws the road as a ring: a kerb, a young tree
+    between stakes, the notice of the housing cooperative and the yellow post of a gas pipe."""
+    cx, cz = -1291.1, -184.3
+    lawn = next(lawn for lawn in scene.land.lawns if lawn.contains(Point(cx, cz)))
+    quarter.kerb(scene.model('Stolarska fork kerb', 'ground', 'near'), LineString(orient(lawn, -1).exterior.coords), high=0.13)
+
+    m = scene.model('Stolarska fork', 'solid', 'near')
+    x, z = cx - 0.4, cz - 4.6
+    scene.plant('young', x, z, 0.7, force=True)
+    foot = scene.land.height(x, z)
+    m.paint('Plain', '27332c')
+    for dx, dz in ((-0.75, -0.6), (0.75, -0.6), (0.75, 0.6), (-0.75, 0.6)):
+        m.tube((x + dx, foot - 0.1, z + dz), (x + dx, foot + 1.15, z + dz), 0.025, 4)
+    m.paint('Plain', 'd8b23c')
+    x, z = cx + 2.6, cz + 1.9
+    foot = scene.land.height(x, z)
+    m.box(x - 0.07, foot - 0.1, z - 0.07, x + 0.07, foot + 0.95, z + 0.07)
+    x, z = cx - 2.4, cz + 2.3
+    foot = scene.land.height(x, z)
+    m.paint('Plain', '8f9496')
+    m.tube((x, foot - 0.1, z), (x, foot + 1.95, z), 0.03, 5)
+    m.paint('Plain', 'ecebe6')
+    m.box(x - 0.3, foot + 1.2, z - 0.07, x + 0.3, foot + 1.95, z - 0.035, '')
+    m.paint('Plain', 'a83a34')
+    m.box(x - 0.24, foot + 1.72, z - 0.076, x + 0.24, foot + 1.84, z - 0.034, 'udlr')
 
 
 def greens(scene, quarter, main, loop, east, lanes):

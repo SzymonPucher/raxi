@@ -70,7 +70,7 @@ class Roadside(Quarter):
         """A bank of earth on the outer side of a carriageway. `offs` are the metres from its axis to the foot, the upper edge, the
         end of the level top and the foot behind; `front` and `behind` are the looks of its slopes. Add banks before anything
         that stands on them."""
-        bank = Bank(street, s0, s1, *offs, high, taper)
+        bank = Bank(street, s0, s1, *offs, high, taper, self.land.street_area)
         self.land.banks.append(bank)
         self.banks.append((bank, front, behind or front))
         steps = np.linspace(s0 + taper * 0.6, s1 - taper * 0.6, max(2, round((s1 - s0) / 14)))

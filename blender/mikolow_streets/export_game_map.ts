@@ -52,7 +52,7 @@ const roads = map.graph.edges.flatMap((e) => {
       right: Math.max(0, e.sidewalkRightWidth ?? walk),
       ...(e.isOneWay ? { oneWay: true } : {}),
       ...(e.isShortcut ? { shortcut: true } : {}),
-      ...(e.isRoundabout ? { roundabout: true } : {}),
+      ...(e.roundaboutCenter ? { ring: [round(e.roundaboutCenter.x), round(e.roundaboutCenter.z)] } : {}),
     },
   ];
 });

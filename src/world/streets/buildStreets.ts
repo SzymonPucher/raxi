@@ -4,6 +4,7 @@ import { CG } from '../../physics/collisionGroups';
 import type { PhysicsWorld } from '../../physics/PhysicsWorld';
 import type { WorldView } from '../CityBuilder';
 import type { HeightMap } from '../HeightMap';
+import { BREAKABLE_CENTRE, OwnProps } from '../Props';
 import { Sight } from '../town/Sight';
 import { buildWires } from '../town/buildTown';
 import type { StreetAssets } from './streetAssets';
@@ -12,6 +13,8 @@ import type { Copy, PackedMesh, StreetMeshKind, StreetPack, StreetSolid } from '
 
 export interface Streets {
   group: THREE.Group;
+  /** The wheeled bins, which the taxi can knock over. */
+  loose: OwnProps;
   updateVisibility(x: number, z: number, drawDistance: number, view?: WorldView): void;
   dispose(): void;
 }
@@ -19,6 +22,9 @@ export interface Streets {
 /** How far from the camera things are drawn, at the draw distance of the medium preset. */
 const RANGE = { near: 60, leaf: 70, mid: 115, fence: 150, paint: 200 };
 const MEDIUM_DRAW_DISTANCE = 620;
+
+/** The kit part that does not become one with the street around it. */
+const LOOSE_PART = 'loose_bin';
 
 /** A stretch of the index: where it starts and how many indices it has. */
 type Stretch = [start: number, count: number];
@@ -41,7 +47,7 @@ export function buildStreets(assets: StreetAssets, heightMap: HeightMap, physics
   const materials = createStreetMaterials(assets);
   const group = new THREE.Group();
   group.name = 'streets';
-  const tiles = mergeTiles(assets.pack).map((source) => createTile(source, assets.pack, materials));
+  const tiles = mergeTiles(assets.pack).map((source) => createTile(source, assets.pack, materials, heightMap));
   for (const { mesh } of tiles) group.add(mesh);
   const points = assets.pack.wires.flatMap((wire) => wire.slice(1).flatMap((end, i) => [...wire[i], ...end]));
   if (points.length > 0) group.add(buildWires(new Float32Array(points)));
@@ -50,6 +56,7 @@ export function buildStreets(assets: StreetAssets, heightMap: HeightMap, physics
   const sight = new Sight();
   return {
     group,
+    loose: looseThings(assets.pack, materials.solid),
     updateVisibility(x, z, drawDistance, view) {
       const reach = drawDistance / MEDIUM_DRAW_DISTANCE;
       if (view) sight.follow(view);
@@ -102,12 +109,19 @@ export function mergeTiles({ meshes, parts, copies, tiles: sizes }: StreetPack):
   };
   for (const mesh of meshes) add(mesh.kind, ...mesh.at, { mesh, at: mesh.at });
   for (const copy of copies) {
+    if (copy.name === LOOSE_PART) continue;
     for (const mesh of parts.get(copy.name) ?? []) add(mesh.kind, copy.x, copy.y, copy.z, { mesh, copy });
   }
   return [...tiles.values()];
 }
 
-function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: StreetPack, materials: StreetMaterials): Tile {
+/** How much the ground rises per metre to the east and to the south, over the length of a car. */
+function slopeAt(heightMap: HeightMap, x: number, z: number): [number, number] {
+  const rise = (dx: number, dz: number) => (heightMap.sample(x + dx, z + dz) - heightMap.sample(x - dx, z - dz)) / 3;
+  return [rise(1.5, 0), rise(0, 1.5)];
+}
+
+function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: StreetPack, materials: StreetMaterials, heightMap: HeightMap): Tile {
   const total = (count: (mesh: PackedMesh) => number) => pieces.reduce((n, { mesh }) => n + count(mesh), 0);
   const indicesOf = (wanted: StreetMeshKind) => total((mesh) => (mesh.kind === wanted ? mesh.indices : 0));
   const vertices = total((mesh) => mesh.vertices);
@@ -133,12 +147,16 @@ function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: S
     const wide = copy ? (copy.scale * steps) / kitSteps : 1;
     const high = copy ? wide * copy.tall : 1;
     const foot = copy ? [copy.x, copy.y, copy.z] : at!;
+    // Parked cars stand on all four wheels, everything else stands upright.
+    const [east, south] = copy?.name.startsWith('car_') ? slopeAt(heightMap, copy.x, copy.z) : [0, 0];
     const [dx, dy, dz] = foot.map((d, i) => (d - origin[i]) * steps);
     for (let i = 0; i < mesh.vertices; i++) {
       const p = v + i;
-      position[p * 4] = Math.round((x[i] * cos + z[i] * sin) * wide + dx);
-      position[p * 4 + 1] = Math.round(y[i] * high + dy);
-      position[p * 4 + 2] = Math.round((z[i] * cos - x[i] * sin) * wide + dz);
+      const px = (x[i] * cos + z[i] * sin) * wide;
+      const pz = (z[i] * cos - x[i] * sin) * wide;
+      position[p * 4] = Math.round(px + dx);
+      position[p * 4 + 1] = Math.round(y[i] * high + px * east + pz * south + dy);
+      position[p * 4 + 2] = Math.round(pz + dz);
       normal[p * 4] = nx[i] * cos + nz[i] * sin;
       normal[p * 4 + 1] = ny[i];
       normal[p * 4 + 2] = nz[i] * cos - nx[i] * sin;
@@ -192,6 +210,26 @@ function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: S
   const height = (geometry.boundingBox!.max.y - geometry.boundingBox!.min.y) / steps;
   const shown: Tile['shown'] = { near: [0, far], mid: [near, far - near], far: [always, full - always] };
   return { mesh, kind, x: center.x, y: center.y, z: center.z, radius, height, shown };
+}
+
+/** Things that move are single meshes, each with a geometry in the colour of its copy. */
+function looseThings({ parts, copies, kitSteps }: StreetPack, material: THREE.Material): OwnProps {
+  const inTurns = (columns: ArrayLike<number>[]) => Array.from(columns[0], (_, i) => columns.map((column) => column[i])).flat();
+  const items = copies.flatMap(({ name, x, z, yaw, tint }) =>
+    (name === LOOSE_PART ? parts.get(name)! : []).map((mesh) => {
+      const [red, green, blue, picture] = mesh.colour;
+      const colour = [red, green, blue].map((column, c) => column.map((v, i) => (mesh.tinted?.[i] ? (v * tint[c]) / 255 : v)));
+      const [px, py, pz] = mesh.position.map((column) => Array.from(column, (v) => v / kitSteps));
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(inTurns([px, py.map((y) => y - BREAKABLE_CENTRE), pz]), 3));
+      geometry.setAttribute('normal', new THREE.Int8BufferAttribute(inTurns(mesh.normal), 3, true));
+      geometry.setAttribute('uv', new THREE.Int16BufferAttribute(inTurns(mesh.uv), 2));
+      geometry.setAttribute('color', new THREE.Uint8BufferAttribute(inTurns([...colour, picture]), 4, true));
+      geometry.setIndex(new THREE.BufferAttribute(mesh.index, 1));
+      return { geometry, x, z, yaw };
+    })
+  );
+  return { material, items };
 }
 
 const [SUN_X, SUN_Y, SUN_Z] = SUN_OFFSET;
