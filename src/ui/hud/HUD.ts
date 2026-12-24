@@ -128,6 +128,9 @@ export class HUD {
   private lastDraftDone = -1;
   private lastPowersHtml = '';
   private lastFareHtml = '';
+  private legendHidden = false;
+  private readonly topCenterRow: HTMLDivElement;
+  private readonly speedoEl: HTMLDivElement;
   private lastLiveFareKey = '';
   private lastStopHtml = '';
   private lastScoreVal = -1;
@@ -206,6 +209,7 @@ export class HUD {
     this.eventBanner.className = 'hud-banner hud-banner-event';
     this.eventBanner.style.display = 'none';
 
+    this.topCenterRow = topCenterRow;
     topCenter.append(topCenterRow, this.eventBanner, this.timeFloatBox);
     this.root.appendChild(topCenter);
 
@@ -233,6 +237,9 @@ export class HUD {
     const topLeft = document.createElement('div');
     topLeft.className = 'hud-top-left';
     this.fareContainer = document.createElement('div');
+    this.fareContainer.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.hud-legend-close')) this.legendHidden = true;
+    });
     this.speechEl = document.createElement('div');
     this.speechEl.className = 'hud-speech-bubble';
     this.speechEl.style.display = 'none';
@@ -308,6 +315,7 @@ export class HUD {
         <div class="hud-bar-track"><div class="hud-bar-fill" id="hud-cond-bar" style="width:100%;background:#00e676"></div></div>
       </div>
     `;
+    this.speedoEl = speedo;
     this.speedNumEl = speedo.querySelector('#hud-spd')!;
     this.speedUnitEl = speedo.querySelector('#hud-spd-unit')!;
     this.driftBadgeEl = speedo.querySelector('#hud-drift-badge')!;
@@ -347,6 +355,10 @@ export class HUD {
       this.hideMobileFullscreenPrompt();
     });
     this.root.appendChild(this.mobileFsPromptEl);
+  }
+
+  private get isTouchMode(): boolean {
+    return document.body.classList.contains('touch-mode');
   }
 
   private isMobileDevice(): boolean {
@@ -397,11 +409,20 @@ export class HUD {
   }
 
   /** Puts the pictures of the two abilities on these elements as well. */
-  showAbilitiesOn(hosts: readonly HTMLElement[]): void {
-    hosts.forEach((host, slot) => this.abilityFaces[slot].push(new AbilityFace(host, 'QE'[slot])));
+  showAbilitiesOn(hosts: readonly HTMLElement[], keys = 'QE'): void {
+    hosts.forEach((host, slot) => this.abilityFaces[slot].push(new AbilityFace(host, keys[slot] ?? '')));
+  }
+
+  /** The legend is back at the start of every shift. */
+  showLegend(): void {
+    this.legendHidden = false;
   }
 
   setVisible(visible: boolean): void {
+    // The touch controls need the bottom of the screen, so speed and condition go under the clock
+    if (this.isTouchMode && this.speedoEl.parentElement !== this.topCenterRow.parentElement) {
+      this.topCenterRow.after(this.speedoEl);
+    }
     this.root.classList.toggle('visible', visible);
     if (!visible) {
       this.veils.update(null);
@@ -643,12 +664,16 @@ export class HUD {
     pm: PowerManager
   ): void {
     let html: string;
+    const touch = this.isTouchMode;
     let liveFareKey = 'hidden';
 
     if (fares.length === 0) {
-      html = data.inBreakMode
-        ? `<div class="hud-fare-card"><div class="hud-fare-dest">🔧 GARAGE BREAK</div><div class="hud-fare-sub">Follow the cyan GPS route to any Raxi Garage, or press B to resume shift.</div></div>`
-        : `<div class="hud-fare-card"><div class="hud-fare-dest">🚖 LOOKING FOR FARE</div><div class="hud-fare-sub">Stop in a colored ring: 🟢 Short • 🟡 Med • 🔴 Long<br/>Press <b>B</b> anytime (empty cab) for Garage Break.</div></div>`;
+      const close = '<button type="button" class="hud-legend-close touch-only" aria-label="Hide for this shift">✕</button>';
+      html = this.legendHidden
+        ? ''
+        : data.inBreakMode
+        ? `<div class="hud-fare-card">${close}<div class="hud-fare-dest">🔧 GARAGE BREAK</div><div class="hud-fare-sub">Follow the cyan GPS route to any Raxi Garage, or ${touch ? 'tap 🛒' : 'press B'} to resume shift.</div></div>`
+        : `<div class="hud-fare-card">${close}<div class="hud-fare-dest">🚖 LOOKING FOR FARE</div><div class="hud-fare-sub">Stop in a colored ring: 🟢 Short • 🟡 Med • 🔴 Long<br/>${touch ? 'Tap 🛒' : 'Press <b>B</b>'} anytime (empty cab) for Garage Break.</div></div>`;
     } else {
       const safetyPenaltyStatMult = pm.stats.get('safety.penaltyMult');
       const deliveryTimeStatMult = pm.stats.get('timer.deliveryMult');

@@ -247,6 +247,10 @@ export function renderHowToPlay(container: HTMLElement, cb: ScreenCallbacks): HT
             <tr><td><kbd>T</kbd> · <b>D-Pad ↓</b></td><td>180° Turn (&lt;10 km/h)</td></tr>
             <tr><td><b>B / R / Esc</b> · <b>↑ / View / Menu</b></td><td>Shop Break / Reset / Pause</td></tr>
           </table>
+          <div class="touch-only">
+            <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">📱 TOUCH</h3>
+            <p>Your right thumb never has to leave the screen. Slide from <b>GAS</b> to <b>BRAKE</b> to slow down, up to <b>DRIFT</b> to slide with the gas down, or over a <b>power</b> to fire it. The brake reverses once you have stopped.</p>
+          </div>
         </div>
       </div>
       <div class="btn-row"><button class="raxi-btn primary">BACK</button></div>
@@ -402,6 +406,18 @@ export function buildSettingsPanelHtml(
         <label>Show Controls Hint</label>
         <button class="raxi-btn" id="s-ctrl" style="padding:6px 14px;font-size:14px">${settings.showControls ? 'ON' : 'OFF'}</button>
       </div>
+      <div class="settings-row touch-only">
+        <label>Steering Sensitivity (<span id="v-touch-steer">${Math.round(settings.touchSensitivity * 100)}%</span>)</label>
+        <input id="s-touch-steer" type="range" min="50" max="150" step="5" value="${Math.round(settings.touchSensitivity * 100)}" />
+      </div>
+      <div class="settings-row touch-only">
+        <label>Auto-Gas<small>After you brake to a stop, tap GAS to drive on</small></label>
+        <button type="button" class="raxi-btn" id="s-touch-gas" style="padding:6px 14px;font-size:14px">${settings.touchAutoGas ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="settings-row touch-only">
+        <label>Vibration</label>
+        <button type="button" class="raxi-btn" id="s-touch-buzz" style="padding:6px 14px;font-size:14px">${settings.touchVibration ? 'ON' : 'OFF'}</button>
+      </div>
       <div class="settings-row${!fs.isSupported ? ' hidden' : ''}" id="s-fullscreen-row">
         <label>Fullscreen</label>
         <button type="button" class="raxi-btn" id="btn-menu-fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}" style="padding:6px 14px;font-size:14px">${fs.isFullscreen ? 'EXIT FULLSCREEN' : 'FULLSCREEN'}</button>
@@ -421,7 +437,7 @@ export function renderSettings(
 ): HTMLElement[] {
   container.innerHTML = buildSettingsPanelHtml(settings, authState, fullscreenState);
 
-  const bindRange = (id: string, lbl: string, key: 'masterVolume' | 'sfxVolume' | 'resolutionScale') => {
+  const bindRange = (id: string, lbl: string, key: 'masterVolume' | 'sfxVolume' | 'resolutionScale' | 'touchSensitivity') => {
     const inp = container.querySelector<HTMLInputElement>(id)!;
     const sp = container.querySelector<HTMLSpanElement>(lbl)!;
     inp.oninput = () => {
@@ -433,6 +449,7 @@ export function renderSettings(
   bindRange('#s-master', '#v-master', 'masterVolume');
   bindRange('#s-sfx', '#v-sfx', 'sfxVolume');
   bindRange('#s-res', '#v-res', 'resolutionScale');
+  bindRange('#s-touch-steer', '#v-touch-steer', 'touchSensitivity');
 
   const gfxSel = container.querySelector<HTMLSelectElement>('#s-gfx')!;
   gfxSel.onchange = () => {
@@ -461,7 +478,19 @@ export function renderSettings(
     cb.onUpdateSettings({ showControls: next });
   };
 
+  const bindSwitch = (id: string, key: 'touchAutoGas' | 'touchVibration') => {
+    const btn = container.querySelector<HTMLButtonElement>(id)!;
+    btn.onclick = () => {
+      const next = btn.textContent !== 'ON';
+      btn.textContent = next ? 'ON' : 'OFF';
+      cb.onUpdateSettings({ [key]: next } as Partial<GameSettings>);
+    };
+    return btn;
+  };
+  const touchBtns = [bindSwitch('#s-touch-gas', 'touchAutoGas'), bindSwitch('#s-touch-buzz', 'touchVibration')];
+
   const focusables: HTMLElement[] = [shakeBtn, unitsBtn, ctrlBtn];
+  if (document.body.classList.contains('touch-mode')) focusables.push(...touchBtns);
 
   const fsBtn = container.querySelector<HTMLButtonElement>('#btn-menu-fullscreen');
   if (fsBtn) {

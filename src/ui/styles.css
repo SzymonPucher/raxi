@@ -1573,21 +1573,50 @@ body {
   -webkit-user-select: none;
 }
 
+/* Clear of notches, rounded corners and the home bar */
+.hud-layer,
+.touch-controls-layer {
+  inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+
 .touch-util-row {
   position: absolute;
   top: 8px;
   left: 10px;
   display: flex;
-  gap: 5px;
+  gap: 6px;
   pointer-events: auto;
+}
+
+.touch-corner {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.touch-more-menu {
+  position: absolute;
+  top: 0;
+  right: 50px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.touch-more-menu.hidden {
+  display: none;
 }
 
 .touch-steer-zone {
   position: absolute;
-  bottom: 14px;
+  bottom: 8px;
   left: 12px;
   width: 156px;
-  height: 54px;
+  height: 68px;
   display: flex;
   align-items: center;
   pointer-events: auto;
@@ -1671,21 +1700,20 @@ body {
   transition: none;
 }
 
-.touch-right-cluster {
+/* The gas in the corner, the brake beside it, drift and the powers in an arc around it */
+.touch-pad {
   position: absolute;
-  bottom: 14px;
+  bottom: 12px;
   right: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 7px;
+  width: 184px;
+  height: 212px;
   pointer-events: auto;
+  touch-action: none;
 }
-
-.touch-power-row,
-.touch-pedal-row {
-  display: flex;
-  gap: 7px;
+.touch-pad .touch-btn {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
 }
 
 .touch-btn {
@@ -1707,62 +1735,100 @@ body {
 }
 
 .touch-btn-sm {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  font-size: 13px;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  font-size: 17px;
 }
 
-.touch-btn-power {
-  width: 46px;
-  height: 40px;
-  border-color: rgba(255, 204, 0, 0.45);
-}
-.touch-btn-power .ability-key {
-  top: 0;
-  left: 3px;
-}
-.touch-btn-power .ability-key i,
-.touch-btn-power[data-state='empty'] .ability-name,
-.touch-btn-power[data-state='ready'] .ability-name {
-  display: none;
-}
-.touch-btn-power[data-state='empty'] .ability-key {
-  position: static;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.5);
+.touch-btn-menu {
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  background: rgba(14, 18, 25, 0.9);
 }
 
-.touch-btn-nitro {
-  width: 42px;
-  height: 40px;
-  font-size: 15px;
-  border-color: rgba(0, 229, 255, 0.65);
-  background: rgba(0, 150, 190, 0.32);
+/* Fills up during the second that the reset has to be held (BALANCE.resetHoldTime) */
+.touch-btn-reset {
+  background: linear-gradient(90deg, rgba(255, 61, 87, 0.75) 50%, rgba(14, 18, 25, 0.9) 50%) 100% 0 / 200% 100%;
+}
+.touch-btn-reset.active {
+  background-position: 0 0;
+  transition: background-position 1s linear;
 }
 
-.touch-btn-drift {
-  width: 54px;
-  height: 40px;
-  font-size: 11px;
-  border-color: rgba(255, 171, 0, 0.65);
-  background: rgba(255, 145, 0, 0.28);
+.touch-btn-gas {
+  right: 0;
+  bottom: 0;
+  width: 88px;
+  height: 88px;
+  font-size: 16px;
+  border-color: rgba(0, 230, 118, 0.75);
+  background: rgba(0, 180, 90, 0.36);
 }
 
 .touch-btn-brake {
-  width: 58px;
-  height: 58px;
-  font-size: 11px;
+  right: 96px;
+  bottom: 0;
+  width: 72px;
+  height: 72px;
+  font-size: 13px;
   border-color: rgba(255, 61, 87, 0.7);
   background: rgba(200, 35, 55, 0.34);
 }
 
-.touch-btn-gas {
+.touch-btn-drift {
+  right: 0;
+  bottom: 96px;
   width: 64px;
-  height: 68px;
-  font-size: 13px;
-  border-color: rgba(0, 230, 118, 0.75);
-  background: rgba(0, 180, 90, 0.36);
+  height: 64px;
+  font-size: 12px;
+  border-color: rgba(255, 171, 0, 0.65);
+  background: rgba(255, 145, 0, 0.28);
+}
+
+.touch-btn-power {
+  width: 60px;
+  height: 60px;
+  border-color: rgba(255, 204, 0, 0.45);
+}
+/* At the outer end, off every way from the gas to a power or the brake */
+.touch-btn-horn {
+  right: 6px;
+  bottom: 164px;
+  width: 48px;
+  height: 48px;
+  font-size: 18px;
+}
+.touch-btn-power1 {
+  right: 122px;
+  bottom: 88px;
+}
+.touch-btn-power2 {
+  right: 70px;
+  bottom: 134px;
+}
+.touch-btn-power .ability-key,
+.touch-btn-power[data-state='ready'] .ability-name {
+  display: none;
+}
+.touch-btn-power[data-state='empty'] {
+  display: none;
+}
+
+/* Settings and help that only matter with touch controls */
+body:not(.touch-mode) .touch-only {
+  display: none;
+}
+.settings-row small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 @media (max-width: 960px), (max-height: 540px) and (pointer: coarse), (pointer: coarse) {
@@ -1934,6 +2000,94 @@ body {
   }
 }
 
+/* The HUD makes room for the touch controls */
+body.touch-mode .hud-top-left {
+  top: 58px;
+}
+body.touch-mode .hud-top-right {
+  top: 8px;
+  right: 62px;
+}
+/* No room for them: abilities have their buttons, the rest works by itself */
+body.touch-mode .hud-owned-powers {
+  display: none;
+}
+body.touch-mode .hud-bottom-left {
+  bottom: 84px;
+}
+/* Speed and condition on one line under the clock */
+body.touch-mode .hud-speedo-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 2px 10px;
+  border-width: 1px;
+  border-radius: 8px;
+}
+body.touch-mode .hud-speedo-num {
+  display: inline-block;
+  min-width: 1.7em;
+  font-size: 18px;
+  text-align: right;
+}
+body.touch-mode .hud-speedo-unit {
+  font-size: 9px;
+}
+body.touch-mode .hud-speedo-indicators,
+body.touch-mode .hud-cond-label span:first-child {
+  display: none;
+}
+body.touch-mode .hud-cond-wrap {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+body.touch-mode .hud-cond-label {
+  margin: 0;
+  font-size: 11px;
+}
+body.touch-mode .hud-cond-wrap .hud-bar-track {
+  width: 56px;
+  height: 6px;
+}
+body.touch-mode .mobile-fs-prompt {
+  top: 92px;
+}
+.hud-legend-close {
+  float: right;
+  width: 44px;
+  height: 44px;
+  margin: -5px -8px 0 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 16px;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+@media (orientation: portrait) {
+  body.touch-mode .hud-top-center {
+    left: 10px;
+    transform: none;
+  }
+  body.touch-mode .mobile-fs-prompt {
+    top: 224px;
+  }
+  .touch-util-row,
+  .touch-corner {
+    top: 92px;
+  }
+  body.touch-mode .hud-top-left {
+    top: 142px;
+  }
+  body.touch-mode .hud-top-right {
+    right: 10px;
+  }
+}
+
 /* A phone held sideways: the cards of a draft fit without scrolling */
 @media (max-height: 480px) {
   .screen-overlay:has(> .cards-panel) {
@@ -2052,7 +2206,7 @@ body.touch-mode .btn-home-fullscreen {
 .mobile-fs-prompt {
   display: none;
   position: absolute;
-  top: calc(68px + env(safe-area-inset-top, 0px));
+  top: 68px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;

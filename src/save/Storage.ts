@@ -14,6 +14,9 @@ export interface GameSettings {
   specialFareSounds: boolean;
   taniArmaniSign: boolean;
   selectedMap: MapId;
+  touchSensitivity: number; // 0.5..1.5
+  touchAutoGas: boolean;
+  touchVibration: boolean;
 }
 
 export interface HighScoreEntry {
@@ -53,6 +56,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   specialFareSounds: false,
   taniArmaniSign: false,
   selectedMap: 'mikolow',
+  touchSensitivity: 1,
+  touchAutoGas: false,
+  touchVibration: true,
 };
 
 export function createDefaultSave(): SaveDataV1 {
@@ -97,6 +103,9 @@ export class Storage {
       settings.sfxVolume = clamp01(settings.sfxVolume);
       settings.specialFareSounds = Boolean(settings.specialFareSounds);
       settings.taniArmaniSign = Boolean(settings.taniArmaniSign);
+      settings.touchSensitivity = Math.max(0.5, Math.min(1.5, Number(settings.touchSensitivity) || 1));
+      settings.touchAutoGas = Boolean(settings.touchAutoGas);
+      settings.touchVibration = Boolean(settings.touchVibration);
       settings.resolutionScale = Math.max(0.5, Math.min(1.0, Number(settings.resolutionScale) || 1));
 
       const highScores = Array.isArray(parsed.highScores)
