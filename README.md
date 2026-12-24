@@ -7,7 +7,7 @@
 - **Two real Polish towns to drive in**: Mikołów and Czernica, chosen on the map screen.
 - **Static 2.4 × 2.4 km City & Outskirts**: 5 districts (Downtown, Residential, Industrial/Docks, Park & River with 4 bridges, Outskirts heightmap), ring highway with overpass, 16 landmarks, 6 jump ramps, and 4 Raxi Garages.
 - **7 Passenger Types**: Regular, Businessman, Thrill-Seeker, **Grandma** (rule-abiding fare with red lights, Z/X blinkers, speed limits, and Perfect Drive bonuses), Tourist, Celebrity, and Late Groom.
-- **34 Roguelike Powers**: Stat upgrades, triggers, 5 active abilities (Nitro Tank, Hydraulics, Ghost Cab, Shockwave, Flux Capacitor bullet time), and 3 Devil's Deal cursed powers whose downsides can be cleansed at garages.
+- **90 Roguelike Powers**: Stat upgrades, triggers, 15 active abilities (such as Nitro Tank, Hydraulics, Barrel Roll, Bowling Ball, Wormhole and Monster Raxi), and 8 Devil's Deal cursed powers whose downsides can be cleansed at garages. Every power you own shows on the taxi.
 - **Shop Break & Car Condition**: Freeze the shift clock when empty (`B`), drive into any of 4 Raxi Garages to repair damage (including cartoon pedestrian explosions), cleanse curses, or buy seeded stock powers.
 - **Sound**: a four-cylinder taxi engine simulated from its physics, with start-up, six gears, rev limiter and misfires when damaged; tire screech, and full SFX. There is no background music.
 
@@ -43,6 +43,18 @@ blender -b -P blender/build_vehicles.py                            # rebuild all
 blender -b blender/vehicles.blend -P blender/export_vehicles.py    # export after editing vehicles.blend by hand
 ```
 Without a Blender install, `pip install bpy` and run the same scripts with `python`. Keep the object and material names, because the game uses them to find the lamps, paint and wheels.
+
+### Taxi powers
+Every power has a part on the taxi or on the road, modelled in Blender. `blender/build_powers.py` builds them all and writes `blender/powers.blend` and `src/assets/models/powers.glb`. `blender/render_power_cards.py` draws the pictures on the cards, the HUD chips and the ability slots from the same models, into `src/assets/powers/cards.webp`:
+```bash
+python blender/build_powers.py                                 # rebuild from the scripts (pip install bpy; overwrites powers.blend)
+blender -b blender/powers.blend -P blender/export_powers.py    # export after editing powers.blend by hand
+python blender/render_power_cards.py                           # all card pictures (about 10 minutes)
+python blender/render_power_cards.py disco_ball nitro_tank     # only these
+```
+- The shapes are in `powers_body.py` (parts of the bodywork and wheels), `powers_shelf.py` (things that stand on the taxi) and `powers_road.py` (coins, gates, ducks and so on). The bodywork parts are fitted to the taxi in `vehicles.blend`, so rebuild them after changing its shape.
+- What a power does is in `src/powers/powers/`, and what it does in the street is in `src/powers/world/`. `src/vehicle/parts/` puts the parts on the taxi and moves them. The flames, sparks and waves are drawn in code, in `src/fx/`.
+- With `npm run dev` and `?debug` in the address, the panel can give you any power.
 
 ### People and onewheel riders
 Everyone on foot, on benches and on a onewheel is modelled, rigged and animated in Blender. `blender/build_people.py` builds the 20 people and the board (shapes in `peoplekit.py`, movements in `people_motion.py`) and writes `blender/people.blend` and `src/assets/models/people.glb`:
