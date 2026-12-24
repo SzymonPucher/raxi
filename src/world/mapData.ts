@@ -227,6 +227,8 @@ export interface MapDefinition {
   greenZones?: GreenZoneDef[];
   railLines?: RailLineDef[];
   railwayBridges?: RailwayBridgeDef[];
+  /** Stretches of a rail line that lie on an embankment or a bridge instead of on the ground: x, height and z along them. */
+  raisedRails?: Array<Array<[number, number, number]>>;
   customBuildings?: CustomBuildingDef[];
   fences?: FenceDef[];
   pedestrianZone?: PedestrianZoneDef;

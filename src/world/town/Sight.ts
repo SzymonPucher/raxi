@@ -84,13 +84,12 @@ export class Sight {
     return Math.max(a, b) - this.shadowRange - MOVE_STEP;
   }
 
-  /** Whether a shadow that a ball casts can be seen. */
-  castsIntoView(x: number, y: number, z: number, radius: number): boolean {
+  /** Whether a shadow that a ball casts can be seen. What lies in the ball may be lower than the ball itself. */
+  castsIntoView(x: number, y: number, z: number, radius: number, height = 2 * radius): boolean {
     return (
       this.shadows &&
       this.outsideShadows(x, y, z) < radius &&
-      // The ball may be as tall as it is wide.
-      this.outsideView(x, y, z) < radius * (1 + 2 * this.shadowLength)
+      this.outsideView(x, y, z) < radius + height * this.shadowLength
     );
   }
 }

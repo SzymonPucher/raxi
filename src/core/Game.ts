@@ -3,7 +3,7 @@ import { AudioManager } from '../audio/AudioManager';
 import { RestrictedAuthManager } from '../auth/RestrictedAuth';
 import { ChaseCamera } from '../camera/ChaseCamera';
 import { BALANCE } from './config/balance';
-import { GRAPHICS_PRESETS } from './config/graphics';
+import { GRAPHICS_PRESETS, SUN_OFFSET } from './config/graphics';
 import { EventBus, GameState } from './EventBus';
 import { FullscreenManager } from './FullscreenManager';
 import { Loop } from './Loop';
@@ -2049,8 +2049,8 @@ export class Game {
 
     // Shadow map follows player (§6.3) or scenic focal point on Main Menu
     const vp = this.vehicle.currPosition;
-    this.sunLight.position.set(lightFocusX + 110, lightFocusY + 185, lightFocusZ + 80);
     this.sunLight.target.position.set(lightFocusX, lightFocusY, lightFocusZ);
+    this.sunLight.position.set(...SUN_OFFSET).add(this.sunLight.target.position);
     this.sunLight.target.updateMatrixWorld();
 
     // Spatial chunk culling

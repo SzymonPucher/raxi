@@ -1,5 +1,8 @@
 export type QualityPresetName = 'low' | 'medium' | 'high';
 
+/** Where the sun stands as seen from the middle of its shadow map, in metres to the east, up and to the south. */
+export const SUN_OFFSET = [110, 185, 80] as const;
+
 export interface GraphicsPreset {
   name: QualityPresetName;
   label: string;

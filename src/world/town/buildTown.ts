@@ -40,8 +40,6 @@ export interface TownScenery {
 
 /** Loose parts that the taxi can knock over. They become physics bodies instead of scenery. */
 const LOOSE_PART = 'bin_wheelie';
-/** Small things on the ground disappear at this distance. */
-const LOOSE_RANGE = 170;
 /** Invisible walls stop the taxi this far from the edge of the ground. */
 const EDGE = 60;
 
@@ -99,10 +97,7 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
     updateVisibility(x, z, drawDistance, shadowRange = 150, view) {
       updateDistanceCulling(culled, x, z, drawDistance);
       updateGarageVisibility(garages, x, z, drawDistance, shadowRange);
-      const reach = (LOOSE_RANGE * drawDistance) / 620;
-      for (const prop of props.group.children) {
-        prop.visible = Math.hypot(prop.position.x - x, prop.position.z - z) < reach;
-      }
+      props.updateVisibility(x, z, drawDistance);
       if (!view) return;
       const changed = sight.follow(view);
       field.update(sight, changed, drawDistance);
@@ -311,7 +306,7 @@ function addBoxColliders(boxes: Float32Array, physics: PhysicsWorld): void {
 }
 
 /** Overhead lines, one pixel wide, fading out before they turn into a grey mesh over the town. */
-function buildWires(points: Float32Array): THREE.LineSegments {
+export function buildWires(points: Float32Array): THREE.LineSegments {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(points.slice(), 3));
   const material = new THREE.LineBasicMaterial({ color: 0x23262a, transparent: true, depthWrite: false });

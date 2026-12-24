@@ -73,3 +73,21 @@ describe('Repeated parts of a town', () => {
     expect(field.look(180, 0, -80).drawn.post).toHaveLength(0);
   });
 });
+
+describe('Shadows that fall into view', () => {
+  it('reach further from a tall thing than from a low one of the same width', () => {
+    const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 900);
+    camera.position.set(0, 2, 0);
+    const sun = new THREE.DirectionalLight();
+    sun.castShadow = true;
+    sun.shadow.camera.right = 120;
+    sun.position.set(110, 185, 80);
+    const sight = new Sight();
+    sight.follow({ camera, sun });
+    const behind = 25;
+    expect(sight.castsIntoView(0, 0, behind, 10)).toBe(true);
+    expect(sight.castsIntoView(0, 0, behind, 10, 20)).toBe(true);
+    expect(sight.castsIntoView(0, 0, behind, 10, 3)).toBe(false);
+    expect(sight.castsIntoView(0, 0, -behind, 10, 3)).toBe(true);
+  });
+});

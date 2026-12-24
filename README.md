@@ -77,6 +77,19 @@ blender -b blender/main_square.blend -P blender/export_main_square.py  # export 
 ```
 The outline of the car-free zone and the lines people walk along are in `src/world/maps/mikolowPedestrianZone.json`; the streets left out of the road network are listed in `mikolowPedestrianZone.ts`. Rebuild the model after changing the outline.
 
+### Modelled streets (Mikołów)
+Seven streets are modelled house by house after Google Street View: ul. Stolarska, Dąbrowskiego, Okrzei, Krótka, Kwietna, Cieszyńska and Beskidzka, with their pavements, fences, gardens, trees and car parks. The Python scripts in `blender/mikolow_streets/` build them (`pip install bpy numpy shapely pillow`):
+```bash
+python blender/mikolow_streets/build.py          # all streets: mikolow_streets.blend and the files in src/assets/mikolow (about 80 s)
+python blender/mikolow_streets/build.py krotka   # only one of them, for a quick look
+python blender/mikolow_streets/export.py         # the game files again, after editing mikolow_streets.blend by hand
+```
+- Each street has its own file with a table of its houses: storeys, walls, roof, windows, fence and plants. ul. Kwietna is in `krotka.py`. What a table leaves open follows what is typical for that street.
+- `houses.py`, `fences.py` and `kit.py` (trees, lamps, parked cars) hold the building blocks, `pictures.py` the textures, `roadside.py` what stands along the two main roads.
+- `map_data.json` holds the outlines of the buildings and their house numbers (`fetch_map_data.py` downloads them again), `game_map.json` the ground and the roads of the game. After changing the Mikołów map, run `npx tsx blender/mikolow_streets/export_game_map.ts` and build again.
+- The wheeled bins that `loose_bins()` puts beside the pavements can be knocked over. They take the place of the hydrants, cones and boxes that the game scatters elsewhere.
+- In the game, `src/world/streets/` draws the streets. `replaced.ts` takes out the generated houses, fences and trees that they stand in for. The list of what throws shadows is made for the sun's fixed place (`SUN_OFFSET` in `src/core/config/graphics.ts`).
+
 ### Czernica map
 Czernica (powiat wrocławski), with the neighbouring Jeszkowice as far as ul. Truskawkowa, is built from open map data and a street-by-street survey. The Python scripts in `blender/czernica/` place a repeatable Blender kit (windows, doors, fences, trees, lamps, signs, parked cars) and model the landmarks. They need `bpy`, `numpy`, `scipy`, `shapely` and `pillow`:
 ```bash

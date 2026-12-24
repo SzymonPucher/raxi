@@ -5,7 +5,7 @@ import { Rng } from '../core/Rng';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { MapDefinition } from '../world/mapData';
-import { RoadEdge } from '../world/RoadGraph';
+import { RoadEdge, isTwoLaneCarriageway } from '../world/RoadGraph';
 import { RIDE_CLEARANCE, TrafficCar, TrafficTurnCurve, pickTrafficKindForPoolIndex } from './TrafficCar';
 import { TrafficLights } from './TrafficLights';
 
@@ -43,14 +43,15 @@ export function computeCyclistLaneOffset(
 
 /** Computes a regular motor vehicle's lateral lane offset for a given lane index. */
 export function computeCarLaneOffset(
-  edge: Pick<RoadEdge, 'width' | 'lanesPerDir' | 'isOneWay'>,
+  edge: Pick<RoadEdge, 'width' | 'lanesPerDir' | 'isOneWay'> & Partial<Pick<RoadEdge, 'roadType'>>,
   laneIdx: number
 ): number {
   const maxLane = Math.max(1, edge.lanesPerDir);
   const clampedIdx = Math.max(0, Math.min(maxLane - 1, laneIdx));
   const laneW = (edge.width * 0.5) / maxLane;
   if (edge.isOneWay && maxLane === 1) {
-    return 0;
+    // On a main road everyone keeps to the right-hand lane.
+    return isTwoLaneCarriageway(edge) ? edge.width * 0.21 : 0;
   }
   if (edge.isOneWay && maxLane > 1) {
     return (clampedIdx - (maxLane - 1) * 0.5) * laneW;
@@ -774,7 +775,7 @@ export class TrafficManager {
     if (c.isCyclist) {
       nextLaneOffset = computeCyclistLaneOffset(nextEdge);
     } else if (nextEdge.isOneWay && maxLane === 1) {
-      nextLaneOffset = 0;
+      nextLaneOffset = computeCarLaneOffset(nextEdge, 0);
     } else if (nextEdge.isOneWay && maxLane > 1) {
       const idx = Math.min(maxLane - 1, Math.floor(Math.abs(c.laneOffset) / Math.max(1.5, laneW)));
       nextLaneOffset = (idx - (maxLane - 1) * 0.5) * laneW;
