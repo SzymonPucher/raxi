@@ -106,7 +106,7 @@ interface Gate {
 }
 
 /** The light between the posts: stripes that run upwards, brighter at the edges. */
-function createCurtainMaterial(): THREE.ShaderMaterial {
+export function createCurtainMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,

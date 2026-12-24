@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createCurtainMaterial } from '../powers/world/RouteTreats';
+import { Cape } from '../vehicle/parts/Cape';
 import { powerMaterials, wornMaterials } from '../vehicle/PowerModels';
 import { createGhostMaterial } from './ghostMaterial';
 import { Dome, GroundWave, Portal, SoundWave } from './waves';
@@ -30,10 +32,13 @@ function gatherUnderstudies(): THREE.Group {
   for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['skinIndex', 4], ['skinWeight', 4]] as const) {
     triangle.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
   }
-  for (const material of Object.values(powerMaterials())) group.add(new THREE.Mesh(triangle, material));
+  for (const material of [...Object.values(powerMaterials()), createCurtainMaterial()]) {
+    group.add(new THREE.Mesh(triangle, material));
+  }
   for (const material of [...Object.values(wornMaterials()), createGhostMaterial()]) {
     group.add(new THREE.SkinnedMesh(triangle, material));
   }
+  group.add(new Cape().mesh);
   return group;
 }
 
