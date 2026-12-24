@@ -68,7 +68,7 @@ All people share two skeletons, `man` and `woman`, with the same movements. Part
 ### Running people over
 Whoever the taxi hits goes limp and is moved by the physics from then on. There are no movements or models to make for it: joints, weights and shapes are worked out from the Blender people.
 - `src/people/Ragdoll.ts` is the body, eleven parts on joints that bend like a person's. `src/traffic/Casualties.ts` works out what hits it, how hard, and what that does to it; how hard a blow has to be to draw blood or to tear a limb off is set at its top.
-- `src/vehicle/TaxiShell.ts` is the outline of the taxi as bodies feel it. Measure it again when the shape of the taxi changes. The taxi itself only loses the speed that throws the person and is lifted by what its wheels roll over, so it handles as always.
+- `src/vehicle/TaxiShell.ts` is the outline of the taxi as bodies feel it, including the Bulldozer Bumper and the Padded Bumper. Measure it again when the shape of the taxi or of these two changes. The taxi itself only loses the speed that throws the person and is lifted by what its wheels roll over, so it handles as always.
 - `src/fx/Blood.ts` puts blood in the air (`BloodDrops.ts`), on the road and on walls (`BloodDecals.ts`) and on the taxi (`TaxiStains.ts`). A garage repair washes the taxi.
 - `src/audio/bodySounds.ts` computes the sounds; there are no recordings.
 - `node scripts/run-over-shots.mjs http://localhost:5173/ shots.jpg 50 side` takes a row of pictures of one hit, here at 50 km/h, seen from the side.

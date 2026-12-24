@@ -65,7 +65,14 @@ export function lineToStop(
   stop: { x: number; z: number },
   allowShortcuts: boolean
 ): RouteLine {
-  const { waypoints } = map.graph.findRouteBetweenPoints(from.x, from.z, stop.x, stop.z, { allowShortcuts });
+  const wayFrom = ({ x, z }: { x: number; z: number }) =>
+    map.graph.findRouteBetweenPoints(x, z, stop.x, stop.z, { allowShortcuts }).waypoints;
+  // A one-way street is left at its far end, also where the crossing behind the taxi is closer
+  const street = map.graph.projectPoint(from.x, from.z, 0, 0, 12);
+  if (street?.edge.isOneWay) {
+    return new RouteLine([{ x: street.closestX, z: street.closestZ }, ...wayFrom(street.toNode)]);
+  }
+  const waypoints = wayFrom(from);
   const whole = new RouteLine(waypoints);
   // The route begins at the nearest crossing, which may lie behind the taxi
   const here = whole.nearest(from.x, from.z);

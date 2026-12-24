@@ -12,7 +12,7 @@ import { WORLD_WHEEL_RAY_FILTER } from '../src/physics/collisionGroups';
 import { PowerManager } from '../src/powers/PowerManager';
 import { StatSystem } from '../src/powers/StatSystem';
 import { PowerWorld } from '../src/powers/world/PowerWorld';
-import { RouteLine, laneOffset } from '../src/powers/world/RouteLine';
+import { RouteLine, laneOffset, lineToStop } from '../src/powers/world/RouteLine';
 import { TrafficCar } from '../src/traffic/TrafficCar';
 import { TrafficLights } from '../src/traffic/TrafficLights';
 import { TrafficManager, computeCarLaneOffset } from '../src/traffic/TrafficManager';
@@ -474,6 +474,22 @@ describe('RouteLine', () => {
     expect(offsetOn(mainRoad)).toBeCloseTo(computeCarLaneOffset(mainRoad, 0));
     expect(offsetOn(mainRoad)).toBeGreaterThan(1.5);
     expect(offsetOn({ width: 6, isShortcut: true })).toBe(0);
+  });
+
+  it('leaves a one-way street at its far end, even if the crossing behind the taxi is closer', () => {
+    const city = createMapDefinition();
+    const street = city.graph.edges.find((e) => !e.isShortcut && !e.isRoundabout && e.length > 80)!;
+    const a = city.graph.getNode(street.from)!;
+    const b = city.graph.getNode(street.to)!;
+    const taxi = { x: a.x + (b.x - a.x) * 0.2, z: a.z + (b.z - a.z) * 0.2 };
+    const behind = city.graph.getNode(city.graph.adjacency.get(a.id)!.find(({ to }) => to !== b.id)!.to)!;
+    const ahead = () => {
+      const { dirX, dirZ } = lineToStop(city, taxi, behind, false).at(5);
+      return dirX * (b.x - a.x) + dirZ * (b.z - a.z);
+    };
+    expect(ahead()).toBeLessThan(0);
+    street.isOneWay = true;
+    expect(ahead()).toBeGreaterThan(0);
   });
 
   it('knows how far along a point beside it is', () => {
