@@ -8,6 +8,26 @@ const TURN_RATE = 8.0;
 const POSITION_RATE = 15.1;
 const LOOK_RATE = 18.3;
 
+// A phone held upright shows a narrow slice of the street, which the taxi would fill.
+// From a square screen to this width / height, the camera backs off to PORTRAIT_DISTANCE times as far.
+const PORTRAIT_ASPECT = 0.6;
+const PORTRAIT_DISTANCE = 1.6;
+
+// With a wall right behind the taxi there is no room to back off, so on an upright screen the
+// camera climbs by up to this angle (radians) and looks down on the taxi instead
+const MAX_CLIMB = 0.55;
+const CLIMB_RATE = 4.0;
+
+/** 0 on a square or wide screen, 1 on a phone held upright */
+function portraitness(aspect: number): number {
+  return THREE.MathUtils.clamp((1 - aspect) / (1 - PORTRAIT_ASPECT), 0, 1);
+}
+
+/** How many times farther than on a wide screen the camera stays from the taxi */
+export function portraitDistance(aspect: number): number {
+  return 1 + (PORTRAIT_DISTANCE - 1) * portraitness(aspect);
+}
+
 /**
  * Eases `current` toward a moving target that went from `from` to `to` during this frame.
  *
@@ -32,6 +52,7 @@ function follow(current: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, 
  * - Smooth swing when reversing > 2s, instant look-back key
  * - Shake on impacts
  * - Rises by `raise` metres for a taller taxi, and backs off by `retreat` metres for a queue behind it
+ * - Farther away on an upright screen, and higher up where a wall leaves no room for that
  */
 export class ChaseCamera {
   private readonly currentPos = new THREE.Vector3(0, 6, 12);
@@ -46,6 +67,7 @@ export class ChaseCamera {
 
   private raised = 0;
   private retreated = 0;
+  private climb = 0;
   private shakeIntensity = 0;
   private shakeTimer = 0;
   private shakeDuration = 0.2;
@@ -116,12 +138,13 @@ export class ChaseCamera {
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.orbitIdleTimer = 0;
+    const distance = portraitDistance(this.camera.aspect);
     const back = vehicle.forwardDir.clone().negate();
     this.smoothedDir.copy(vehicle.forwardDir);
     this.currentPos
       .copy(vehicle.currPosition)
-      .addScaledVector(back, 6.8)
-      .add(new THREE.Vector3(0, 2.7, 0));
+      .addScaledVector(back, 6.8 * distance)
+      .add(new THREE.Vector3(0, 2.7 * distance, 0));
     this.currentLook.copy(vehicle.currPosition).addScaledVector(vehicle.forwardDir, 4);
     this.hasPrevTargets = false;
     this.camera.position.copy(this.currentPos);
@@ -135,6 +158,23 @@ export class ChaseCamera {
       this.shakeDuration = Math.max(0.08, duration);
       this.shakeTimer = this.shakeDuration;
     }
+  }
+
+  /** Free distance from the pivot on the taxi toward `target`; the whole distance if nothing is in between */
+  private roomToward(target: THREE.Vector3, vehicle: ArcadeVehicle): number {
+    const { pivot } = this;
+    const rayDir = this.rayDir.subVectors(target, pivot);
+    const dist = rayDir.length();
+    if (dist <= 0.2) return dist;
+    rayDir.divideScalar(dist);
+    const hit = this.physics.castRay(
+      { x: pivot.x, y: pivot.y, z: pivot.z },
+      { x: rayDir.x, y: rayDir.y, z: rayDir.z },
+      dist,
+      CAMERA_RAY_FILTER,
+      vehicle.body
+    );
+    return hit ? Math.min(dist, hit.toi) : dist;
   }
 
   update(
@@ -210,8 +250,9 @@ export class ChaseCamera {
 
     this.raised += (raise - this.raised) * (1 - Math.exp(-6 * dt));
     this.retreated += (retreat - this.retreated) * (1 - Math.exp(-2 * dt));
-    const baseBack = 6.7 + this.raised * 0.65 + this.retreated;
-    const baseUp = 2.6 + this.retreated * 0.45;
+    const distance = portraitDistance(this.camera.aspect);
+    const baseBack = (6.7 + this.raised * 0.65 + this.retreated) * distance;
+    const baseUp = (2.6 + this.retreated * 0.45) * distance;
     const backDist = baseBack * Math.cos(this.orbitPitch);
     const upHeight = baseUp + baseBack * Math.sin(this.orbitPitch);
     const pivot = this.pivot.set(this.tmpPos.x, this.tmpPos.y + 1.35, this.tmpPos.z);
@@ -221,22 +262,25 @@ export class ChaseCamera {
     idealPos.y += upHeight - 1.35 + this.raised;
 
     // Raycast from car to ideal camera position to prevent building clipping (§5.5)
-    const rayVec = this.rayVec.subVectors(idealPos, pivot);
-    const rayDist = rayVec.length();
-    if (rayDist > 0.2) {
-      const rayDir = this.rayDir.copy(rayVec).divideScalar(rayDist);
-      const hit = this.physics.castRay(
-        { x: pivot.x, y: pivot.y, z: pivot.z },
-        { x: rayDir.x, y: rayDir.y, z: rayDir.z },
-        rayDist,
-        CAMERA_RAY_FILTER,
-        vehicle.body
-      );
-      if (hit && hit.toi < rayDist) {
-        const pullDist = Math.max(1.8, hit.toi - 0.45);
-        idealPos.copy(pivot).addScaledVector(rayDir, pullDist);
-      }
+    let room = this.roomToward(idealPos, vehicle);
+    const portrait = portraitness(this.camera.aspect);
+    if (portrait > 0) {
+      const wanted = pivot.distanceTo(idealPos);
+      const lack = THREE.MathUtils.clamp((2 * (wanted - room)) / wanted, 0, 1);
+      const climb = MAX_CLIMB * portrait * lack;
+      this.climb = this.hasPrevTargets ? this.climb + (climb - this.climb) * (1 - Math.exp(-CLIMB_RATE * dt)) : climb;
+    } else {
+      this.climb = 0;
     }
+    if (this.climb > 0.001) {
+      const wanted = pivot.distanceTo(idealPos);
+      const pitch = Math.min(1.3, Math.asin((idealPos.y - pivot.y) / wanted) + this.climb);
+      idealPos.copy(pivot).addScaledVector(activeDir, -wanted * Math.cos(pitch));
+      idealPos.y += wanted * Math.sin(pitch);
+      room = this.roomToward(idealPos, vehicle);
+    }
+    const rayVec = this.rayVec.subVectors(idealPos, pivot);
+    if (room < rayVec.length()) idealPos.copy(pivot).add(rayVec.setLength(Math.max(1.8, room - 0.45)));
 
     if (lookBack) {
       this.currentPos.copy(idealPos);
@@ -248,7 +292,8 @@ export class ChaseCamera {
 
     // Look ahead of car along velocity
     const lookTarget = this.lookTarget.set(this.tmpPos.x, this.tmpPos.y + 1.15 + this.raised * 0.45, this.tmpPos.z);
-    lookTarget.addScaledVector(activeDir, 4.5 + Math.min(5, horizSpeed * 0.14));
+    const lookAhead = 4.5 + Math.min(5, horizSpeed * 0.14);
+    lookTarget.addScaledVector(activeDir, lookAhead * (1 - (0.2 * this.climb) / MAX_CLIMB));
 
     if (lookBack) {
       this.currentLook.copy(lookTarget);
