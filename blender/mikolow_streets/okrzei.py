@@ -415,7 +415,7 @@ def build(scene):
     for s, kind, tint in ((183, 'car_hatch', '6d7377'), (188.6, 'car_estate', '27406a'), (194.4, 'car_hatch', 'd9dbdc')):          # half on the sidewalk in front of the tenement
         x, z, ux, uz = middle.at(s, 8.2)
         quarter.park(x, z, math.atan2(ux, uz), rng, kind, tint)
-    quarter.park(408.4, 82.2, math.atan2(0.52, -0.85), rng, 'car_saloon', 'b9b2a2')
+    quarter.park(407.8, 83.2, math.atan2(0.52, -0.85), rng, 'car_saloon', 'b9b2a2')
     for street, s, off, kind, tint in ((middle, 51.5, -4.75, 'car_hatch', '3f7ad0'), (middle, 270.5, -4.75, 'car_hatch', '2f5f66'), (eastern, 71.5, 4.4, 'car_hatch', 'e6e6e2')):          # on the verge
         x, z, ux, uz = street.at(s, off)
         quarter.park(x, z, math.atan2(ux, uz), rng, kind, tint)
@@ -423,7 +423,7 @@ def build(scene):
     quarter.stand(243.2, 6.6, 0.68, -0.73, rng, 'car_suv', '1f2224')
 
     for street, s, off, name, turn, tint in ((middle, 176, -5.6, 'sign_parking', 1.57, 'ffffff'), (west, 226, 6.5, 'sign_crossing', -1.57, 'ffffff'), (middle, 222.5, 8.6, 'clothes_bin', 3.14, 'eceae4'),
-                                             (middle, 226, 8.6, 'bench', 3.14, 'ffffff'), (west, 141, -8.2, 'bench', 0, 'ffffff'), (west, 58, -9.0, 'bench', 0.3, 'ffffff')):
+                                             (middle, 226, 8.6, 'bench', 3.14, 'ffffff')):
         x, z, *_ = street.at(s, off)
         scene.put(name, x, z, turn, 1.0, tint)
     for k in range(4):          # wheeled bins in front of the tenement

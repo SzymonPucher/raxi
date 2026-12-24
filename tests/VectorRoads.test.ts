@@ -251,3 +251,80 @@ describe('VectorRoads intersection & bend geometry', () => {
     expect(intrusions, `Approach vertices intruding into roundabout rings: ${intrusions.slice(0, 10).join('; ')}`).toEqual([]);
   });
 });
+
+describe('Road surfaces of Mikołów', () => {
+  const map = createMapById('mikolow');
+  const group = buildVectorRoads(map);
+  const roads = (group.getObjectByName('vectorRoads') as THREE.Mesh).geometry;
+  const ends = (edge: (typeof map.graph.edges)[number]) => ({ a: map.graph.getNode(edge.from)!, b: map.graph.getNode(edge.to)! });
+
+  /** Distance of a spot from the middle line of a road, or infinity past its ends. */
+  function distanceTo(edge: (typeof map.graph.edges)[number], x: number, z: number): number {
+    const { a, b } = ends(edge);
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const t = ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz);
+    return t < 0 || t > 1 ? Infinity : Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+  }
+
+  /** The line mode of the asphalt closest to the middle of a road. */
+  function linesOf(edge: (typeof map.graph.edges)[number]): number {
+    const { a, b } = ends(edge);
+    const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+    const pos = roads.getAttribute('position');
+    const data = roads.getAttribute('aRoadData');
+    let best = Infinity;
+    let mode = NaN;
+    for (let i = 0; i < pos.count; i++) {
+      const away = Math.hypot(pos.getX(i) - x, pos.getZ(i) - z);
+      if (away < best && Math.abs(data.getX(i)) <= edge.width / 2) {
+        best = away;
+        mode = roads.getAttribute('aRoadFlags').getX(i);
+      }
+    }
+    return mode;
+  }
+  const longest = (name: string) => map.graph.edges.filter((edge) => edge.name === name).sort((p, q) => q.length - p.length)[0];
+
+  it('have no painted lines in the old residential streets and two lanes on the main roads', () => {
+    for (const name of ['ul. Stolarska', 'ul. Henryka Dąbrowskiego', 'ul. Stefana Okrzei', 'ul. Krótka', 'ul. Kwietna']) {
+      expect(linesOf(longest(name)), name).toBe(-2);
+    }
+    for (const name of ['ul. Beskidzka', 'ul. Cieszyńska']) expect(linesOf(longest(name)), name).toBe(3);
+  });
+
+  it('have no pavement on the asphalt of the seven streets that were modelled after Street View', () => {
+    const modelled = map.graph.edges.filter((edge) => /Stolarska|Dąbrowskiego|Okrzei|Krótka|Beskidzka|Cieszyńska|Kwietna/.test(edge.name ?? '') && !edge.isShortcut && !edge.isRoundabout);
+    expect(new Set(modelled.map((edge) => edge.name)).size).toBe(7);
+    const covered: Record<string, number> = {};
+    for (const name of ['vectorRoads', 'intersectionFillets']) {
+      const geometry = (group.getObjectByName(name) as THREE.Mesh).geometry;
+      const pos = geometry.getAttribute('position');
+      const data = geometry.getAttribute('aRoadData');
+      const index = geometry.index!.array;
+      for (let i = 0; i < index.length; i += 3) {
+        const corners = [index[i], index[i + 1], index[i + 2]];
+        const isAsphalt = data && Math.abs(corners.reduce((sum, k) => sum + data.getX(k), 0) / 3) < data.getW(corners[0]) / 2 + 0.05;
+        if (isAsphalt) continue;
+        const [p, q, r] = corners.map((k) => [pos.getX(k), pos.getZ(k)]);
+        const [x, z] = [(p[0] + q[0] + r[0]) / 3, (p[1] + q[1] + r[1]) / 3];
+        const street = modelled.find((edge) => distanceTo(edge, x, z) < edge.width / 2 - 0.35);
+        if (!street) continue;
+        const area = Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) / 2;
+        covered[street.name!] = (covered[street.name!] ?? 0) + area;
+      }
+    }
+    for (const [name, area] of Object.entries(covered)) expect(area, `square metres on ${name}`).toBeLessThan(3);
+  });
+
+  it('pass under the railway on ul. Cieszyńska', () => {
+    const rails = (group.getObjectByName('railLines') as THREE.Mesh).geometry.getAttribute('position');
+    let crossings = 0;
+    for (let i = 0; i < rails.count; i++) {
+      const [x, y, z] = [rails.getX(i), rails.getY(i), rails.getZ(i)];
+      if (!map.graph.edges.some((edge) => edge.name === 'ul. Cieszyńska' && distanceTo(edge, x, z) < edge.width / 2)) continue;
+      crossings++;
+      expect(y - map.heightMap.sample(x, z), `height of the rails at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBeGreaterThan(5);
+    }
+    expect(crossings).toBeGreaterThan(10);
+  });
+});

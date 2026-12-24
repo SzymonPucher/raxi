@@ -74,9 +74,11 @@ class Roadside(Quarter):
         self.land.banks.append(bank)
         self.banks.append((bank, front, behind or front))
         steps = np.linspace(s0 + taper * 0.6, s1 - taper * 0.6, max(2, round((s1 - s0) / 14)))
-        for a, b in zip(steps, steps[1:]):          # what stops the taxi halfway up the slope
-            (ax, az), (bx, bz) = (street.at(s, (offs[0] + offs[1]) / 2)[:2] for s in (a, b))
-            self.scene.fences.boxes.append((ax, az, bx, bz, 2.5))
+        side_roads = self.land.street_area.intersection(street.strip(s0, s1, offs[0], offs[1])).buffer(0.4)
+        for a, b in zip(steps, steps[1:]):          # what stops the taxi halfway up the slope, but not where a side road cuts through
+            slope = LineString([street.at(s, (offs[0] + offs[1]) / 2)[:2] for s in (a, b)])
+            for part in lines_in(slope.difference(side_roads)):
+                self.scene.fences.boxes.append((*part.coords[0], *part.coords[-1], 2.5))
 
     # -- along the road -----------------------------------------------------------------------------
 

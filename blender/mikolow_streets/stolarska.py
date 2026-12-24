@@ -232,9 +232,6 @@ def build(scene):
     lines = scene.model('Stolarska parking line', 'paint')
     for k in range(18):
         scene.pave(lines, loop.strip(56 + k * 2, 57 + k * 2, 1.35, 1.47), 'Plain:d8d8d2', 0.07)
-    for s in (84, 90):
-        x, z, ux, uz = loop.at(s, 2.55)
-        quarter.stand(x, z, ux, uz, rng)
     greens(scene, quarter, main, loop, east, lanes)
     # Slim columnar trees in the strip in front of number 7, and a screen of thujas along the western edge.
     for k in range(7):

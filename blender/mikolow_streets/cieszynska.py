@@ -115,7 +115,8 @@ def build(scene):
         (Polygon([(-606, -924), (-556, -926), (-556, -888), (-608, -886)]), 'Setts:a59f93'), (Polygon([(-1545, -699), (-1497, -709), (-1494, -688), (-1540, -678)]), 'Pavers:9b978f'),
         (east.strip(1474, 1503, 5.2, 16), 'Gravel:98928a'), (east.strip(1700, 1742, 17, 31), 'Asphalt:8a8b8b'), (east.strip(779, 806, 5.2, 14), 'Pavers:b5a488'),
     ]
-    road = Roadside(scene, 'Cieszyńska', west, east, LOOKS, more=yards, lanes=LANES, forecourts=forecourts, without=('0bc8e559',))
+    # 5ce99f33 is the open roof in front of Mikołów Park, which the game brings along as a landmark.
+    road = Roadside(scene, 'Cieszyńska', west, east, LOOKS, more=yards, lanes=LANES, forecourts=forecourts, without=('0bc8e559', '5ce99f33'))
     road.raise_houses(plain)
     road.lay_out(defaults=lambda h: 'none', side_styles=['none'], reach=14)
 
@@ -332,7 +333,7 @@ def furniture(scene, road, west, east):
     road.outer_lamps(east, (330, 760))
     rng = random.Random('cieszynska')
     for x, z, yaw, kind, tint in ((*east.at(1084, 30)[:2], 0.12, 'container', 'cc4a2c'), (*east.at(1076, 34)[:2], 1.75, 'container', 'd8622c'), (*east.at(1090, 27)[:2], 0.6, 'digger', 'e0672c'), (*east.at(1096, 25)[:2], 2.4, 'digger', 'd8582a'), (*east.at(1108, 27)[:2], 1.2, 'digger', 'e0672c'), (*east.at(1101, 24.5)[:2], 0.3, 'lift', 'd8582a'),
-                                  (*east.at(1080, 25)[:2], 1.7, 'digger', 'e0672c'), (-1458, -722, 0.3, 'container', '2f58b0'), (-1405, -632, 1.5, 'trailer', 'ffffff'), (-1462, -600, 0.2, 'container', '3f6fa0'), (-1455, -600, 0.2, 'container', '8a3a32'), (-1390, -590, 1.6, 'container', '3f6fa0'), (-1366, -626, 1.5, 'trailer', 'ffffff'),
+                                  (*east.at(1080, 25)[:2], 1.7, 'digger', 'e0672c'), (-1458, -722, 0.3, 'container', '2f58b0'), (-1405, -632, 1.5, 'trailer', 'ffffff'), (-1462, -600, 0.2, 'container', '3f6fa0'), (-1455, -600, 0.2, 'container', '8a3a32'), (-1366, -626, 1.5, 'trailer', 'ffffff'),
                                   (-1228, -710, 1.8, 'container', '2f5f8f'), (-1217, -706, 1.8, 'container', '2f5f8f'), (-1290, -688, 0.1, 'trailer', 'ffffff'), (-1040, -737, 1.4, 'trailer', 'ffffff'), (-1064, -733, 1.4, 'trailer', 'ffffff'),
                                   (-1020, -882, 0.7, 'trailer', 'ffffff'), (-1027, -876, 0.7, 'trailer', 'ffffff'), (-655, -832, 1.5, 'trailer', 'ffffff'), (-668, -885, 1.4, 'container', 'c8722f')):
         shape = Point(x, z).buffer(3)

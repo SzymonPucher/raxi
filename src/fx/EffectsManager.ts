@@ -272,7 +272,6 @@ export class EffectsManager {
       const p = pool[i];
       if (!p.active) continue;
       dirty = true;
-      used = i + 1;
       p.age += dt;
       if (p.age >= p.maxAge) {
         p.active = false;

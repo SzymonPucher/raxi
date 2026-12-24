@@ -216,7 +216,7 @@ def yards(scene, road, fence, north, south):
         aisle = Street('Store car park', [a, b])
         for near, far in ((-5.0, -0.15), (0.15, 5.0)):
             road.bays(aisle, 3, aisle.line.length - 3, near, far, 2.5, 'e4e4e0', 0.5, seed=f'{near}')
-    for x, z, yaw, kind, tint in ((838, -464, 0.6, 'container', '8a5a3a'), (843, -300, 2.2, 'trailer', 'ffffff'), (826, -470, 0.2, 'pallets', 'ffffff'), (832, -472, 0.2, 'pallets', 'ffffff')):
+    for x, z, yaw, kind, tint in ((843, -300, 2.2, 'trailer', 'ffffff'), (826, -470, 0.2, 'pallets', 'ffffff'), (832, -472, 0.2, 'pallets', 'ffffff')):
         if not scene.land.on_road.intersects(Point(x, z).buffer(3)):
             scene.put(kind, x, z, yaw, 1.0, tint)
     for k in range(9):
