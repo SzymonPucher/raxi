@@ -566,8 +566,11 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   const landmarkMeshes: THREE.Mesh[] = [];
   for (const lm of map.landmarks) {
     const model = landmarkModels?.get(lm.id);
-    if (model) {
-      landmarkMeshes.push(placeLandmarkModel(lm, map, root, physics, model));
+    if (streetAssets?.pack.landmarks.includes(lm.id)) {
+      addLandmarkColliders(lm, map, physics);
+    } else if (model) {
+      landmarkMeshes.push(placeLandmarkModel(lm, map, root, model));
+      addLandmarkColliders(lm, map, physics);
     } else {
       buildLandmark(lm, map, chunkBuilder, physics, roadIndex);
     }
@@ -1891,21 +1894,16 @@ function buildPolygonalLandmark(
   }
 }
 
-/**
- * Places the Blender model of a landmark (see landmarkModels.ts) and adds the same physics
- * colliders the procedural build uses, so the model drives like the old landmark.
- */
-function placeLandmarkModel(
-  lm: LandmarkDef,
-  map: MapDefinition,
-  root: THREE.Group,
-  physics: PhysicsWorld,
-  model: THREE.Mesh
-): THREE.Mesh {
+/** Places the Blender model of a landmark, see landmarkModels.ts. */
+function placeLandmarkModel(lm: LandmarkDef, map: MapDefinition, root: THREE.Group, model: THREE.Mesh): THREE.Mesh {
   const inst = model.clone();
   inst.position.set(lm.x, map.heightMap.sample(lm.x, lm.z), lm.z);
   root.add(inst);
+  return inst;
+}
 
+/** Adds the same physics colliders as the procedural build, so a landmark that is drawn from a model drives like the old one. */
+function addLandmarkColliders(lm: LandmarkDef, map: MapDefinition, physics: PhysicsWorld): void {
   const hm = map.heightMap;
   const parts: LandmarkFootprintPart[] =
     lm.footprintParts && lm.footprintParts.length > 0
@@ -1937,7 +1935,6 @@ function placeLandmarkModel(
     const topY = centerY + (part.height ?? lm.height);
     addPolygonBuildingCollider(physics, poly, minY - 1.5, topY + 0.5);
   }
-  return inst;
 }
 
 function buildLandmark(

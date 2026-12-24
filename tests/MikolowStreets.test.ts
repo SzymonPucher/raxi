@@ -184,6 +184,7 @@ describe('Map squares of the modelled streets', () => {
     solids: [],
     replaced: [],
     paved: [],
+    landmarks: [],
     parts: new Map([
       ['car_test', [{ ...panel('paint', 'west', false), tinted: new Uint8Array(4) }]],
       ['loose_bin', [{ ...panel('solid', 'west', true), tinted: new Uint8Array([1, 1, 0, 0]) }]],

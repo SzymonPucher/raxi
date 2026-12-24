@@ -20,7 +20,7 @@ from pictures import CUTOUTS
 
 BALLAST, OLD_BALLAST, DRY, BRUSH = 'Gravel:b7a48e', 'Gravel:9d8f7c', 'DryGrass:a6a468', 'Foliage:7f8a4a'
 SLABS, EDGE, YELLOW = 'Slabs:bcb6a9', 'Concrete:c6c2b8', 'Plain:cdb24a'
-WHITE, SHADED, RUST = 'e9eae6', 'c9cac5', '80594a'
+WHITE, SHADED, RUST = 'e9eae6', 'c9cac5', '75604f'
 # Platform 1: how far away its outer edge lies, as (distance along the track, offset). Its inner edge is straight.
 OUTER = ((338, 3.9), (361.5, 4.5), (366.2, 7.3), (389.5, 7.7), (406.2, 9.4), (436.0, 9.4), (437.0, 11.4), (441.0, 11.5), (462.7, 9.5), (524.2, 3.9), (548.0, 2.9))
 INNER, HIGH = 1.75, 0.36
@@ -298,13 +298,12 @@ def arch(m, x, reach, base, rise, wide=0.84, count=18):
 def lay_railway(q):
     """The ground below and beside the railway, before grass covers the rest."""
     f, rail = q.floor, q.rail
-    f.bare = f.bare.difference(rail.banks.buffer(-0.35)).buffer(0)
+    f.bare = f.bare.difference(rail.banks.buffer(-1.7)).buffer(0)          # the lowest part of a gentle slope lies below the ground
     f.lay(rail.a.strip(rail.start - 0.1, rail.end + 0.1, rail.axis - 13.5, rail.axis + 13.5), 'Pavers:bdb8ad', 0.046)
     f.lay(q.infra('parking', -293, -389).union(Polygon([(-318, -371.6), (-309.6, -383.4), (-300, -372), (-306, -362)])), 'Gravel:c9c0ad', 0.046)          # the yard west of the tracks
     # The slope below the station: green cover beside the pavement, a railing and the cycle path above it, then dry grass.
-    way = LineString([(-390, -192), (-382.5, -185), (-366, -177.5), (-347.5, -174)])
+    way = LineString([(-390, -192), (-382.5, -185), (-372.5, -180), (-360, -174.4)])          # beyond its end the taxi has to get through to the station
     f.cushion(offset_line(way, 3.1).buffer(1.75, cap_style='flat'), '7f9440', 0.4, 1.1)
-    f.lay(q.bed(-363.3, -197.3), 'DryGrass:b3925e', 0.046)
     q.scene.fence(q.scene.model('dworzec railings'), offset_line(way, 1.35), 'panel=Hoops:26282b high=0.95 step=2')
 
 
@@ -330,10 +329,7 @@ def furnish_railway(q):
         stand('info_board', s, off)
     for s in (400, 456, 505):          # on platform 2
         stand('platform_lamp', s, float(np.interp(s, [row[0] for row in ISLAND], [(row[1] + row[2]) / 2 for row in ISLAND])))
-    # The path from the rear door of the station and the one from the car park.
-    door = LineString([(-335.4, -208.5), (-355.8, -223.4)])
-    earth.lay(door.buffer(1.35, cap_style='flat'), 'Pavers:c3bdb1', 0.05)
-    way = LineString([(-299.0, -274.0), (-310.0, -279.6)]).buffer(1.3, cap_style='flat')
+    way = LineString([(-299.0, -274.0), (-310.0, -279.6)]).buffer(1.3, cap_style='flat')          # from the car park to platform 1
     earth.lay(way.difference(a.strip(400, 470, -2, 11.9)), 'Pavers:c6b387', 0.05)
     wires(q, rail)
     plants(q, rail, rng)
@@ -351,11 +347,12 @@ def wires(q, rail):
             m.place(x + ux * 0.21 * k, 0.0, z + uz * 0.21 * k, math.atan2(ux, uz))
             m.box(-0.15, y0, -0.045, 0.15, y1, 0.045, 'd')
         m.place()
-        m.paint('Truss', RUST)
         long = round((y1 - y0) / 0.6)
-        for k in (-1, 1):
-            dx, dz = -uz * 0.13 * k, ux * 0.13 * k
-            m.face([(x + dx - ux * 0.2, y0, z + dz - uz * 0.2), (x + dx + ux * 0.2, y0, z + dz + uz * 0.2), (x + dx + ux * 0.2, y1, z + dz + uz * 0.2), (x + dx - ux * 0.2, y1, z + dz - uz * 0.2)], [(0, long), (1, long), (1, 0), (0, 0)])
+        with m.seen('near'):          # from far away the bars would blur to a pale veil
+            m.paint('Truss', RUST)
+            for k in (-1, 1):
+                dx, dz = -uz * 0.13 * k, ux * 0.13 * k
+                m.face([(x + dx - ux * 0.2, y0, z + dz - uz * 0.2), (x + dx + ux * 0.2, y0, z + dz + uz * 0.2), (x + dx + ux * 0.2, y1, z + dz + uz * 0.2), (x + dx - ux * 0.2, y1, z + dz - uz * 0.2)], [(0, long), (1, long), (1, 0), (0, 0)])
 
     def beam(p, r, y, high=0.5):
         (px, pz), (rx, rz) = p, r
@@ -363,10 +360,11 @@ def wires(q, rail):
         m.paint('Plain', RUST)
         for up in (0.0, high):
             m.beam((px, y + up, pz), (rx, y + up, rz), 0.34, 0.075)
-        m.paint('Truss', RUST)
         dx, dz = -(rz - pz) / n * 0.15, (rx - px) / n * 0.15
-        for k in (-1, 1):
-            m.pane((px + dx * k, y, pz + dz * k), (rx + dx * k, y, rz + dz * k), (rx + dx * k, y + high, rz + dz * k), (px + dx * k, y + high, pz + dz * k), n / 0.7)
+        with m.seen('near'):
+            m.paint('Truss', RUST)
+            for k in (-1, 1):
+                m.pane((px + dx * k, y, pz + dz * k), (rx + dx * k, y, rz + dz * k), (rx + dx * k, y + high, rz + dz * k), (px + dx * k, y + high, pz + dz * k), n / 0.7)
 
     height = lambda s: max(y for _, y in tracks(s)) + 7.0
     for s in PORTALS:
@@ -435,6 +433,6 @@ def plants(q, rail, rng):
             s = rng.uniform(s0, s1)
             top, foot = rail.crest(s)[0] if side > 0 else rail.beside('C', s)[0] - 3.2, rail.foot(s, side)
             scene.plant(rng.choice(('thicket', 'thicket', 'shrub', 'bush')), *a.at(s, top + (foot - top) * rng.uniform(0.15, 1.0))[:2], rng.uniform(0.6, 1.1), 0.2, rng.choice(('c89a5c', 'b8804c', 'a8a85c', '9cb068')), spacing=0.1, crowded=True)
-    for x, z, size, kind in ((-372.2, -206.8, 1.05, 'maple'), (-364.6, -211.4, 0.95, 'ash'), (-367.4, -220.8, 1.1, 'oak'), (-359.8, -227.4, 0.9, 'maple'), (-376.4, -213.0, 0.8, 'acacia')):
+    for x, z, size, kind in ((-372.2, -206.8, 1.05, 'maple'), (-376.8, -205.6, 0.95, 'ash'), (-381.6, -207.6, 1.1, 'acacia')):
         scene.plant(kind, x, z, size, 0.2, spacing=0.2, crowded=True)
     q.wood(polygon_at(q.areas, -380.3, -263.2, 'land'), 'maple*3 oak ash*2 birch gold', gap=7.0, deep=90, brush=0.4, near=3.2, seed='west of the railway')

@@ -99,6 +99,35 @@ def gable_windows(h):
             w.pane(h.m, w.length * s - wide / 2 - grow, h.level + up - grow, w.length * s + wide / 2 + grow, h.level + up + high + grow, out)
 
 
+def showroom(h):
+    """The glass front of a car showroom: two rows of tall panes between pale posts, with lit rooms and plants behind them."""
+    m, y0, y1, rng = h.m, h.level, h.roof.eaves - 0.04, random.Random('showroom')
+    for w in h.walls:
+        if w.nx * 0.9 + w.nz * 0.45 < 0.6:          # the glass looks east; the side towards the railway is a plain wall
+            continue
+        n = max(1, round(w.length / 1.9))
+        cell, middle = w.length / n, y0 + 2.05
+        for k in range(n):
+            for low, high, looks, k0, k1 in ((y0 + 0.12, middle, ('5d655f', '6f7469', '4c5654'), 0.75, 0.95), (middle, y1, ('b3ab94', 'a49d88', '7d8280'), 1.0, 0.8)):
+                m.paint('Plain', rng.choice(looks))
+                w.plate(m, k * cell, low, (k + 1) * cell, high, 0.02, [k0, k0, k1, k1])
+        with h.m.seen('mid'):
+            m.paint('Plain', 'd3d7d7')
+            for k in range(n + 1):
+                s = min(max(k * cell, 0.06), w.length - 0.06)
+                w.block(m, s - 0.06, y0, s + 0.06, y1, 0.0, 0.09, 'bud')
+            for y in (y0, middle - 0.05, y1 - 0.12):
+                w.block(m, 0, y, w.length, y + 0.12, 0.0, 0.07, 'blr')
+
+
+def showroom_side(h):
+    """Two small windows and a sign on the plain wall beside the glass."""
+    w = max((q for q in h.walls if q.nx > 0.4 and q.nz < -0.4), key=lambda q: q.length)
+    for name, s, y, wide, high in (('WinA2', 1.9, 2.2, 1.2, 1.1), ('WinA2', 2.0, 0.6, 0.9, 0.7), ('Plain', 4.7, 1.7, 1.5, 0.75)):
+        h.m.paint(name, 'ffffff' if name != 'Plain' else '2c2f33')
+        w.pane(h.m, s, h.level + y, s + wide, h.level + y + high, 0.03)
+
+
 def to_the_street(w):
     """Whether a wall of Miarki 28 looks at one of its two streets or belongs to the rounded corner between them."""
     return w.nx * -0.62 + w.nz * -0.35 > 0.12 and w.length > 1.2
@@ -214,7 +243,7 @@ def ramp(side, start, end, deep=1.5, rail='c4c8ca'):
 OWN = dict(plot=False)
 LOW = dict(OWN, floors=1, storey=2.7, plinth=0.1, wall='efece4', roof='flat', over=0.12, edge='8c3f34', edge_height=0.18, chimneys=0, side='', back='', canopy=None)
 SHED = {**HALL, 'storey': 3.4, 'edge': '55504a'}
-WITHOUT = ('f57c05af', 'f8a03b52', 'acb928ce', 'e69c5eab', '782c0b53')          # shadows, trees and a tent that the map takes for buildings
+WITHOUT = ('f57c05af', 'f8a03b52', 'acb928ce', 'e69c5eab', '782c0b53', '89dde809')          # shadows, trees and a tent that the map takes for buildings, and the shelter on platform 1
 LOOKS = {
     # Behind the taxi: Kolejowa 2 and the yards around it. Its front has no window sills, because the camera behind the taxi stands
     # inside the house when a shift starts and would see them hang in the air.
@@ -270,7 +299,7 @@ LOOKS = {
     'dc279bdc': dict(OWN, name='Prusa 27', face=22, floors=3, storey=2.85, plinth=0.9, wall='Plaster:8f8c82', win='W', roof='flat', over=0.55, edge='2f2d2b', edge_height=0.14, soffit='4a4642', roof_look='Felt:4a4b4d', chimneys=1, front='w.d.w.w/w.z.w.w/s.s.s.s', side='w.w/w.w/s.s', canopy='5a5650', sill='8a867e',
                      extras=[patch('front', 'Plaster:aaa496', 0.0, 0.3, 0.2, 2.4)]),
     'f93f50e1': dict(OWN, name='Prusa 29', face=22, floors=3, storey=2.85, plinth=0.9, wall='Plaster:94918a', win='W', roof='flat', over=0.55, edge='2f2d2b', edge_height=0.14, soffit='4a4642', roof_look='Felt:4a4b4d', chimneys=1, front='w.w.d.w/w.w.z.w/s.s.s.s', side='w.w/w.w/s.s', canopy='5a5650', sill='8a867e'),
-    '4410e1e4': dict(OWN, name='Car wash', floors=1, storey=4.4, plinth=0.1, wall='Corrugated:3e4348', roof='flat', over=0.1, edge='e2e4e4', edge_height=0.5, roof_look='RoofSheet:b9bdc0', chimneys=0, front='G.G.S', side='S.S', back='S', garage='c9cdce', garage_wide=True),
+    '4410e1e4': dict(OWN, name='Car showroom', floors=1, storey=4.1, plinth=0.1, wall='eceae4', roof='flat', over=0.9, edge='6a6e71', edge_height=1.75, soffit='4a4d4f', roof_look='RoofSheet:cfcdc4', chimneys=0, hatch=False, openings=lambda w: '.S.' if w.nx < -0.5 and w.length > 8 else '', extras=[showroom, showroom_side]),
     '7157ee75': dict(OWN, name='Coral house', floors=2, storey=2.8, wall='d67458', win='W', roof='flat', over=0.3, edge='4a3f38', front='wdw/www', side='w.w/w.w'),
     # West of the railway.
     '9c2a31b6': dict(OWN, name='House by the railway', floors=2, storey=3.0, wall='Pebble:8f8474', win='W', roof='gable', pitch=34, roof_look='RoofTile:4a3a36', front='wwdww/wwwww', side='w.w/w.w', chimneys=2),

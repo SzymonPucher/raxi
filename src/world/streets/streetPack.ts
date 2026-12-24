@@ -37,6 +37,8 @@ interface Header {
   replaced: Array<Array<[number, number]>>;
   /** Where the streets bring the whole surface along, with the roads and sidewalks on it. */
   paved: Array<Array<[number, number]>>;
+  /** Landmarks that the streets draw themselves, by id. The game still builds their walls. */
+  landmarks: string[];
 }
 
 /** Whole-number vertex data: positions and texture coordinates in small steps, colours as square roots. */

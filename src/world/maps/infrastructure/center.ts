@@ -332,7 +332,7 @@ export const MIKOLOW_CENTER_INFRASTRUCTURE: SectorInfrastructureDef = {
     // ul. Konstantego Prusa east U-12a railing (m_738->m_720)
     { style: 'pedestrian_railing', points: [[156.9, -133.1], [136, -130.6]], height: 1.1, color: 0xd93829, postColor: 0xf2f4f7 },
     // ul. Konstantego Prusa viaduct approach guardrail (m_740->m_741)
-    { style: 'guardrail', points: [[-297.8, -147.2], [-268.4, -153.1], [-238.9, -159]], height: 0.78 },
+    { style: 'guardrail', points: [[-297.8, -147.2], [-268.4, -152.4], [-238.9, -157.3]], height: 0.78 },
     // ul. Konstantego Prusa median railing (m_740->m_741)
     { style: 'pedestrian_railing', points: [[-298.7, -157.1], [-283, -160.2]], height: 1.1, color: 0xd93829, postColor: 0xf2f4f7 },
     // ul. Konstantego Prusa east U-12a railing (m_785->m_671)

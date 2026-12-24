@@ -12,9 +12,11 @@ from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from dworzec_around import furnish_around, lay_around
+from dworzec_around import furnish_around, lay_around, mark_underpass
+from dworzec_hall import station
 from dworzec_houses import LOOKS, WITHOUT, yard_building
 from dworzec_rail import build_railway, furnish_railway, lay_railway
+from dworzec_yard import furnish_station, lay_station
 from floor import WHITE, Floor, offset_line, polygon_at, scattered
 from kit_station import tone
 from land import Street
@@ -46,7 +48,6 @@ PROMENADES = [
 CYCLEWAYS = [
     ([(-302, -246.5), (-296.5, -238.5), (-292.8, -232.5), (-291.2, -228), (-292.5, -223), (-296, -215), (-299.5, -207.5), (-304, -199.5), (-308.5, -190), (-309.5, -186)], 2.0),
     ([(-303.5, -180.5), (-291.5, -173.2), (-286, -171.4), (-276, -171.2), (-256.5, -174.4), (-245, -176), (-238, -177.6), (-229.4, -183.4), (-223.1, -187.8), (-217.5, -189.7)], 2.2),
-    ([(-390, -192), (-382.5, -185), (-366, -177.5), (-347.5, -174), (-340, -180)], 2.4),
 ]
 # Beyond the outer edge of the bend of ul. Kolejowa, which the game rounds off.
 BEND = [(-282.8, -275.5), (-282.7, -274.25), (-282.65, -272.75), (-282.35, -271.25), (-281.75, -269.85), (-280.9, -268.6), (-279.2, -266.9), (-283, -265), (-287, -276)]
@@ -135,8 +136,10 @@ def build(scene):
     q = Station(scene, 'dworzec', [kolejowa, prusa], LOOKS, area=AREA, without=WITHOUT)
     build_railway(q)
     q.raise_houses(yard_building)
+    station(q)
     q.lay_out()
     lay_railway(q)
+    lay_station(q)
     platforms(q)
     paths(q)
     median(q)
@@ -148,6 +151,7 @@ def build(scene):
     kerbs(q)
     markings(q)
     road_markings(q)
+    mark_underpass(q)
     bus_furniture(q)
     park_furniture(q)
     street_furniture(q)
@@ -158,6 +162,7 @@ def build(scene):
     phone_mast(q)
     furnish_around(q)
     furnish_railway(q)
+    furnish_station(q)
 
 
 # -- the ground, from the top down -------------------------------------------------------------------
@@ -464,7 +469,7 @@ def bus_furniture(q):
         put('departures', -278.75 + dx, -211.6, -2.345, lift=0.13)
         put('planter', -276.75 + dx, -211.9, 0.4 + dx, lift=0.13)
         put('lamp_curved', -275.9 + dx, -213.1, facing(0.6, -0.8), lift=0.13)
-        put('lamp_curved', -295.0 + dx, -195.2, facing(-0.75, 0.66), lift=0.13)
+        put('lamp_curved', -294.6 + dx, -194.9, facing(-0.75, 0.66), lift=0.13)
         put('seat', -290.6 + dx, -198.9, -2.345, lift=0.13)
     shelter(q, -270, -181.8, math.pi)
     shelter(q, -240.4, -196.1, -2.345)
@@ -523,7 +528,7 @@ def park_furniture(q):
     put('slat_bin', x, z)
     x, z, *_ = street.at(q.s(-271.0, -257.4) + 1.6, -7.4)
     put('departures', x, z, facing(0.68, -0.73))
-    put('info_pylon', -303.6, -183.6, facing(-0.3, -0.95))
+    put('info_pylon', -302.6, -183.0, facing(-0.3, -0.95))
 
 
 def street_furniture(q):
@@ -578,7 +583,7 @@ def signs(q):
                 continue
             px, pz, ux, uz = road.at(s - way * 2.3, off if road is q.kolejowa else off + (2.5 * way if road is q.north else 0.3 * way))
             put('sign_crossing', px, pz, facing(-ux * way, -uz * way))
-    for x, z, dx, dz in ((-299.2, -265.0, 0.8, -0.6), (-246.2, -347.4, -0.5, 0.86), (-259.0, -333.6, 0.5, -0.86)):
+    for x, z, dx, dz in ((-299.2, -265.0, 0.8, -0.6), (-243.9, -346.3, -0.5, 0.86), (-259.0, -333.6, 0.5, -0.86)):
         put('sign_parking', x, z, facing(dx, dz))
     x, z, *_ = q.kolejowa.at(q.s(-238.6, -233.8), -4.6)
     put('sign_yield', x, z, facing(-0.66, 0.75))
@@ -592,7 +597,7 @@ def trees(q):
                                    (-286.9, -244.25, 0.8, 'park_ash', green), (-294.4, -249.25, 0.9, 'park_maple', lime), (-255.6, -234.3, 0.85, 'park_ash', yellow), (-297.4, -254.4, 0.85, 'park_ash', gold), (-289.6, -252.6, 0.9, 'park_ash', lime),
                                    (-292.6, -245.6, 0.9, 'park_ash', green), (-281.4, -259.2, 0.9, 'park_ash', lime), (-303.75, -235.5, 1.2, 'park_maple', green), (-302.5, -218, 1.15, 'park_maple', green), (-304.4, -207.4, 1.05, 'park_maple', yellow),
                                    (-300.6, -227.4, 1.0, 'park_maple', lime), (-249.2, -286.4, 0.8, 'park_maple', yellow), (-258.75, -277.5, 0.8, 'park_ash', lime), (-283.75, -147.6, 0.95, 'park_maple', gold), (-277.6, -147.8, 0.9, 'park_maple', yellow),
-                                   (-256.3, -256.6, 0.62, 'park_maple', rust), (-263.75, -238, 0.6, 'park_ash', gold), (-356.25, -214.9, 1.1, 'park_maple', green), (-339.4, -231.75, 0.8, 'park_ash', gold)):
+                                   (-256.3, -256.6, 0.62, 'park_maple', rust), (-263.75, -238, 0.6, 'park_ash', gold), (-356.25, -214.9, 1.2, 'park_maple', green), (-338.9, -230.6, 1.25, 'park_ash', green)):
         q.tree(kind, x, z, size, tint)
     # The dense row between the car park and the railway.
     row, rng = LineString([(-259.4, -375.4), (-268.2, -354.6), (-278.4, -333.6), (-288.6, -312.4), (-297.4, -293.6), (-300.4, -285.4)]), random.Random('row')
