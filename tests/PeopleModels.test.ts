@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { BALANCE } from '../src/core/config/balance';
 import { Rng } from '../src/core/Rng';
-import { Crowd } from '../src/people/Crowd';
+import { Crowd, ROW_TEXELS } from '../src/people/Crowd';
 import {
   CLIP_NAMES,
   ClipName,
@@ -18,8 +18,6 @@ import { OneWheelVariant, buildOneWheelRiderMesh } from '../src/traffic/OneWheel
 import { PedestriansManager } from '../src/traffic/Pedestrians';
 import { ArcadeVehicle } from '../src/vehicle/ArcadeVehicle';
 import { createMapDefinition } from '../src/world/mapData';
-
-const ROW = 22 * 3 + 5;
 
 /** Bounds of someone as the graphics card would pose them, `time` seconds into a movement. */
 function posedBounds(name: PersonModelName, clip: ClipName, time: number): THREE.Box3 {
@@ -40,7 +38,7 @@ function posedBounds(name: PersonModelName, clip: ClipName, time: number): THREE
     for (let k = 0; k < 4; k++) {
       const w = boneWeight.getComponent(i, k);
       if (!w) continue;
-      const o = (person.row * ROW + bone.getComponent(i, k) * 3) * 4;
+      const o = (person.row * ROW_TEXELS + bone.getComponent(i, k) * 3) * 4;
       const line = (r: number) =>
         data[o + r] * at.x + data[o + r + 1] * at.y + data[o + r + 2] * at.z + data[o + r + 3];
       sum.x += line(0) * w;

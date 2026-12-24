@@ -123,6 +123,8 @@ export class ArcadeVehicle {
   public isGhost = false;
   public hasRollCage = false;
   public hasBulldozer = false;
+  /** How far the wheels are lifted at a place by what lies on the ground there. */
+  public liftAt: (x: number, z: number) => number = () => 0;
 
   // Blinker state (§9.5)
   public blinker: BlinkerSide = 'off';
@@ -383,17 +385,11 @@ export class ArcadeVehicle {
     }
   }
 
-  /** Explosion knockback (§7.2: upward kick ~2 m/s, -15% forward speed, never flips). */
-  applyExplosionKnockback(): void {
+  /** Hitting someone takes a little speed off: they are carried along from now on (§7.2). */
+  loseMomentumTo(mass: number): void {
     const vel = this.body.linvel();
-    this.body.setLinvel(
-      {
-        x: vel.x * BALANCE.pedExplosionSpeedKeep,
-        y: Math.max(vel.y, BALANCE.pedExplosionKnockbackUp),
-        z: vel.z * BALANCE.pedExplosionSpeedKeep,
-      },
-      true
-    );
+    const keep = this.currentMass / (this.currentMass + mass);
+    this.body.setLinvel({ x: vel.x * keep, y: vel.y, z: vel.z * keep }, true);
   }
 
   getYaw(): number {
@@ -613,7 +609,8 @@ export class ArcadeVehicle {
       let hitNormalZ = 0;
 
       if (downDir.y < -0.25) {
-        const groundY = this.heightMap.sample(mountWorld.x, mountWorld.z);
+        const groundY =
+          this.heightMap.sample(mountWorld.x, mountWorld.z) + this.liftAt(mountWorld.x, mountWorld.z);
         const toiGround = (mountWorld.y - groundY) / -downDir.y;
         if (toiGround >= 0 && toiGround <= rayLen) {
           hitToi = toiGround;

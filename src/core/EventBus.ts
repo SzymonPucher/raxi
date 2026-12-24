@@ -57,7 +57,8 @@ export interface GameEvents {
     penalty: number;
   };
   'safety:pedScare': { distance: number };
-  'ped:exploded': { x: number; y: number; z: number; isChain: boolean; wasPassenger: boolean };
+  /** The taxi hit someone; `speed` in m/s */
+  'ped:hit': { x: number; y: number; z: number; speed: number; wasPassenger: boolean };
 
   'rule:violation': {
     kind: 'redLight' | 'noBlinker' | 'oncoming' | 'speeding';

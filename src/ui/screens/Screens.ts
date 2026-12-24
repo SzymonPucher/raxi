@@ -234,7 +234,7 @@ export function renderHowToPlay(container: HTMLElement, cb: ScreenCallbacks): HT
           <p>Every <b>3 deliveries</b> triggers a <b>Power Draft</b> (pick 1 of 3 roguelike powers). When the shift timer hits 0, your run ends.</p>
           <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">👵 PASSENGER TYPES</h3>
           <p>Each passenger values Speed, Style, and Safety differently! <b>Grandma</b> cares most about safety — avoid collisions for a clean trip, bonus time &amp; extra tips!</p>
-          <p>Watch out for <b>pedestrians</b>: hitting them triggers a cartoon explosion (−3% car condition & big safety hit!).</p>
+          <p>Watch out for <b>pedestrians</b>: running someone over costs 3% car condition and is a big safety hit. A garage repair also washes off the blood.</p>
         </div>
         <div>
           <h3 style="color:var(--taxi-yellow);margin:0 0 6px">🔧 GARAGE BREAKS</h3>
@@ -788,7 +788,7 @@ export function renderShiftOver(
         <div class="stat-box"><div class="stat-box-val">${summary.maxAirtime.toFixed(1)}s</div><div class="stat-box-label">Max Airtime</div></div>
         <div class="stat-box"><div class="stat-box-val">${(summary.distanceDriven / 1000).toFixed(2)} km</div><div class="stat-box-label">Distance Driven</div></div>
         <div class="stat-box"><div class="stat-box-val">$${summary.cashSpent} (${summary.itemsBought})</div><div class="stat-box-label">Shop Spent (Items)</div></div>
-        <div class="stat-box"><div class="stat-box-val">${summary.pedestriansExploded} / ${summary.ruleViolations}</div><div class="stat-box-label">Peds Boom / Rule Hits</div></div>
+        <div class="stat-box"><div class="stat-box-val">${summary.pedestriansHit} / ${summary.ruleViolations}</div><div class="stat-box-label">Run Over / Rule Hits</div></div>
       </div>
 
       <div style="margin:10px 0;font-size:13px"><b>Powers Taken:</b> ${powersHtml}</div>

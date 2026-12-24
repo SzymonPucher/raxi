@@ -7,6 +7,7 @@ import { RIDER_LOOKS } from '../people/cast';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { MapDefinition, SidewalkSpot } from '../world/mapData';
 import { RoadEdge } from '../world/RoadGraph';
+import { taxiTouches } from './taxiFootprint';
 
 export type OneWheelVariant = 'fatMan' | 'pregnantWoman' | 'skinnyMan';
 
@@ -69,7 +70,8 @@ const TURN_SPEED = 2.6;
 const GLIDE_SPEED = 3;
 /** Lean into a bend: radians of tilt per radian per second. */
 const LEAN = 0.11;
-const HIT_RADIUS = 2.2;
+/** Room taken up by a rider with the arms spread. */
+const RIDER_RADIUS = 0.42;
 const HIT_MAX_DY = 2.4;
 const SPAWN_DIST_MIN = 35;
 const SPAWN_DIST_MAX = 85;
@@ -183,7 +185,9 @@ export class OneWheelManager {
 
   constructor(
     private readonly map: MapDefinition,
-    private readonly crowd: Crowd
+    private readonly crowd: Crowd,
+    /** Takes over a rider who was hit, and the board that shoots away from under them. */
+    private readonly throwOff?: (rider: Person, board: THREE.Object3D, velocity: THREE.Vector3) => void
   ) {}
 
   reset(): void {
@@ -241,7 +245,11 @@ export class OneWheelManager {
 
       const dist = Math.hypot(r.x - px, r.z - pz);
 
-      if (!player.isGhost && dist < HIT_RADIUS && Math.abs(py - r.y) < HIT_MAX_DY) {
+      if (
+        !player.isGhost &&
+        Math.abs(py - r.y) < HIT_MAX_DY &&
+        taxiTouches(player, r.x, r.z, RIDER_RADIUS, dt)
+      ) {
         hits.push({
           x: r.x,
           y: r.y,
@@ -249,6 +257,10 @@ export class OneWheelManager {
           bonusTimeSeconds: getOneWheelTimeBonus(r.variant),
           oneWheelVariant: r.variant,
         });
+        if (r.person && this.throwOff) {
+          this.throwOff(r.person, r.visual.boardTilt, new THREE.Vector3(r.dirX * r.speed, 0, r.dirZ * r.speed));
+          r.person = null;
+        }
         this.leave(r);
         this.riders.splice(i, 1);
         continue;

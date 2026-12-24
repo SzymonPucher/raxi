@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { BLOOD_GLSL } from '../fx/bloodShader';
+import type { LimpBody } from './LimpBody';
+import type { WorldPose } from './Ragdoll';
 import {
   Clip,
   ClipName,
@@ -25,8 +28,14 @@ const NEAR_RANGE = 30;
 const SMOOTH_RANGE = 55;
 const DRAW_RANGE = 190;
 const BONES = 22;
-/** One row per person: three texels per bone (a 3 × 4 matrix), then the colours. */
-const ROW_TEXELS = BONES * 3 + TINTS.length;
+/** Someone can bleed in this many places. */
+export const MAX_WOUNDS = 8;
+const WOUNDS_AT = BONES * 3 + TINTS.length;
+/**
+ * One row per person: three texels per bone (a 3 × 4 matrix), the colours, the number of wounds and
+ * then the wounds themselves.
+ */
+export const ROW_TEXELS = WOUNDS_AT + 1 + MAX_WOUNDS;
 /** Paving and sidewalks are drawn this far above the physics ground. */
 export const GROUND_LIFT = 0.045;
 
@@ -43,8 +52,13 @@ export class Person {
   mount: THREE.Object3D | null = null;
   /** Where to look, as an angle to the left of straight ahead. 0 = wherever the movement looks. */
   lookYaw = 0;
+  /** Set once the physics moves this person instead of a movement made in Blender. */
+  limp: LimpBody | null = null;
 
   time = 0;
+  /** The mesh that draws this person now and their place in it, for those who move between steps. */
+  mesh: THREE.InstancedMesh | null = null;
+  slot = 0;
   private clip: Clip;
   private fade = 1;
   private fadeSpeed = 0;
@@ -59,7 +73,7 @@ export class Person {
 
   constructor(
     readonly name: PersonModelName,
-    private readonly model: PersonModel,
+    readonly model: PersonModel,
     readonly row: number,
     clip: ClipName
   ) {
@@ -110,10 +124,15 @@ export class Person {
 
     this.age++;
     if (this.posed && distance > SMOOTH_RANGE && this.age % 3 !== 0) return false;
+    this.pose(out);
+    return true;
+  }
+
+  /** Writes the bones for the present moment, which leaves them in `worldTurns` and `worldPlaces` too. */
+  pose(out: Float32Array): void {
     this.samplePose();
     writeBones(this.model.rig, this.turns, this.hips, this.headYaw, out, this.row * ROW_TEXELS * 4);
     this.posed = true;
-    return true;
   }
 
   private samplePose(): void {
@@ -309,11 +328,50 @@ export class Crowd {
     const person = new Person(name, model, row, clip);
     this.people.add(person);
     this.paint(person, colors);
+    this.paintWounds(person, []);
     return person;
   }
 
   remove(person: Person | null | undefined): void {
     if (person && this.people.delete(person)) this.freeRows.push(person.row);
+  }
+
+  /** Lets go of someone's movement: from now on their body goes where the physics takes it. */
+  makeLimp(person: Person, limp: LimpBody): void {
+    person.limp = limp;
+    person.mount = null;
+  }
+
+  /** Someone who looks just like `person`, for a part that is drawn by itself. Null if the crowd is full. */
+  copy(person: Person): Person | null {
+    const copy = this.add(person.name, person.clipName);
+    if (!copy) return null;
+    copy.scale = person.scale;
+    const row = (p: Person) => p.row * ROW_TEXELS * 4;
+    this.data.copyWithin(row(copy), row(person), row(person) + ROW_TEXELS * 4);
+    return copy;
+  }
+
+  /** How someone stands in the world right now, bone by bone. */
+  worldPose(person: Person): WorldPose {
+    person.pose(this.data);
+    place(person);
+    const position = new THREE.Vector3();
+    const turn = new THREE.Quaternion();
+    matrix.decompose(position, turn, size);
+    return { turns: worldTurns.slice(), places: worldPlaces.slice(), position, turn, scale: size.x };
+  }
+
+  /** Shows blood on someone: places on the skin at rest, with how far it has spread from there. */
+  paintWounds(person: Person, wounds: ReadonlyArray<{ at: THREE.Vector3; radius: number }>): void {
+    const o = (person.row * ROW_TEXELS + WOUNDS_AT) * 4;
+    const count = Math.min(wounds.length, MAX_WOUNDS);
+    this.data[o] = count;
+    for (let i = 0; i < count; i++) {
+      wounds[i].at.toArray(this.data, o + 4 + i * 4);
+      this.data[o + 7 + i * 4] = wounds[i].radius;
+    }
+    this.texture.needsUpdate = true;
   }
 
   paint(person: Person, colors: PersonColors): void {
@@ -331,32 +389,44 @@ export class Crowd {
     for (const body of this.bodies.values()) body.near.count = body.far.count = 0;
     let changed = false;
     for (const person of this.people) {
+      person.mesh = null;
       place(person);
       const distance = Math.hypot(matrix.elements[12] - x, matrix.elements[14] - z);
       if (distance > DRAW_RANGE) continue;
-      changed = person.update(dt, distance, this.data) || changed;
+      if (!person.limp) changed = person.update(dt, distance, this.data) || changed;
       const { near, far } = this.bodyOf(person.name);
       const mesh = distance < NEAR_RANGE ? near : far;
       const i = mesh.count++;
       mesh.setMatrixAt(i, matrix);
       (mesh.geometry.getAttribute('person') as THREE.InstancedBufferAttribute).setX(i, person.row);
+      person.mesh = mesh;
+      person.slot = i;
     }
     for (const { near, far } of this.bodies.values()) {
       for (const mesh of [near, far]) {
         mesh.visible = mesh.count > 0;
         if (!mesh.visible) continue;
-        // Only the places in use go to the graphics card
-        for (const attribute of [
-          mesh.instanceMatrix,
-          mesh.geometry.getAttribute('person') as THREE.InstancedBufferAttribute,
-        ]) {
-          attribute.clearUpdateRanges();
-          attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
-          attribute.needsUpdate = true;
-        }
+        sendUsed(mesh.instanceMatrix, mesh.count);
+        sendUsed(mesh.geometry.getAttribute('person') as THREE.InstancedBufferAttribute, mesh.count);
       }
     }
     if (changed) this.texture.needsUpdate = true;
+  }
+
+  /**
+   * Draws those whom the physics moves, `alpha` of the way from the last step to the one before now.
+   * The taxi is drawn that way too, so a body on its bonnet stays there.
+   */
+  updateLimp(alpha: number): void {
+    for (const person of this.people) {
+      const { limp, mesh } = person;
+      if (!limp || !mesh || !limp.pose(alpha)) continue;
+      limp.writeBones(person.model.rig, this.data, person.row * ROW_TEXELS * 4);
+      place(person);
+      mesh.setMatrixAt(person.slot, matrix);
+      sendUsed(mesh.instanceMatrix, mesh.count);
+      this.texture.needsUpdate = true;
+    }
   }
 
   dispose(): void {
@@ -404,8 +474,20 @@ const upright = new THREE.Vector3(0, 1, 0);
 const turn = new THREE.Quaternion();
 const size = new THREE.Vector3();
 
+/** Only the places in use go to the graphics card. */
+function sendUsed(attribute: THREE.InstancedBufferAttribute, count: number): void {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 /** Leaves the person's place in `matrix`. */
 function place(person: Person): void {
+  if (person.limp) {
+    // Their bones are placed as in the world, only counted from here
+    matrix.makeScale(person.scale, person.scale, person.scale).setPosition(person.limp.root);
+    return;
+  }
   turn.setFromAxisAngle(upright, person.yaw);
   matrix.compose(person.position, turn, size.setScalar(person.scale));
   if (person.mount) {
@@ -449,13 +531,32 @@ function createPersonMaterial(people: THREE.Texture): THREE.MeshLambertMaterial 
         if (tint > 0) {
           vColor.rgb *= texelFetch(peopleMap, ivec2(${BONES * 3 - 1} + tint, int(person + 0.5)), 0).rgb;
         }
-        vColor.a = 1.0;`
+        vColor.a = 1.0;
+        vSkinAt = position;
+        vBlood = 0.0;
+        int row = int(person + 0.5);
+        int wounds = int(texelFetch(peopleMap, ivec2(${WOUNDS_AT}, row), 0).x + 0.5);
+        for (int i = 0; i < wounds; i++) {
+          vec4 wound = texelFetch(peopleMap, ivec2(${WOUNDS_AT + 1} + i, row), 0);
+          vBlood = max(vBlood, 1.0 - distance(position, wound.xyz) / wound.w);
+        }`
       )
       .replace(
         '#include <beginnormal_vertex>',
         'mat4 pose = poseMatrix();\nvec3 objectNormal = mat3(pose) * normal;'
       )
       .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.0)).xyz;');
+    shader.vertexShader = shader.vertexShader.replace(
+      'uniform highp sampler2D peopleMap;',
+      'uniform highp sampler2D peopleMap;\nvarying vec3 vSkinAt;\nvarying float vBlood;'
+    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vSkinAt;\nvarying float vBlood;\n${BLOOD_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+        if (vBlood > 0.0) diffuseColor.rgb = bloodied(diffuseColor.rgb, vBlood, vSkinAt);`
+      );
   };
   return mat;
 }

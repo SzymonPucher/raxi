@@ -34,6 +34,8 @@ interface StreamedCollider {
 const STREAM_MAX_HALF_EXTENT = 120;
 /** Grid cell size used to look up streamed colliders. */
 const STREAM_CELL = 64;
+/** What bumps into houses and the ground. */
+const SOLID_FOR = CG.PLAYER | CG.TRAFFIC | CG.PROPS_BREAKABLE | CG.PEDESTRIAN;
 
 export class PhysicsWorld {
   public world!: RAPIER.World;
@@ -275,7 +277,7 @@ export class PhysicsWorld {
   ): RAPIER.Collider {
     const colDesc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
       .setTranslation(x, y, z)
-      .setCollisionGroups(makeCollisionGroups(group, CG.PLAYER | CG.TRAFFIC | CG.PROPS_BREAKABLE))
+      .setCollisionGroups(makeCollisionGroups(group, SOLID_FOR))
       .setFriction(0.5)
       .setRestitution(0.0);
     if (rotY !== 0) {
@@ -298,7 +300,7 @@ export class PhysicsWorld {
     group: number = CG.GROUND
   ): RAPIER.Collider {
     const colDesc = RAPIER.ColliderDesc.trimesh(vertices, indices)
-      .setCollisionGroups(makeCollisionGroups(group, CG.PLAYER | CG.TRAFFIC | CG.PROPS_BREAKABLE))
+      .setCollisionGroups(makeCollisionGroups(group, SOLID_FOR))
       .setFriction(0.75)
       .setRestitution(0.0);
     const col = this.world.createCollider(colDesc, this.staticBody);

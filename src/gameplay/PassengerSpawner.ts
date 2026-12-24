@@ -26,7 +26,7 @@ export interface WaitingPassenger {
   age: number;
   maxAge: number;
   stopHoldTimer: number;
-  exploded: boolean;
+  runOver: boolean;
 }
 
 /**
@@ -67,7 +67,7 @@ export class PassengerSpawner {
       const p = this.waiting[i];
       p.age += params.dt;
       const dist = Math.hypot(p.x - params.playerX, p.z - params.playerZ);
-      if (p.exploded || p.age >= p.maxAge || dist > BALANCE.passengerSpawnRadiusMax + 90) {
+      if (p.runOver || p.age >= p.maxAge || dist > BALANCE.passengerSpawnRadiusMax + 90) {
         this.waiting.splice(i, 1);
       }
     }
@@ -195,7 +195,7 @@ export class PassengerSpawner {
       age: 0,
       maxAge: BALANCE.passengerExpireSeconds,
       stopHoldTimer: 0,
-      exploded: false,
+      runOver: false,
     };
     this.waiting.push(wp);
     return wp;

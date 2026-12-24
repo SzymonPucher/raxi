@@ -408,7 +408,10 @@ export class TrafficCar {
       .setRestitution(0.02)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setCollisionGroups(
-        makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE)
+        makeCollisionGroups(
+          CG.TRAFFIC,
+          CG.PLAYER | CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE | CG.PEDESTRIAN
+        )
       );
     this.collider = physics.world.createCollider(colDesc, this.body);
     physics.registerTag(this.collider, { kind: 'traffic', id });

@@ -85,7 +85,7 @@ raxi/
 │  │  ├─ TrafficManager.ts    # spawn/despawn pool around player
 │  │  ├─ TrafficCar.ts        # lane following, braking, knocked state
 │  │  ├─ TrafficLights.ts
-│  │  └─ Pedestrians.ts       # simple walkers, dive-away AI, explosion on impact
+│  │  └─ Pedestrians.ts       # simple walkers, dive-away AI, handed to Casualties.ts when hit
 │  ├─ gameplay/
 │  │  ├─ Shift.ts             # run state: timer, score, tier, deliveries
 │  │  ├─ ShiftTimer.ts
@@ -301,15 +301,16 @@ Bright, saturated, slightly cartoony (Crazy Taxi meets Kenney-style low poly). Y
 
 ### 7.2 Pedestrians
 - Simple low-poly people (about 150 triangles each, instanced/pooled) walking along sidewalks near the player (max about 60).
-- **Pedestrians can be run over, and they explode.** Their AI still tries to **dive out of the way** when a car approaches fast, but dives are not guaranteed (crowded sidewalks, high speed, off-road driving), so hitting one is avoidable but possible.
-- **Explosion (cartoon style, no gore):** when the player car overlaps a pedestrian (at any speed) the pedestrian bursts into a low-poly fireball with a confetti/star burst, a loud boom and a camera shake. Effects on the player:
-  - **Car damage:** −12% car condition (see 8.6), multiplied by `stat(car.damageTaken)`.
-  - **Knockback:** upward kick of about 2 m/s and −15% forward speed (never a flip on its own).
+- **Pedestrians can be run over.** Their AI still tries to **dive out of the way** when a car approaches fast, but dives are not guaranteed (crowded sidewalks, high speed, off-road driving), so hitting one is avoidable but possible.
+- **Run over (realistic, with gore):** when the player car touches a pedestrian at 5 km/h or more, the person goes limp and the physics takes over. The bumper sweeps their legs away and they fold over the bonnet, go over the roof at speed, fall off to the side or end up under the wheels. They bleed on the road, on the car and into their clothes, and stay where they come to rest. In very fast hits a lower leg or arm comes off. Effects on the player:
+  - **Car damage:** −3% car condition (see 8.6), multiplied by `stat(car.damageTaken)`.
+  - **Speed:** the car loses the momentum that a person of 75 kg takes away, about 6% of its speed. It is never thrown off course.
+  - **Bumps:** wheels climb over whoever lies on the road.
   - **Safety:** penalty 0.50 (see 9.5), breaks the style combo, passenger shouts.
-  - **Chain reaction:** pedestrians within 3 m explode 0.3 s later, each doing full damage, so running into a crowd is very costly.
-- Explosions only hurt the player's car (no area damage to traffic). Pedestrians respawn elsewhere after 20 s.
-- Ghost Cab passes through pedestrians without triggering explosions. Traffic cars never trigger explosions.
-- Waiting passengers are special pedestrians with a marker above them (see 8.2). Hitting one makes them explode too: that fare is lost and the normal explosion damage applies.
+- Bystanders within 24 m stop and stare or hurry away. Traffic brakes for people on the road and steers around them.
+- Pedestrians respawn elsewhere after 20 s. Bodies stay until the taxi is 170 m away.
+- Ghost Cab passes through pedestrians. Traffic cars never run anyone over.
+- Waiting passengers are special pedestrians with a marker above them (see 8.2). They can be run over too: that fare is lost and the normal damage applies.
 
 ---
 
@@ -350,7 +351,7 @@ Grandma rewards **driving legally and calmly**. Going fast gets you nothing, and
   - running a red light: **0.35**
   - changing lane without a blinker: **0.20**
   - any accident (traffic / wall hit): collision penalties `× 2.5`
-  - pedestrian explosion: ends Perfect Drive and applies `× 2.5` as well
+  - pedestrian run over: ends Perfect Drive and applies `× 2.5` as well
 - The fare panel for Grandma shows a rules checklist (lights, blinkers, speed, accidents) next to the three bars, and Grandma's speech bubbles react to each violation ("You didn't signal!").
 - Each passenger type has `ruleStrictness` (0..1) that scales rule penalties: Grandma 1.0, Tourist 0.3, all others 0.
 
@@ -370,7 +371,7 @@ Grandma rewards **driving legally and calmly**. Going fast gets you nothing, and
 **Starting a break:** press `shopBreak` (B) while **no passenger is on board** (also unavailable during a draft or the last 5 s of the shift). Starting a break:
 - **Freezes the shift timer** and everything tied to it (ability cooldowns, event timers, combo window, patience).
 - **All waiting passengers disappear** (fade out). No new ones spawn during the break. Traffic and pedestrians keep running, so the player can drive around freely.
-- Shows a "BREAK" banner. Safety and rule penalties are not tracked, and crashes cost no time, but **car damage still applies** (pedestrian explosions included).
+- Shows a "BREAK" banner. Safety and rule penalties are not tracked, and crashes cost no time, but **car damage still applies** (running people over included).
 - The nav arrow, minimap and light beams point to the nearest **Raxi Garage**.
 
 **Garages:** 4 locations (Downtown, Docks, Residential, Outskirts), each with a tall beam, minimap icon and a drivable bay. Stopping inside the zone (speed < 3 m/s for 0.4 s) opens the **Shop screen** (world paused). Leaving the screen returns to free roam in Break mode.
@@ -379,7 +380,7 @@ Grandma rewards **driving legally and calmly**. Going fast gets you nothing, and
 
 ### 8.6 Car condition (damage)
 - `CarCondition` is 0–100% and starts at 100% each shift.
-- Damage sources (all `× stat(car.damageTaken)`): **pedestrian explosion −12%**, traffic or wall hit −2% to −15% by impulse, hard landing −3%, flip/reset −10%.
+- Damage sources (all `× stat(car.damageTaken)`): **pedestrian run over −3%**, traffic or wall hit −2% to −15% by impulse, hard landing −3%, flip/reset −10%.
 - Performance penalty below 50%: `perfMult = lerp(0.55, 1.0, condition / 50)` applied to top speed and acceleration. Visual feedback: light smoke below 60%, dark smoke below 30%, sputtering engine sound, and a condition bar on the HUD.
 - Condition never reaches "game over": at 0% the car just stays at 55% performance. The only way to restore it is **Repair** in a garage.
 
@@ -451,7 +452,7 @@ Consecutive style events within 2 s chain a **style combo** (×1.1 per link, max
 |---|---|
 | Hit traffic car | 0.05 + impulse-scaled up to 0.25 |
 | Hit wall/building | 0.03 – 0.20 by impulse |
-| Pedestrian explosion (hit a pedestrian) | 0.50 |
+| Pedestrian run over | 0.50 |
 | Pedestrian close scare (swerve dive, < 1 m) | 0.10 |
 | Hard landing (> 2 m drop) | 0.05 |
 | Flip / reset | 0.40 |
@@ -466,7 +467,7 @@ Consecutive style events within 2 s chain a **style combo** (×1.1 per link, max
 | Driving in the oncoming lane | Over 1 s in an opposing-direction lane | 0.15 + 0.05 / s |
 | Speeding | Over 1.15× the road speed limit for more than 1 s | 0.05 / s |
 
-Accidents for strict passengers: collision and explosion penalties are multiplied by `1 + 1.5 · ruleStrictness` (so ×2.5 for Grandma).
+Accidents for strict passengers: collision and run-over penalties are multiplied by `1 + 1.5 · ruleStrictness` (so ×2.5 for Grandma).
 
 Blinker behavior: toggles with Z/X, auto-cancels after the lane change or turn is completed, or after 6 s. Blinkers are visible on the car, play a ticking sound and show on the HUD. Turns at intersections do not require a blinker, but taking a turn **with** a blinker is a small style bonus (+5).
 
@@ -482,7 +483,7 @@ Per tier: `decay` lowers time bonuses (this guarantees a run eventually ends), `
 - `?debug` shows a live balance readout: net time gained per fare and average fare cycle.
 
 ### 9.8 Shift Over screen
-Final score, high score (localStorage, top 10 with date and seed), deliveries, grade distribution (S/A/B/C/D counts), best combo, longest drift, max airtime, distance driven, powers taken (icons), cash spent and items bought, pedestrians exploded, rule violations, time survived. Buttons: **New Shift**, **Main Menu**.
+Final score, high score (localStorage, top 10 with date and seed), deliveries, grade distribution (S/A/B/C/D counts), best combo, longest drift, max airtime, distance driven, powers taken (icons), cash spent and items bought, pedestrians run over, rule violations, time survived. Buttons: **New Shift**, **Main Menu**.
 
 ---
 
@@ -558,7 +559,7 @@ interface PowerDef {
 | 17 | Rush Hour Hero | Near misses give +0.5 s timer and double style | style, time |
 | 18 | Lucky Charm | Drafts show 4 cards (unique) | — |
 | 19 | Roll Cage | Never flips. Auto-righting is instant and free. −30% damage taken | safety |
-| 33 | Blast Shield | Pedestrian explosion damage −75% (unique) | safety, chaos |
+| 33 | Padded Bumper | Hitting a pedestrian damages the car 75% less (unique) | safety, chaos |
 | 34 | Mechanic's Discount | Shop prices −15%, repairs −25% (stack 2) | cash |
 | 20 | Local Knowledge | Nav arrow and route include off-road shortcuts (park paths, alleys) | speed |
 
@@ -567,7 +568,7 @@ interface PowerDef {
 |---|---|---|---|
 | 21 | Double Booking | Carry 2 passengers at once (2 destinations, both ratings tracked) | cash, time |
 | 22 | Time Bank | Seconds delivered under par are added to the timer at 50% | time, speed |
-| 23 | Ghost Cab *(active)* | 4 s pass through traffic, props & pedestrians (no damage, no explosions), 25 s cooldown | safety, chaos |
+| 23 | Ghost Cab *(active)* | 4 s pass through traffic, props & pedestrians (no damage), 25 s cooldown | safety, chaos |
 | 24 | Shockwave *(active)* | Blasts all traffic within 25 m away, 18 s cooldown, style +30 per car | chaos, style |
 | 25 | Second Shift | First time the timer hits 0, restore 20 s (unique, consumed) | time |
 | 26 | Stunt Show | Each jump gives ×1.5 style for 5 s (stacks multiplicatively up to ×3) | style |
@@ -611,7 +612,7 @@ Adding a power = adding one `PowerDef` object to a file in `src/powers/powers/`.
 
 ## 12. Audio
 - **Engine:** synthesized or looped sample with pitch and gain driven by RPM (a fake gearbox with 5 gears gives the rise-and-drop pitch). Separate layer for boost.
-- **SFX:** pedestrian explosion boom + confetti pop, blinker tick, shop purchase, repair wrench, engine sputter when damaged, tire screech (volume = slip amount), impacts (3 intensities), horn, landing thump, near-miss whoosh, pickup chime, delivery cash register, grade stamp, timer tick, draft card flip, UI clicks.
+- **SFX:** pedestrian hits (body against metal, thuds, bones, scraping), blinker tick, shop purchase, repair wrench, engine sputter when damaged, tire screech (volume = slip amount), impacts (3 intensities), horn, landing thump, near-miss whoosh, pickup chime, delivery cash register, grade stamp, timer tick, draft card flip, UI clicks.
 - **Music:** 2–3 upbeat CC0 loops (punk/funk vibe like Crazy Taxi). Intensity layer when the timer is under 15 s.
 - Sources: CC0 only (Kenney, OpenGameArt, freesound CC0). Keep credits in `CREDITS.md`.
 
@@ -638,10 +639,10 @@ Adding a power = adding one `PowerDef` object to a file in `src/powers/powers/`.
 | **M1** | Driving sandbox | Flat ground, ramps, walls, cones. ArcadeVehicle, VehicleVisual, ChaseCamera, tire smoke/skids, debug tuning panel. | All feel criteria in §5.3. 60 FPS. |
 | **M2** | City | mapData road graph, CityBuilder, all 5 districts, ring highway, river + bridges, outskirts terrain, landmarks, props, chunk merging, fog, quality presets. | Drive around the whole map without falling through or getting stuck. Draw calls and frame time within budget. Load under 5 s. |
 | **M3** | Core loop (first playable) | Shift state machine, timer, passenger spawner (Regular type only), pickup/drop-off, A* routing, nav arrow, minimap, base scoring (speed only), Wallet, HUD timer/score/wallet, Shift Over screen, main menu, pause, high scores. | Full shift playable start→end. Timer bonuses follow the formulas. High score persists. |
-| **M4** | Traffic & pedestrians | Traffic pool, lane following, traffic lights, knocked state, horn reaction. Pedestrians with dive-away AI and explosion on impact (damage hook into `CarCondition`). Breakable props. | 35 traffic cars at 60 FPS. No traffic pile-ups that block intersections forever (add a stuck timeout → despawn). |
+| **M4** | Traffic & pedestrians | Traffic pool, lane following, traffic lights, knocked state, horn reaction. Pedestrians with dive-away AI who can be run over (damage hook into `CarCondition`). Breakable props. | 35 traffic cars at 60 FPS. No traffic pile-ups that block intersections forever (add a stuck timeout → despawn). |
 | **M5** | Ratings | StyleTracker, SafetyTracker, RulesTracker (red lights, blinkers with Z/X, speeding, wrong lane), all passenger types incl. the Grandma rule-abiding fare (8.2a), weights, patience, grades, combos, popups, speech bubbles, full fare panel. | Each passenger type is clearly rewarded for different driving. A slow, legal Grandma ride nets more time and cash than a fast, sloppy one. Values visible in the debug readout. |
 | **M6** | Powers & roguelike | StatSystem, PowerManager, all 32 powers, Draft screen, reroll/skip, active slots, difficulty tiers, events (Rush Hour, Rain, Road Works). | Every power works and is covered by a debug `give` test. Drafts are deterministic per seed. Runs end within the target balance (§9.7). |
-| **M7** | Shop & garage | CarCondition and damage sources, BreakMode (timer freeze, passengers fade out), 4 garages with zones/beams/minimap icons, Shop screen (power offers, black market, repair, cleanse, reroll), seeded stock regenerated per delivery, `curse` split for cursed powers, Blast Shield and Mechanic's Discount. | Break cannot start with a passenger on board. Timer is provably frozen in Break (unit test). Stock identical on repeat visits and changes after each delivery. Repair, cleanse and purchases work with the wallet. Pedestrian explosion damage can be repaired. |
+| **M7** | Shop & garage | CarCondition and damage sources, BreakMode (timer freeze, passengers fade out), 4 garages with zones/beams/minimap icons, Shop screen (power offers, black market, repair, cleanse, reroll), seeded stock regenerated per delivery, `curse` split for cursed powers, Padded Bumper and Mechanic's Discount. | Break cannot start with a passenger on board. Timer is provably frozen in Break (unit test). Stock identical on repeat visits and changes after each delivery. Repair, cleanse and purchases work with the wallet. Damage from hitting pedestrians can be repaired. |
 | **M8** | Polish | Audio (engine, sfx, music), particles, camera shake, menu animations, How to Play, settings, CREDITS.md. | Feels like a finished arcade game. No console errors. Settings persist. |
 | **M9** | Packaging | Production build (static, relative paths) deployable to itch.io / GitHub Pages. Tauri v2 config producing a Windows `.exe` (fullscreen toggle, F11). | `npm run build` → playable `dist/`. `npm run tauri build` → working `Raxi.exe`. |
 | **M10** | Later / optional | Gamepad support (implement `GamepadDevice`, rumble, button prompts swap), key rebinding UI, meta progression (unlock cabs: Minivan = safety, Muscle Cab = speed, Tuk-tuk = handling, plus unlockable powers in the pool), daily seed challenge. | — |
@@ -653,6 +654,6 @@ Multiplayer, online leaderboards, realistic damage models, story mode, open-worl
 
 ## 17. Open questions for the product owner (defaults assumed if unanswered)
 1. **Meta progression between shifts?** Default: none in the MVP ("fresh slate" each shift). Unlockable cabs and powers in M10.
-2. **Pedestrian explosions:** pedestrians can be hit and explode in a cartoon-style burst (confetti, fireball, no gore), damaging the car and giving a big safety penalty. The tone should stay light-hearted. Confirm this fits the intended age rating.
+2. **Running people over:** pedestrians are run over realistically, with blood and gore, which damages the car and gives a big safety penalty. This needs an age rating for adults if the game is ever sold in a store.
 3. **Score = total cash earned.** The wallet is separate: spending in garages does not reduce the score.
 4. **Shop break has no cost** by default (it only freezes the clock and removes passengers). If it feels too safe in playtests, add a cooldown or require visiting a garage to finish the break.

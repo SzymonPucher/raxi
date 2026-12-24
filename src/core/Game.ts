@@ -11,6 +11,7 @@ import { Rng } from './Rng';
 import { DebugPanel } from '../debug/DebugPanel';
 import { applyShaderTweaks } from './ShaderTweaks';
 import { GARAGE_COLOR, StopMarker } from '../fx/StopMarker';
+import { Blood } from '../fx/Blood';
 import { EffectsManager } from '../fx/EffectsManager';
 import {
   ActiveFare,
@@ -34,6 +35,7 @@ import { PowerCtx, PowerDef } from '../powers/PowerTypes';
 import { StatSystem } from '../powers/StatSystem';
 import { GameSettings, Storage } from '../save/Storage';
 import { Shop } from '../shop/Shop';
+import type { Blow, Striker } from '../traffic/Casualties';
 import { PedestriansManager } from '../traffic/Pedestrians';
 import { TrafficLights } from '../traffic/TrafficLights';
 import { TrafficManager } from '../traffic/TrafficManager';
@@ -117,6 +119,7 @@ export class Game {
   private vehicleVisual!: VehicleVisual;
   private chaseCam!: ChaseCamera;
   private readonly fx: EffectsManager;
+  private readonly blood = new Blood();
   private lights!: TrafficLights;
   private traffic!: TrafficManager;
   private peds!: PedestriansManager;
@@ -191,7 +194,7 @@ export class Game {
     this.input = new InputManager(this.storage.bindings);
     this.vehicleStats = new VehicleStats(this.stats);
     this.fx = new EffectsManager();
-    this.scene.add(this.fx.group);
+    this.scene.add(this.fx.group, this.blood.group);
 
     this.ui = new UIManager(uiRoot, {
       onNewShift: () => {
@@ -436,7 +439,8 @@ export class Game {
       new THREE.Vector3(spawn.x, spawn.y + 0.2, spawn.z),
       spawn.yaw
     );
-    this.vehicleVisual = new VehicleVisual(this.vehicle);
+    this.blood.moveTo(this.map.heightMap);
+    this.vehicleVisual = new VehicleVisual(this.vehicle, this.blood.stains);
     this.scene.add(this.vehicleVisual.root);
     // Only static colliders around the taxi need to be live in the physics broad phase.
     const streamBody = this.vehicle.body;
@@ -452,8 +456,10 @@ export class Game {
     this.traffic = new TrafficManager(this.map, this.physics, this.lights);
     this.scene.add(this.traffic.group);
 
-    this.peds = new PedestriansManager(this.map);
+    this.peds = new PedestriansManager(this.map, this.physics);
     this.peds.seatPeople(this.city.benchSeats ?? []);
+    this.vehicle.liftAt = (x, z) => this.peds.casualties?.liftAt(x, z) ?? 0;
+    this.traffic.peopleLying = this.peds.casualties?.lying ?? [];
     this.scene.add(this.peds.group);
 
     if (this.debugPanel) {
@@ -599,6 +605,8 @@ export class Game {
     this.rng = new Rng(seed);
     this.specialFareRng = this.rng.fork('special_fare');
     this.audio.stopSpecialSounds();
+    // Takes a tenth of a second the first time, which would show in the middle of a drive
+    this.audio.bodies.prepare();
     this.shift.reset(seed);
     this.powerManager.reset();
     this.shop.reset();
@@ -607,6 +615,7 @@ export class Game {
     this.peds.reset();
     this.lights.reset();
     this.fx.clearSkids();
+    this.blood.clear();
     this.map.graph.clearAllBlocked();
     this.city.setRoadWorksVisible([]);
 
@@ -774,8 +783,10 @@ export class Game {
     if (this.state === 'ShiftIntro') {
       this.stateTimer -= realDt;
       this.vehicle.step(dt, input, { allowControl: false, boostActive: false });
+      this.peds.beforeStep(this.vehicle, dt);
       this.physics.step(dt);
       this.vehicle.syncFromBody();
+      this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
       if (this.stateTimer <= 0) {
         this.vehicle.drift.reset();
         this.audio.playPickupChime();
@@ -791,8 +802,10 @@ export class Game {
     // BreakEnding (1s Back to work countdown)
     if (this.state === 'BreakEnding') {
       this.vehicle.step(dt, input, { allowControl: false, boostActive: false });
+      this.peds.beforeStep(this.vehicle, dt);
       this.physics.step(dt);
       this.vehicle.syncFromBody();
+      this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
       if (this.shift.breakMode.tickExit(realDt)) {
         this.shift.timer.setFrozen(!this.shift.firstPickupMade);
         this.audio.playPickupChime();
@@ -807,8 +820,10 @@ export class Game {
     if (this.state === 'ShiftEnding') {
       this.stateTimer -= realDt;
       this.vehicle.step(dt, input, { allowControl: false, boostActive: false });
+      this.peds.beforeStep(this.vehicle, dt);
       this.physics.step(dt);
       this.vehicle.syncFromBody();
+      this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
       if (this.stateTimer <= 0) {
         this.finishShift();
       }
@@ -922,6 +937,7 @@ export class Game {
     // 4. Physics step + contacts (wake nearby kinematic traffic & clamp catapult spikes)
     this.traffic.preparePlayerCollisions(this.vehicle);
     this.vehicle.capturePreStepVelocity();
+    this.peds.beforeStep(this.vehicle, dt);
     const contacts: CollisionContactEvent[] = [];
     this.physics.step(dt, (ev) => contacts.push(ev));
     const hitTraffic = contacts.some((c) => c.tagA?.kind === 'traffic' || c.tagB?.kind === 'traffic');
@@ -931,7 +947,8 @@ export class Game {
     // 5. Process contacts (traffic hits, wall hits, breakable props)
     this.processContacts(contacts, inBreak, powerCtx);
 
-    // 6. Pedestrians & explosions (pedestrian explosions still damage car in Break mode §8.5!)
+    // 6. Pedestrians (hitting one damages the car in Break mode too §8.5!)
+    this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
     const pedRes = this.peds.update(
       dt,
       this.vehicle,
@@ -951,7 +968,7 @@ export class Game {
         open: this.shift.activeFares.length < this.maxFares(),
       }
     );
-    this.processPedestrianImpacts(pedRes, inBreak);
+    this.processPedestrianImpacts(pedRes, inBreak, powerCtx);
 
     // 7. Gameplay systems
     if (inBreak) {
@@ -1057,67 +1074,89 @@ export class Game {
 
   private processPedestrianImpacts(
     pedRes: ReturnType<PedestriansManager['update']>,
-    inBreak: boolean
+    inBreak: boolean,
+    powerCtx: PowerCtx
   ): void {
     const strict = inBreak ? 0 : this.shift.highestStrictness;
 
-    for (const ex of pedRes.explosions) {
-      this.fx.spawnPedestrianExplosion(ex.x, ex.y, ex.z);
-      this.audio.playPedExplosion();
-      this.chaseCam.addShake(1.0, 0.38);
-      this.input.gamepad.rumble(260, 0.9, 0.6);
+    for (const hit of pedRes.hits) {
+      const speed = this.vehicle.speed;
+      this.vehicle.loseMomentumTo(BALANCE.pedestrianMass);
 
-      if (ex.bonusTimeSeconds && ex.bonusTimeSeconds > 0) {
+      if (hit.bonusTimeSeconds && hit.bonusTimeSeconds > 0) {
         if (!inBreak) {
-          this.grantTime(ex.bonusTimeSeconds, 'OneWheel Bonus');
+          this.grantTime(hit.bonusTimeSeconds, 'OneWheel Bonus');
           this.audio.playPickupChime();
-          this.ui.hud.showPopup(`🛞 ONEWHEEL BONUS! +${ex.bonusTimeSeconds}s!`, '#00e676', true);
+          this.ui.hud.showPopup(`🛞 ONEWHEEL BONUS! +${hit.bonusTimeSeconds}s!`, '#00e676', true);
         }
         continue;
       }
 
-      if (!ex.isChain) {
-        this.vehicle.applyExplosionKnockback();
-      }
-      this.shift.pedestriansExploded += 1;
+      this.shift.pedestriansHit += 1;
 
-      // Damage −3% max (×0.25 with Blast Shield #33)
-      const blastMult = this.powerManager.has('blast_shield') ? 0.25 : 1.0;
+      // Damage −3% max (×0.25 with the Padded Bumper #33)
+      const paddedMult = this.powerManager.has('blast_shield') ? 0.25 : 1.0;
       this.applyCarDamage(
-        BALANCE.damagePedExplosion * blastMult,
+        BALANCE.damagePedestrianHit * paddedMult,
         'pedestrian',
-        BALANCE.damagePedExplosion
+        BALANCE.damagePedestrianHit
       );
 
       if (!inBreak) {
-        const pen = this.shift.safety.recordPedestrianExplosion(strict);
+        const pen = this.shift.safety.recordPedestrianHit(strict);
         for (const f of this.shift.activeFares) {
           f.safetyPenalties += pen;
           f.accidents += 1;
         }
         this.shift.style.breakCombo();
-        this.ui.hud.showPopup(
-          ex.wasPassenger ? '💥 FARE EXPLODED!' : ex.isChain ? '💥 CHAIN BOOM!' : '💥 PEDESTRIAN BOOM!',
-          '#ff3d57'
-        );
+        this.ui.hud.showPopup(hit.wasPassenger ? 'YOU RAN OVER YOUR FARE' : 'PEDESTRIAN RUN OVER', '#ff3d57');
         this.speakPassenger('angry');
-        if (!ex.isChain) {
-          this.maybePlaySpecialAccident();
-        }
+        this.maybePlaySpecialAccident();
       }
-      if (ex.passengerId) {
-        this.spawner.removeById(ex.passengerId);
+      if (hit.passengerId) {
+        this.spawner.removeById(hit.passengerId);
       }
-      this.events.emit('ped:exploded', {
-        x: ex.x,
-        y: ex.y,
-        z: ex.z,
-        isChain: ex.isChain,
-        wasPassenger: ex.wasPassenger,
-      });
+      const ev = { x: hit.x, y: hit.y, z: hit.z, speed, wasPassenger: hit.wasPassenger };
+      this.events.emit('ped:hit', ev);
+      this.powerManager.dispatch('ped:hit', ev, powerCtx);
     }
 
     // Pedestrian near-miss scares no longer reduce safety score (only collisions count)
+  }
+
+  /** What the blows that people took in the last physics step look and sound like. */
+  private showBlows(blows: readonly Blow[], dt: number): void {
+    const { vehicle, audio } = this;
+    const casualties = this.peds.casualties?.all ?? [];
+    const loudest = new Map<Striker, Blow>();
+    for (const blow of blows) {
+      this.blood.strike(blow, vehicle);
+      if (blow.force > (loudest.get(blow.by)?.force ?? 0)) loudest.set(blow.by, blow);
+    }
+    for (const [by, blow] of loudest) {
+      const { force, at } = blow;
+      const dx = at.x - vehicle.currPosition.x;
+      const dz = at.z - vehicle.currPosition.z;
+      const distance = Math.hypot(dx, dz);
+      const side = (dx * vehicle.rightDir.x + dz * vehicle.rightDir.z) / Math.max(4, distance);
+      audio.bodies.strike(blow, distance, side);
+      // The driver feels a blow against the body of the car, and the bump of a wheel
+      if (by === 'taxi') {
+        this.chaseCam.addShake(Math.min(0.55, force * 0.032), 0.2);
+        this.input.gamepad.rumble(90 + force * 6, Math.min(0.9, force * 0.045), Math.min(0.6, force * 0.03));
+      } else if (by === 'wheel') {
+        this.chaseCam.addShake(0.26, 0.16);
+        this.input.gamepad.rumble(110, 0.55, 0.15);
+      }
+    }
+    let sliding = 0;
+    let far = 0;
+    for (const { limp, sliding: pace } of casualties) {
+      const distance = Math.hypot(limp.now[0] - vehicle.currPosition.x, limp.now[2] - vehicle.currPosition.z);
+      if (pace / (8 + distance) > sliding / (8 + far)) [sliding, far] = [pace, distance];
+    }
+    audio.bodies.slide(sliding, far);
+    this.blood.update(dt, vehicle, casualties);
   }
 
   private applyCarDamage(rawPct: number, source: string, maxPct?: number): void {
@@ -1792,6 +1831,7 @@ export class Game {
     if (res.ok) {
       this.shift.itemsBought += 1;
       this.vehicleStats.perfMult = this.shift.condition.performanceMult;
+      this.blood.stains.wash();
       this.audio.playRepairWrench();
       this.events.emit('shop:purchase', { kind: 'repair', cost: res.cost, label: res.label ?? '' });
       this.refreshShopScreen();
@@ -1900,7 +1940,7 @@ export class Game {
       longestDrift: this.vehicle.drift.longestDrift,
       maxAirtime: this.vehicle.drift.maxAirtime,
       distanceDriven: this.vehicle.distanceDriven,
-      pedestriansExploded: this.shift.pedestriansExploded,
+      pedestriansHit: this.shift.pedestriansHit,
       ruleViolations: this.shift.rules.totalViolations,
       timeSurvived: this.shift.timer.elapsed,
       powersTaken: this.powerManager.getOwnedList().map((o) => ({
@@ -1959,6 +1999,7 @@ export class Game {
 
     // Update vehicle visual
     this.vehicleVisual.update(inWorld ? alpha : 1, realDt);
+    this.peds.renderFrame(inWorld ? alpha : 1);
 
     // Camera
     let lightFocusX = this.vehicle.currPosition.x;
