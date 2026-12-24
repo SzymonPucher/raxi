@@ -3,7 +3,7 @@ import { AudioManager } from '../audio/AudioManager';
 import { RestrictedAuthManager } from '../auth/RestrictedAuth';
 import { ChaseCamera } from '../camera/ChaseCamera';
 import { BALANCE } from './config/balance';
-import { GRAPHICS_PRESETS, SUN_OFFSET } from './config/graphics';
+import { GRAPHICS_PRESETS, SUN_OFFSET, reachAtSpeed } from './config/graphics';
 import { EventBus, GameState } from './EventBus';
 import { FullscreenManager } from './FullscreenManager';
 import { Loop } from './Loop';
@@ -112,6 +112,8 @@ export class Game {
   private readonly sunLight: THREE.DirectionalLight;
   private readonly skyLight = new THREE.HemisphereLight();
   private readonly fog: THREE.Fog;
+  /** Share of the draw distance in use, see reachAtSpeed */
+  private reach = 1;
 
   public activeMapId: MapId = 'mikolow';
   private loadingMapId: MapId | null = null;
@@ -610,8 +612,6 @@ export class Game {
     this.renderer.setPixelRatio(dpr);
     this.renderer.shadowMap.enabled = preset.shadows;
     this.sunLight.castShadow = preset.shadows;
-    this.fog.near = preset.fogNear;
-    this.fog.far = preset.fogFar;
 
     const r = preset.shadowRange;
     const sc = this.sunLight.shadow.camera;
@@ -2290,11 +2290,17 @@ export class Game {
     this.sunLight.position.set(...SUN_OFFSET).add(this.sunLight.target.position);
     this.sunLight.target.updateMatrixWorld();
 
+    // After a crash the view opens up again over a second or so, not at once
+    const reach = this.state === 'MainMenu' ? 1 : reachAtSpeed(this.vehicle.speed);
+    this.reach += (reach - this.reach) * (1 - Math.exp(-2.5 * realDt));
+    this.fog.near = preset.fogNear * this.reach;
+    this.fog.far = preset.fogFar * this.reach;
+
     // Spatial chunk culling
     this.city.updateVisibility(
       this.camera.position.x,
       this.camera.position.z,
-      preset.drawDistance,
+      preset.drawDistance * this.reach,
       preset.shadows ? preset.shadowRange : 0,
       { camera: this.camera, sun: this.sunLight }
     );

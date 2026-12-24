@@ -18,6 +18,15 @@ export interface GraphicsPreset {
   vignette: boolean;
 }
 
+/**
+ * Share of the draw distance that is left at a speed in m/s. The fog moves in by the same share, so nothing
+ * pops up. From 90 to 130 km/h it sinks to 78%, which makes up for the wider view and leaves some spare time.
+ */
+export function reachAtSpeed(speed: number): number {
+  const share = Math.min(1, Math.max(0, (speed - 25) / 11));
+  return 1 - 0.22 * share;
+}
+
 export const GRAPHICS_PRESETS: Record<QualityPresetName, GraphicsPreset> = {
   low: {
     name: 'low',

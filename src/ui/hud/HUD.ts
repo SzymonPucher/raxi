@@ -51,6 +51,10 @@ const DISTRICT_LABELS: Record<string, string> = {
   outskirts: 'Outskirts',
 };
 
+/** The speed lines turn by this many degrees in this many seconds and start again. */
+const SPEEDLINES_ANGLE = 15;
+const SPEEDLINES_PERIOD = 0.4;
+
 /**
  * Resolves the current street name and nearest landmark (if within proximity)
  * at the player's world position and heading.
@@ -93,6 +97,7 @@ export class HUD {
 
   private readonly vignetteEl: HTMLDivElement;
   private readonly speedlinesEl: HTMLDivElement;
+  private speedlinesTurn = 0;
   private readonly rainEl: HTMLDivElement;
   private readonly veils: Veils;
 
@@ -466,7 +471,12 @@ export class HUD {
     const { shift, powerManager, settings } = data;
 
     // Speedlines & Rain overlays
-    this.speedlinesEl.classList.toggle('on', data.boosting || data.speedMs > 38);
+    const rushing = data.boosting || data.speedMs > 38;
+    this.speedlinesEl.classList.toggle('on', rushing);
+    if (rushing) {
+      this.speedlinesTurn = (this.speedlinesTurn + dt / SPEEDLINES_PERIOD) % 1;
+      this.speedlinesEl.style.transform = `rotate(${(this.speedlinesTurn * SPEEDLINES_ANGLE).toFixed(2)}deg) scale(1.1)`;
+    }
     this.rainEl.classList.toggle('on', data.activeEvent?.kind === 'rain');
     this.veils.update(powerManager);
 
