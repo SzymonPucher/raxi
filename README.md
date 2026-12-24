@@ -139,6 +139,7 @@ Both scripts drive a seeded shift with scripted input in headless Chromium (Play
 node scripts/bench.mjs [url] [mikolow] [seconds]                       # real-time loop: average FPS, draw calls, triangles
 node scripts/bench-frames.mjs [url] [mikolow] [frames]                 # deterministic per-frame CPU cost (1 fixed step + 1 render)
 SYNC=1 node scripts/bench-frames.mjs [url] [mikolow] [frames]          # same, waiting for the GPU each frame (1280x720)
+node scripts/bench-speed.mjs [url] [mikolow] [160,100,160] [4]         # frame cost at several speeds, main thread slowed down 4 times like on a phone
 ```
 `BREAKDOWN=1` adds a per-subsystem ms/frame breakdown to `bench.mjs`. Playwright must be resolvable (e.g. `NODE_PATH=$(npm root -g)` with a global install).
 

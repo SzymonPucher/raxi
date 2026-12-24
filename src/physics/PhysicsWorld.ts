@@ -51,6 +51,10 @@ export class PhysicsWorld {
    * in a coarse grid and only those within `streamRadius` of the focus point are enabled.
    * Nothing else in the game queries far-away static geometry (all raycasts originate at the
    * player car / chase camera), so gameplay is unaffected.
+   *
+   * These colliders have no body. Whenever a collider is switched on or off, Rapier goes through
+   * all colliders of its body, and with thousands on one body every recentring took a step eight
+   * times as long as usual. The faster the taxi, the more often that happened.
    */
   public streamRadius = 160;
   private streamFocus: (() => { x: number; z: number }) | null = null;
@@ -283,7 +287,7 @@ export class PhysicsWorld {
     if (rotY !== 0) {
       colDesc.setRotation({ x: 0, y: Math.sin(rotY * 0.5), z: 0, w: Math.cos(rotY * 0.5) });
     }
-    const col = this.world.createCollider(colDesc, this.staticBody);
+    const col = this.world.createCollider(colDesc);
     this.registerTag(col, tag);
     const c = Math.abs(Math.cos(rotY));
     const sn = Math.abs(Math.sin(rotY));
@@ -303,7 +307,7 @@ export class PhysicsWorld {
       .setCollisionGroups(makeCollisionGroups(group, SOLID_FOR))
       .setFriction(0.75)
       .setRestitution(0.0);
-    const col = this.world.createCollider(colDesc, this.staticBody);
+    const col = this.world.createCollider(colDesc);
     this.registerTag(col, tag);
     let minX = Infinity;
     let maxX = -Infinity;

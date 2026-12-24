@@ -104,6 +104,12 @@ export const MONSTER = { lift: 0.98, wheelX: 1.07, wheelRadius: 0.78, halfTyre: 
 const HALF_TYRE = 0.09;
 
 /**
+ * Above this speed (m/s) Rapier checks the way between two steps for walls (CCD), which doubles the cost of a
+ * step. Below it the taxi moves less than half its width per step, so it cannot get past even a thin wall.
+ */
+export const SWEEP_SPEED = 50;
+
+/**
  * Custom raycast-wheel arcade vehicle controller (§5).
  * Local coordinate convention: +Z = back, -Z = forward, +X = right, +Y = up.
  */
@@ -185,8 +191,7 @@ export class ArcadeVehicle {
       .setTranslation(spawnPos.x, spawnPos.y, spawnPos.z)
       .setRotation({ x: 0, y: Math.sin(spawnYaw * 0.5), z: 0, w: Math.cos(spawnYaw * 0.5) })
       .setLinearDamping(cfg.linearDamping)
-      .setAngularDamping(cfg.angularDamping)
-      .setCcdEnabled(true);
+      .setAngularDamping(cfg.angularDamping);
 
     this.body = physics.world.createRigidBody(bodyDesc);
 
@@ -624,6 +629,9 @@ export class ArcadeVehicle {
       );
       this.currentMass = eff.mass;
     }
+
+    const needsSweep = this.velocity.length() > SWEEP_SPEED;
+    if (needsSweep !== this.body.isCcdEnabled()) this.body.enableCcd(needsSweep);
 
     // Clamp excessive angular velocity from collisions (§5.1)
     const ang = this.body.angvel();
