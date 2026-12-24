@@ -1,4 +1,4 @@
-"""The ground, the roads and the map data around the seven streets.
+"""The ground, the roads and the map data around the modelled streets.
 
 Heights come from the game itself (game_map.json, see export_game_map.ts), so everything stands exactly
 on the ground the taxi drives on. Buildings, addresses and paths come from OpenStreetMap (map_data.json).

@@ -338,7 +338,8 @@ def rest(q):
     for outline, text, lift in GROUNDS:
         f.lay(on(outline), text, lift)
     f.lay(q.area, GRASS, BASE)
-    q.scene.pave(f.m, unary_union([q.asphalt, q.walks]).intersection(q.area), 'Asphalt:6a6e70', 0.02)          # the joints between the roads of the game would let the grass shine through
+    middles = unary_union([lawn.buffer(-0.5) for lawn in q.land.lawns])
+    q.scene.pave(f.m, unary_union([q.asphalt, q.walks]).intersection(q.area).difference(middles), 'Asphalt:6a6e70', 0.02)          # the joints between the roads of the game would let the grass shine through
 
 
 def kerbs(q):

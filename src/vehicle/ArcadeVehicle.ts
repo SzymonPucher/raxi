@@ -809,7 +809,8 @@ export class ArcadeVehicle {
         hitNormalX = rampHit.normal.x;
         hitNormalY = rampHit.normal.y;
         hitNormalZ = rampHit.normal.z;
-        onRamp = true;
+        // A railway embankment is open ground, unlike roofs and ramps
+        onRamp = this.physics.getTag(rampHit.collider.handle)?.kind !== 'ground';
       }
 
       if (hitToi <= rayLen) {

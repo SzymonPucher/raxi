@@ -1,4 +1,4 @@
-"""Draws the textures of the seven modelled Mikołów streets.
+"""Draws the textures of the modelled Mikołów streets.
 
     python blender/mikolow_streets/pictures.py
 

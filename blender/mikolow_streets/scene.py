@@ -48,6 +48,7 @@ class Scene:
         self.replaced = []        # areas whose old houses, fences, trees and lamps disappear
         self.repaved = []         # ground that is laid out here whole, so that the game leaves out its roads and sidewalks on it
         self.landmarks = []       # landmarks that are modelled here, so that the game only builds their walls
+        self.banks = []           # earth that is heaped up above the terrain, see earthwork.py
         self.houses = {}
         self.taken = Places()     # houses, paving, fences
         self.walls = Places()     # houses
@@ -132,6 +133,11 @@ class Scene:
                 self.fences.run(m, part, style, seed)
                 self.taken.add(part.buffer(0.25, cap_style='flat'))
 
+    def rise(self, line):
+        """How far the ground below a wall is raised above the terrain, from which the game measures heights."""
+        ends = ((line[0], line[1]), (line[2], line[3]))
+        return max(self.land.height(x, z) - self.land.ground.height(x, z) for x, z in ends)
+
     def carport(self, lane, colour):
         """A carport over the inner end of a drive, `lane` being the line from its gate to the house."""
         (ax, az), (bx, bz) = lane.coords[0], lane.coords[-1]
@@ -200,12 +206,13 @@ class Scene:
             group(street + ' wires').objects.link(obj)
         notes = bpy.data.texts.new('for the game')
         notes.write(json.dumps({
-            'solids': self.solids + [dict(line=[round(v, 2) for v in b[:4]], high=round(b[4], 2)) for b in self.fences.boxes],
+            'solids': self.solids + [dict(line=[round(v, 2) for v in b[:4]], high=round(b[4] + self.rise(b), 2)) for b in self.fences.boxes],
             'replaced': [[[round(x, 1), round(z, 1)] for x, z in part.simplify(0.3).exterior.coords[:-1]]
                          for area in self.replaced for part in shapely.get_parts(area) if part.geom_type == 'Polygon'],
             'repaved': [[[round(x, 2), round(z, 2)] for x, z in part.simplify(0.02).exterior.coords[:-1]]
                       for area in self.repaved for part in shapely.get_parts(area) if part.geom_type == 'Polygon' and part.area > 1],
             'landmarks': self.landmarks,
+            'banks': [stretch for bank in self.banks for stretch in bank.stretches()],
         }))
         bpy.ops.wm.save_as_mainfile(filepath=path, compress=True)
 

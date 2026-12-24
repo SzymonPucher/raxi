@@ -1,4 +1,4 @@
-"""Builds the seven modelled streets of Mikołów and writes them for the game.
+"""Builds the modelled streets of Mikołów, with the surroundings of its station, and writes them for the game.
 
     python blender/mikolow_streets/build.py                 all streets
     python blender/mikolow_streets/build.py krotka          only some, for a quick look

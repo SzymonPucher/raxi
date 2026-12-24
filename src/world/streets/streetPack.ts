@@ -22,6 +22,15 @@ export type StreetSolid =
   | { outline: Array<[number, number]>; low: number; high: number }
   | { line: [number, number, number, number]; high: number };
 
+/** Earth heaped up above the terrain and the bridges between, on which the taxi drives. */
+export interface StreetBank {
+  points: Array<[number, number, number]>;
+  /** Triangles, as numbers of points. */
+  faces: Array<[number, number, number]>;
+  /** So many of the last faces are paved. */
+  paved: number;
+}
+
 interface Header {
   steps: number;
   kitSteps: number;
@@ -39,6 +48,7 @@ interface Header {
   repaved: Array<Array<[number, number]>>;
   /** Landmarks that the streets draw themselves, by id. The game still builds their walls. */
   landmarks: string[];
+  banks: StreetBank[];
 }
 
 /** Whole-number vertex data: positions and texture coordinates in small steps, colours as square roots. */

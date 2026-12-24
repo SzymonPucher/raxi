@@ -1,7 +1,7 @@
 """Earth that is heaped up above the terrain of the game, such as the railway embankment: a net of flat faces.
 
-The physics of the game know nothing of it, so walls have to keep the taxi away. Everything else stands on it by itself,
-because Land.height asks it for its height.
+The game knows nothing of it but the faces listed in `surface`, on which the taxi drives. Everything else stands on it by
+itself, because Land.height asks it for its height.
 """
 import math
 
@@ -9,20 +9,31 @@ import shapely
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
+from pictures import PAVINGS
+
 GRASS = 'Grass:ffffff'
+STRETCH = 200          # faces in one piece of the surface
+
+
+def is_paved(look):
+    """Whether the taxi keeps its speed there. Ballast is gravel, but no road."""
+    picture = look.split(':')[0]
+    return picture in PAVINGS and picture != 'Gravel'
 
 
 class Earthwork:
     def __init__(self, land, m):
         self.land, self.m, self.triangles = land, m, []
+        self.surface = []          # (triangle, whether it is paved)
         self.shape = Polygon()
 
     def face(self, ring, look, shades=None, under=True):
-        """One flat face, given by points (x, y, z). Without `under` nothing stands on it."""
+        """One flat face, given by points (x, y, z). Without `under` nothing stands on it, because it belongs to a bridge."""
         self.m.paint(*look.split(':'))
         if look == GRASS and not shades:
             shades = [self.land.turf(x, z, False) for x, _, z in ring]
         self.m.towards(ring, (0, 1, 0), None, shades)
+        self.drive_on(ring, not under or is_paved(look))
         if under:
             self.triangles += [(ring[0], p, q) for p, q in zip(ring[1:], ring[2:])]
 
@@ -39,6 +50,20 @@ class Earthwork:
                         continue
                     shades = [tuple(c * v for c in self.land.turf(x, z, False)) for (x, _, z), v in zip(ring, bright)] if look == GRASS else list(bright)
                     self.face(ring, look, shades, under)
+
+    def drive_on(self, ring, paved):
+        """Something that carries the taxi or stops it, whether or not it is drawn."""
+        self.surface += [((ring[0], p, q), paved) for p, q in zip(ring[1:], ring[2:])]
+
+    def stretches(self):
+        """The surface in pieces for the game: points, faces as numbers of points, and how many of the last ones are paved."""
+        out = []
+        for k in range(0, len(self.surface), STRETCH):
+            faces, places = sorted(self.surface[k:k + STRETCH], key=lambda f: f[1]), {}
+            numbers = [[places.setdefault(tuple(round(v, 2) for v in p), len(places)) for p in triangle] for triangle, _ in faces]
+            kept = [(n, paved) for n, (_, paved) in zip(numbers, faces) if len(set(n)) == 3]
+            out.append(dict(points=[list(p) for p in places], faces=[n for n, _ in kept], paved=sum(paved for _, paved in kept)))
+        return out
 
     def close(self):
         """Has to follow the last face, and come before anything is put on the ground."""
@@ -74,4 +99,6 @@ class Earthwork:
                 rings = [list(part.exterior.coords)[:-1]] if part.convex_hull.area - part.area < 1e-4 else \
                     [list(t.exterior.coords)[:3] for t in shapely.get_parts(shapely.constrained_delaunay_triangles(part))]
                 for ring in rings:
-                    self.m.towards([(x, self.level(k, x, z) + lift, z) for x, z in ring], (0, 1, 0), None, [shade] * len(ring) if shade else None)
+                    raised = [(x, self.level(k, x, z) + lift, z) for x, z in ring]
+                    self.m.towards(raised, (0, 1, 0), None, [shade] * len(ring) if shade else None)
+                    self.drive_on(raised, is_paved(look))

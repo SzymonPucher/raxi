@@ -1,4 +1,4 @@
-"""Downloads the open map data along the seven streets and around the station again and writes it as map_data.json.
+"""Downloads the open map data along the modelled streets and around the station again and writes it as map_data.json.
 
 Source: Overture Maps (OpenStreetMap contributors, ODbL). The download itself is done by the script for Czernica; this one tells it
 where Mikołów is and keeps what lies near the streets, whose courses come from game_map.json.

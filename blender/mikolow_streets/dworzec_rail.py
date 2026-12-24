@@ -138,7 +138,7 @@ def build_railway(q):
     scene, rail = q.scene, Railway(q.land)
     q.rail = rail
     earth = rail.earth = Earthwork(q.land, scene.model('railway embankment'))
-    walls = scene.fences.boxes
+    scene.banks.append(earth)
     ends = [(0.0, rail.start - 0.45, 9.5), (rail.end + 0.45, 558.0, 7.0)]
     feet = {-1: [], 1: []}
     for s0, s1, longest in ends:
@@ -153,11 +153,6 @@ def build_railway(q):
             earth.net([rail.lawn(a), rail.lawn(b)], [(grass, 1.0, 0.92), (grass, 0.92, 0.86)] if grass == GRASS else [(grass, 1.0, 0.9), (grass, 0.9, 0.8)])
             if not rail.on_platform((a + b) / 2):          # up to the crest where there is no platform
                 earth.net([[rail.point(s, INNER, rail.a.bed(s) - 0.02), rail.point(s, *rail.crest(s))] for s in (a, b)], [top])
-            for side in (-1, 1):          # a wall just inside the foot keeps the taxi off the slope
-                p, r = ((s, rail.foot(s, side) - side * 0.6) for s in (a, b))
-                rise = max(rail.a.bed(s) - rail.ground(s, off) for s, off in (p, r))
-                if rise > (0.3 if side > 0 else 0.7):
-                    walls.append((*rail.a.at(*p)[:2], *rail.a.at(*r)[:2], 3.0))
         for side in (-1, 1):
             feet[side].append([rail.a.at(s, rail.foot(s, side))[:2] for s in marks])
     platforms(q, rail)
@@ -265,6 +260,10 @@ def bridge(q, rail):
         row = rail.section(s)
         rows.append([rail.point(s, rail.axis - wide + 0.45, row[1][1]), *row[2:], rail.point(s, rail.axis + wide - 0.45, row[-1][1])])
     earth.net(rows, [(BALLAST, 1.0, 1.0)] * 6, under=False)
+    m.place(b['x'], floor, b['z'], b['yaw'])
+    for x in (0.5 - wide, wide - 0.5):          # nothing gets past the arches
+        earth.drive_on([m._point(p) for p in ((x, top - 0.3, -long), (x, top - 0.3, long), (x, top + 1.4, long), (x, top + 1.4, -long))], True)
+    m.place()
 
 
 def below(m, x0, x1, y, half, shade=0.62):
