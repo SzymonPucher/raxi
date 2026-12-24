@@ -6,6 +6,7 @@ import { buildGarages, updateGarageVisibility } from '../Garages';
 import { CityBuildResult, buildRamps, createRoadWorks } from '../CityBuilder';
 import { WorldArea } from '../HeightMap';
 import { MapDefinition } from '../mapData';
+import { PavedGround } from '../PavedGround';
 import { BREAKABLE_CENTRE, OwnProps, PropsManager } from '../Props';
 import { DistanceCulledObject, makeDistanceCulled, updateDistanceCulling } from '../StaticBatching';
 import { createCityTextures } from '../textures/ProceduralTextures';
@@ -85,11 +86,15 @@ export function buildTown(map: MapDefinition, scenery: TownScenery, assets: Town
   const { group: roadWorksBarricades, setRoadWorksVisible } = createRoadWorks(map, textures);
   root.add(roadWorksBarricades);
 
+  const paved = pavedGround(map, scenery, assets, data);
+  paved.addMarked(garages);
+
   return {
     root,
     chunks: [],
     props,
     textures,
+    paved,
     roadWorksBarricades,
     fogColor: SKY_HAZE,
     // Pavements and pale walls brighten the shaded side of the houses.
@@ -133,6 +138,45 @@ function addFixedMeshes(root: THREE.Group, assets: TownAssets, materials: TownMa
   }
   return makeDistanceCulled(meshes);
 }
+
+/** Surfaces to drive or walk on. The rest is grass, soil and the track bed. */
+const PAVINGS = new Set(['Asphalt', 'Pavers', 'Setts', 'Slabs', 'GridPavers', 'Concrete', 'Gravel']);
+
+/** The streets, and whatever else is paved in the models: pavements, drives, yards. */
+export function pavedGround(
+  { graph, heightMap }: Pick<MapDefinition, 'graph' | 'heightMap'>,
+  scenery: Pick<TownScenery, 'surfaces' | 'placements'>,
+  assets: Pick<TownAssets, 'town' | 'kit'>,
+  { copies }: Pick<Placements, 'copies'>
+): PavedGround {
+  const paved = new PavedGround(heightMap.area);
+  paved.addStreets(graph);
+  const layers = new Set([...PAVINGS].map((name) => scenery.surfaces.indexOf(name)));
+  const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4) => {
+    const surface = geometry.getAttribute('surface');
+    paved.addGeometry(geometry, matrix, ([a, b, c], vertex) => {
+      if (!layers.has(surface.getX(vertex))) return false;
+      // Neither walls nor what stands higher than a kerb, such as steps and flat roofs
+      const flat = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) > 0.5 * _side.subVectors(b, a).cross(_other.subVectors(c, a)).length();
+      return flat && [a, b, c].every(({ x, y, z }) => Math.abs(y - heightMap.sample(x, z)) < 0.3);
+    });
+  };
+  for (const [name, mesh] of assets.town) {
+    if (name.startsWith('cell')) add(mesh.geometry, mesh.matrixWorld);
+  }
+  // The yards of the places that are modelled whole
+  const matrix = new THREE.Matrix4();
+  for (const [name, [first, count]] of Object.entries(scenery.placements.assets)) {
+    const geometry = name.startsWith('lm_') ? assets.kit.get(name)?.solid : undefined;
+    if (!geometry) continue;
+    const { matrices } = copies(first, count);
+    for (let i = 0; i < count; i++) add(geometry, matrix.fromArray(matrices, i * 16));
+  }
+  return paved;
+}
+
+const _side = new THREE.Vector3();
+const _other = new THREE.Vector3();
 
 interface TerrainSurface {
   group: THREE.Group;

@@ -3,6 +3,7 @@ import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { CG } from '../physics/collisionGroups';
 import { paintedModel } from './garageModels';
 import { GarageDef, MapDefinition } from './mapData';
+import { markPaved } from './PavedGround';
 
 /** Plaster colours, one after another, so that no two garages of a town look the same. */
 const WALL_COLORS = [0xf3e7cc, 0xc9563f, 0x6fa3a0, 0xd9dde0];
@@ -59,7 +60,7 @@ export function buildGarages(
       mesh.name = name;
       mesh.castShadow = material === solid;
       mesh.receiveShadow = material !== lamplit;
-      root.add(mesh);
+      root.add(material === ground ? markPaved(mesh) : mesh);
     };
     const drape = (geometry: THREE.BufferGeometry, lift: number): THREE.BufferGeometry => {
       const out = geometry.clone();

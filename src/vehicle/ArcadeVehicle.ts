@@ -29,6 +29,8 @@ export interface WheelRuntime {
   steerAngle: number;
   spinAngle: number;
   slipAmount: number;
+  /** Rolling on grass, soil or a field. */
+  offRoad: boolean;
 }
 
 export type BlinkerSide = 'off' | 'left' | 'right';
@@ -146,6 +148,8 @@ export class ArcadeVehicle {
   public hasPaddedBumper = false;
   /** How far the wheels are lifted at a place by what lies on the ground there. */
   public liftAt: (x: number, z: number) => number = () => 0;
+  /** Whether the ground at a place is paved. Everywhere else the car is slower. */
+  public isPavedAt: (x: number, z: number) => boolean = () => true;
 
   // Blinker state (§9.5)
   public blinker: BlinkerSide = 'off';
@@ -242,6 +246,7 @@ export class ArcadeVehicle {
       steerAngle: 0,
       spinAngle: 0,
       slipAmount: 0,
+      offRoad: false,
     };
   }
 
@@ -582,6 +587,17 @@ export class ArcadeVehicle {
   }
 
   /**
+   * Share of top speed and acceleration that the ground leaves the car. It counts the wheels that are
+   * off-road, so that two wheels on the verge cost half as much as driving over a field. All wheels
+   * get the same share, or the car would pull towards the verge.
+   */
+  private offRoadPull(): number {
+    const grounded = this.wheels.filter((w) => w.grounded).length;
+    const offRoad = this.wheels.filter((w) => w.offRoad).length;
+    return grounded === 0 ? 1 : 1 - (1 - this.vehicleStats.config.offRoadMult) * (offRoad / grounded);
+  }
+
+  /**
    * Run one fixed physics step before `physics.step()`.
    * Returns drift/airtime info + whether auto/manual reset occurred.
    */
@@ -731,6 +747,11 @@ export class ArcadeVehicle {
 
     // True rigid-body local COM height (collider offset shifts Rapier COM upward)
     const localComY = this.body.localCom().y;
+    // Off-road only the engine is weaker: steering and grip stay as they are at this speed.
+    const pull = this.offRoadPull();
+    const engineForce = eff.engineForce * pull;
+    const reverseTopSpeed = eff.reverseTopSpeed * pull;
+    const topSpeed = eff.topSpeed * pull;
     const massScale = eff.mass / cfg.mass;
 
     // Per-wheel contact (analytic HeightMap ground + Rapier raycast for ramps/structures)
@@ -760,6 +781,7 @@ export class ArcadeVehicle {
       let hitNormalX = 0;
       let hitNormalY = 1;
       let hitNormalZ = 0;
+      let onRamp = false;
 
       if (downDir.y < -0.25) {
         const groundY =
@@ -787,6 +809,7 @@ export class ArcadeVehicle {
         hitNormalX = rampHit.normal.x;
         hitNormalY = rampHit.normal.y;
         hitNormalZ = rampHit.normal.z;
+        onRamp = true;
       }
 
       if (hitToi <= rayLen) {
@@ -802,6 +825,7 @@ export class ArcadeVehicle {
 
         w.contactPoint.copy(mountWorld).addScaledVector(downDir, hitToi);
         w.contactNormal.set(hitNormalX, hitNormalY, hitNormalZ);
+        w.offRoad = !onRamp && !this.isPavedAt(w.contactPoint.x, w.contactPoint.z);
         _avgNormal.add(w.contactNormal);
 
         // Velocity at mount point = v + omega x r (smooth velocity-based damper, zero finite-diff chatter!)
@@ -892,14 +916,14 @@ export class ArcadeVehicle {
         let longForce = 0;
 
         if (this.isReversing && brake > 0.05) {
-          if (this.forwardSpeed > -eff.reverseTopSpeed) {
-            const revFade = Math.max(0, 1 - Math.abs(this.forwardSpeed) / eff.reverseTopSpeed);
-            longForce -= eff.engineForce * 0.62 * brake * drivenShare * (0.35 + 0.65 * revFade);
+          if (this.forwardSpeed > -reverseTopSpeed) {
+            const revFade = Math.max(0, 1 - Math.abs(this.forwardSpeed) / reverseTopSpeed);
+            longForce -= engineForce * 0.62 * brake * drivenShare * (0.35 + 0.65 * revFade);
           }
         } else {
           if (isDriven && throttle > 0.01) {
             const exitBoostActive = this.driftExitBoostTimer > 0 && !this.isDriftMode;
-            const effectiveTop = exitBoostActive ? eff.topSpeed * 1.05 : eff.topSpeed;
+            const effectiveTop = exitBoostActive ? topSpeed * 1.05 : topSpeed;
             const speedRatio = Math.max(0, this.forwardSpeed / effectiveTop);
             if (speedRatio < 1.0) {
               // Strong arcade punch off the line, smooth fade near top speed (~3.5s 0-100 km/h)
@@ -911,7 +935,7 @@ export class ArcadeVehicle {
               if (exitBoostActive) {
                 driveExtra *= cfg.driftExitBoostMult;
               }
-              longForce += eff.engineForce * throttle * drivenShare * curve * driveExtra;
+              longForce += engineForce * throttle * drivenShare * curve * driveExtra;
             }
           }
           if (brake > 0.05 && this.forwardSpeed > 0.2) {
@@ -924,7 +948,7 @@ export class ArcadeVehicle {
           const coastScale = THREE.MathUtils.lerp(1.0, 0.35, this.driftBlend);
           longForce -= wheelFwdVel * eff.mass * cfg.coastDrag * coastScale * 0.25;
         }
-        const topCap = this.driftExitBoostTimer > 0 ? eff.topSpeed * 1.05 : eff.topSpeed;
+        const topCap = this.driftExitBoostTimer > 0 ? topSpeed * 1.05 : topSpeed;
         if (this.forwardSpeed > topCap) {
           longForce -= (this.forwardSpeed - topCap) * eff.mass * 0.8 * 0.25;
         }
@@ -941,6 +965,7 @@ export class ArcadeVehicle {
         w.spinAngle += (wheelFwdVel / cfg.wheelRadius) * dt;
       } else {
         w.grounded = false;
+        w.offRoad = false;
         w.compression = 0;
         w.slipAmount = 0;
         w.spinAngle += (this.forwardSpeed / cfg.wheelRadius) * dt * 0.5;
@@ -1088,11 +1113,11 @@ export class ArcadeVehicle {
 
         // Gentle drift cornering speed management: prevents snowplow bogging under throttle
         // while keeping high-speed drifts controllable and exciting!
-        if (horizSpeed > 4 && horizSpeed < eff.topSpeed * 0.9) {
+        if (horizSpeed > 4 && horizSpeed < topSpeed * 0.9) {
           const slipRatio = Math.min(1, absSlipDeg / 28);
           const throttleFactor = throttle > 0.1 ? throttle : 0.22;
           const momentumBoost =
-            eff.engineForce * 0.22 * throttleFactor * slipRatio * this.driftBlend;
+            engineForce * 0.22 * throttleFactor * slipRatio * this.driftBlend;
           const vxN = this.velocity.x / horizSpeed;
           const vzN = this.velocity.z / horizSpeed;
           this.body.applyImpulse(

@@ -121,6 +121,7 @@ export class DebugPanel {
     const vehF = gui.addFolder('Vehicle Tuning');
     vehF.add(vehicleConfig, 'engineForce', 6000, 30000, 500);
     vehF.add(vehicleConfig, 'topSpeed', 25, 80, 1);
+    vehF.add(vehicleConfig, 'offRoadMult', 0.1, 1, 0.05);
     vehF.add(vehicleConfig, 'baseGrip', 0.3, 0.98, 0.02);
     vehF.add(vehicleConfig, 'handbrakeRearGrip', 0.1, 0.7, 0.02);
     vehF.add(vehicleConfig, 'suspensionStiffness', 8000, 50000, 500);

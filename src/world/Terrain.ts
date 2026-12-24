@@ -3,6 +3,7 @@ import { buildStreetParking } from './StreetParking';
 import { CG } from '../physics/collisionGroups';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { GreenZoneDef, GreenZoneKind, MapDefinition } from './mapData';
+import { PavedGround, markPaved } from './PavedGround';
 import { buildVectorRoads } from './VectorRoads';
 
 interface BoundedGreenZone {
@@ -384,7 +385,7 @@ function buildParkingLots(map: MapDefinition): THREE.Group | null {
     });
     const aMesh = new THREE.Mesh(aGeo, aMat);
     aMesh.receiveShadow = true;
-    group.add(aMesh);
+    group.add(markPaved(aMesh));
   }
 
   if (linePos.length > 0) {
@@ -410,11 +411,12 @@ function buildParkingLots(map: MapDefinition): THREE.Group | null {
  * Generates ONE single terrain mesh + ONE single Rapier terrain collider directly from
  * `map.heightMap`, overlaid with resolution-independent analytic GLSL vector roads
  * whose vertices conform strictly to `map.heightMap.sample(x, z)` (zero separate road colliders).
+ * `paved` holds only the parts of the terrain itself that are coloured as stone or concrete.
  */
 export function buildTerrain(
   map: MapDefinition,
   physics: PhysicsWorld
-): { group: THREE.Group; groundColliderHandle: number } {
+): { group: THREE.Group; groundColliderHandle: number; paved: PavedGround } {
   const group = new THREE.Group();
   const hm = map.heightMap;
   const size = hm.area.maxX - hm.area.minX;
@@ -446,6 +448,8 @@ export function buildTerrain(
     : [];
 
   let maxTerrainY = 0;
+  const paved = new PavedGround(hm.area);
+  const halfCell = hm.cellSize / 2;
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -453,6 +457,7 @@ export function buildTerrain(
     const y = hm.heights[i];
     if (y > maxTerrainY) maxTerrainY = y;
     pos.setY(i, y);
+    let isStone = false;
 
     if (hasGreenZones) {
       // Accurate polygon-driven green zones & Silesian town surface classification
@@ -488,9 +493,11 @@ export function buildTerrain(
         if (distCenter <= 68) {
           // Warm Silesian granite / Rynek cobblestone plaza
           c.setHex(0xb8ad9c).offsetHSL(0, 0, organic * 0.4);
+          isStone = true;
         } else if (distCenter <= 190) {
           // Historic Old Town paved stone & courtyards
           c.setHex(0x9e988e).offsetHSL(0, 0, organic * 0.45);
+          isStone = true;
         } else if (
           urbanHardscapeSpots.some(
             (l) => Math.abs(x - l.x) < l.footprintW * 0.9 + 24 && Math.abs(z - l.z) < l.footprintD * 0.9 + 24
@@ -498,6 +505,7 @@ export function buildTerrain(
         ) {
           // Commercial / railway station / civic paved yard
           c.setHex(0x8e8d88).offsetHSL(0, 0, organic * 0.4);
+          isStone = true;
         } else if (distCenter <= 680) {
           // Polish residential estate & suburban garden turf
           c.setHex(0x78a958).offsetHSL(0, 0, organic * 0.9);
@@ -518,13 +526,16 @@ export function buildTerrain(
       } else if (Math.abs(x) <= 555 && Math.abs(z) <= 555) {
         if (x > 190) {
           c.setHex(0x8c8780); // Industrial / Docks concrete
+          isStone = true;
         } else if (Math.abs(x) <= 195 && z >= -195 && z <= 220) {
           c.setHex(0x9ca3ab); // Downtown plaza stone
+          isStone = true;
         } else {
           c.setHex(0x76b85a); // Residential lawn
         }
       } else if (Math.abs(x + 820) < 115 && Math.abs(z - 760) < 55) {
         c.setHex(0x6d757d); // Airfield tarmac
+        isStone = true;
       } else if (Math.hypot(x + 850, z + 760) < 155) {
         c.setHex(0xc49c6e); // Quarry ochre
       } else if (y > 20) {
@@ -534,6 +545,7 @@ export function buildTerrain(
       }
     }
 
+    if (isStone) paved.addBox(x - halfCell, z - halfCell, x + halfCell, z + halfCell);
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
     colors[i * 3 + 2] = c.b;
@@ -591,5 +603,5 @@ export function buildTerrain(
   physics.createStaticBox(-bound, wallH * 0.5, 0, wallT, wallH, bound, { kind: 'building' }, CG.STATIC_WORLD);
   physics.createStaticBox(bound, wallH * 0.5, 0, wallT, wallH, bound, { kind: 'building' }, CG.STATIC_WORLD);
 
-  return { group, groundColliderHandle: col.handle };
+  return { group, groundColliderHandle: col.handle, paved };
 }

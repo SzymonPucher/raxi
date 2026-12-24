@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MapDefinition } from './mapData';
+import { markPaved } from './PavedGround';
 import { isTwoLaneCarriageway } from './RoadGraph';
 
 const GLSL_SHARED_ROAD_HELPERS = `
@@ -2239,7 +2240,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const roadMesh = new THREE.Mesh(roadGeo, createVectorRoadMaterial());
   roadMesh.name = 'vectorRoads';
   roadMesh.receiveShadow = true;
-  group.add(roadMesh);
+  group.add(markPaved(roadMesh));
 
   if (islandPos.length > 0) {
     const islandGeo = new THREE.BufferGeometry();
@@ -2270,7 +2271,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const hubMesh = new THREE.Mesh(hubGeo, createIntersectionAsphaltMaterial());
     hubMesh.name = 'intersectionHubs';
     hubMesh.receiveShadow = true;
-    group.add(hubMesh);
+    group.add(markPaved(hubMesh));
   }
 
   if (filletPos.length > 0) {
@@ -2282,7 +2283,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const filletMesh = new THREE.Mesh(filletGeo, createSidewalkFilletMaterial());
     filletMesh.name = 'intersectionFillets';
     filletMesh.receiveShadow = true;
-    group.add(filletMesh);
+    group.add(markPaved(filletMesh));
   }
 
   // --- 3. Conforming Gravel Shortcut Paths (1 draw call!) ---
@@ -2336,7 +2337,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const pathMesh = new THREE.Mesh(pathGeo, createShortcutPathMaterial());
     pathMesh.name = 'shortcutPaths';
     pathMesh.receiveShadow = true;
-    group.add(pathMesh);
+    group.add(markPaved(pathMesh));
   }
 
   // --- 4. Conforming Railway Ballast + Twin Steel Rail Strips (1 merged draw call, purely visual!) ---

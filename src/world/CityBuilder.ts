@@ -20,8 +20,9 @@ import {
   RampDef,
   getDistrictAt,
 } from './mapData';
+import type { PavedGround } from './PavedGround';
 import { PropsManager } from './Props';
-import { buildStreets } from './streets/buildStreets';
+import { addStreetGround, buildStreets } from './streets/buildStreets';
 import { createReplacedTest, withoutReplaced } from './streets/replaced';
 import { getStreetAssets } from './streets/streetAssets';
 import { buildTerrain } from './Terrain';
@@ -38,6 +39,8 @@ export interface CityBuildResult {
   chunks: SpatialChunk[];
   props: PropsManager;
   textures: CityTextures;
+  /** What counts as road for the taxi. */
+  paved: PavedGround;
   /** Places on benches where someone sits. */
   benchSeats?: BenchSeat[];
   roadWorksBarricades: THREE.Group;
@@ -513,7 +516,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   const roadIndex = buildRoadCorridorIndex(map);
 
   // 1. Single unified Terrain HeightMap with all roads painted directly on it
-  const { group: terrainGroup } = buildTerrain(map, physics);
+  const { group: terrainGroup, paved } = buildTerrain(map, physics);
   root.add(terrainGroup);
 
   // 2. ChunkBuilder for static buildings & landmarks
@@ -546,6 +549,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   const generated = isReplaced ? withoutReplaced(map, isReplaced) : map;
   const streets = streetAssets ? buildStreets(streetAssets, map.heightMap, physics) : undefined;
   if (streets) root.add(streets.group);
+  if (streetAssets) addStreetGround(streetAssets.pack, paved);
 
   // 4. Generate deterministic district buildings (Raxi City) OR authentic custom architecture (Mikołów)
   if (!map.disableDefaultGridBuildings) {
@@ -601,6 +605,10 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   const { group: roadWorksBarricades, setRoadWorksVisible } = createRoadWorks(map, textures);
   root.add(roadWorksBarricades);
 
+  // Streets, car parks and squares lie on top of everything that was added before
+  paved.addStreets(map.graph);
+  paved.addMarked(root);
+
   // 11. Split map-wide terrain/road meshes and instanced trees/lamps into spatial tiles so
   //     camera & shadow-camera frustum culling can skip everything off-screen (identical visuals).
   const roads = terrainGroup.getObjectByName('roads')!;
@@ -618,6 +626,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     chunks,
     props,
     textures,
+    paved,
     benchSeats: mainSquare?.seats,
     roadWorksBarricades,
     updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150, view?: WorldView) {
