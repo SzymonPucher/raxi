@@ -8,7 +8,7 @@ const circles: PadCircle[] = [
   { zone: 'gas', x: 140, y: 150, radius: 44 },
   { zone: 'brake', x: 52, y: 158, radius: 36 },
   { zone: 'drift', x: 152, y: 66, radius: 32 },
-  { zone: 'horn', x: 89, y: 98, radius: 24 },
+  { zone: 'horn', x: 154, y: 6, radius: 24 },
   { zone: 'power1', x: 32, y: 76, radius: 30 },
   { zone: 'power2', x: 84, y: 30, radius: 30 },
 ];
@@ -72,6 +72,19 @@ describe('ThumbPress', () => {
     expect([thumb.horn, thumb.pedal]).toEqual([true, 'gas']);
     slide('power1');
     expect([thumb.horn, thumb.pedal]).toEqual([false, 'gas']);
+  });
+
+  it('keeps the horn clear of every way between the gas, the brake and the powers', () => {
+    const horn = at('horn');
+    const stops = ['gas', 'brake', 'power1', 'power2'].map(at);
+    for (const a of stops) {
+      for (const b of stops) {
+        for (let t = 0; t <= 1; t += 0.05) {
+          const gap = Math.hypot(a.x + (b.x - a.x) * t - horn.x, a.y + (b.y - a.y) * t - horn.y) - horn.radius;
+          expect(gap).toBeGreaterThan(20);
+        }
+      }
+    }
   });
 
   it('holds the last button between two buttons', () => {

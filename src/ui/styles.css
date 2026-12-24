@@ -1706,7 +1706,7 @@ body {
   bottom: 12px;
   right: 12px;
   width: 184px;
-  height: 194px;
+  height: 212px;
   pointer-events: auto;
   touch-action: none;
 }
@@ -1796,9 +1796,10 @@ body {
   height: 60px;
   border-color: rgba(255, 204, 0, 0.45);
 }
+/* At the outer end, off every way from the gas to a power or the brake */
 .touch-btn-horn {
-  right: 71px;
-  bottom: 72px;
+  right: 6px;
+  bottom: 164px;
   width: 48px;
   height: 48px;
   font-size: 18px;

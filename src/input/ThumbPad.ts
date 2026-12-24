@@ -10,7 +10,7 @@ export interface PadCircle {
 
 /** Longest step between two looks at what lies under a moving thumb, so a fast swipe skips no button (px) */
 const SWIPE_STEP = 8;
-/** The horn lies on the way to the powers, so a thumb that slides onto it has to rest there first (s) */
+/** A thumb that slides onto the horn has to rest there first, so overshooting the drift does not honk (s) */
 const HORN_REST = 0.12;
 
 /** The button at a point, or the nearest one whose edge is at most `margin` pixels away. */
