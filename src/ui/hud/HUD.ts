@@ -524,9 +524,8 @@ export class HUD {
       this.draftProgressEl.innerHTML = `${dotsHtml} <span>next power</span>`;
     }
 
-    // Owned powers: picture, stacks, and the counter of those that count something.
-    // With touch controls, abilities already show on their own buttons
-    const owned = powerManager.getOwnedList().filter(({ def }) => !(this.isTouchMode && def.active));
+    // Owned powers: picture, stacks, and the counter of those that count something
+    const owned = powerManager.getOwnedList();
     const powersHtml = owned
       .map(({ def, stacks }) => {
         const badge = def.badge?.(powerManager.getCounter(def.id));

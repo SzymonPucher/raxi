@@ -2008,6 +2008,10 @@ body.touch-mode .hud-top-right {
   top: 8px;
   right: 62px;
 }
+/* No room for them: abilities have their buttons, the rest works by itself */
+body.touch-mode .hud-owned-powers {
+  display: none;
+}
 body.touch-mode .hud-bottom-left {
   bottom: 84px;
 }
@@ -2081,9 +2085,6 @@ body.touch-mode .mobile-fs-prompt {
   }
   body.touch-mode .hud-top-right {
     right: 10px;
-  }
-  body.touch-mode .hud-owned-powers {
-    margin-right: 52px;
   }
 }
 
