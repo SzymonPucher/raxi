@@ -8,6 +8,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 import kit
+import kit_station  # noqa: F401  (adds its parts to the kit)
 from fences import Fence
 from houses import House
 from mesh import Model, linear, mix
@@ -44,6 +45,7 @@ class Scene:
         self.wires = []           # (street, points)
         self.solids = []          # outlines and lines that stop cars
         self.replaced = []        # areas whose old houses, fences, trees and lamps disappear
+        self.paved = []           # ground that is laid out here whole, so that the game leaves out its roads and sidewalks on it
         self.houses = {}
         self.taken = Places()     # houses, paving, fences
         self.walls = Places()     # houses
@@ -78,7 +80,7 @@ class Scene:
         """Plants something unless it would stand on a road, a drive, in a wall or, if it is not `crowded`, in another crown."""
         p = Point(x, z)
         width = {'maple': 3.4, 'gold': 3.4, 'rust': 3.2, 'grove': 6.0, 'oak': 3.8, 'ash': 2.8, 'pale': 3.0, 'willow': 4.0, 'spruce': 2.3, 'fir': 1.6, 'pine': 1.8, 'birch': 1.7, 'acacia': 2.0,
-                 'column': 1.1, 'fruit': 1.7, 'young': 0.9, 'thicket': 1.7, 'clump': 2.9}.get(name, 0.6) * scale
+                 'column': 1.1, 'fruit': 1.7, 'young': 0.9, 'thicket': 1.7, 'clump': 2.9, 'park_maple': 4.5, 'park_ash': 3.6, 'lime': 1.3}.get(name, 0.6) * scale
         if not force:
             if self.road.intersects(p.buffer(gap)) or self.land.keep_clear.intersects(p.buffer(0.6)) or not self.taken.free(p, gap):
                 return False
@@ -199,6 +201,8 @@ class Scene:
             'solids': self.solids + [dict(line=[round(v, 2) for v in b[:4]], high=round(b[4], 2)) for b in self.fences.boxes],
             'replaced': [[[round(x, 1), round(z, 1)] for x, z in part.simplify(0.3).exterior.coords[:-1]]
                          for area in self.replaced for part in shapely.get_parts(area) if part.geom_type == 'Polygon'],
+            'paved': [[[round(x, 2), round(z, 2)] for x, z in part.simplify(0.02).exterior.coords[:-1]]
+                      for area in self.paved for part in shapely.get_parts(area) if part.geom_type == 'Polygon' and part.area > 1],
         }))
         bpy.ops.wm.save_as_mainfile(filepath=path, compress=True)
 

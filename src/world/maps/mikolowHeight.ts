@@ -148,5 +148,7 @@ export function createMikolowHeightMap(): HeightMap {
   const heightMap = new HeightMap(MIKOLOW_WORLD_HALF_SIZE, 280, getMikolowTerrainHeight);
   // The grid cell under the Rynek fountain: its water has to lie level
   heightMap.levelArea(42, 114, 58, 129);
+  // ul. Konstantego Prusa was dug in where it passes under the railway
+  heightMap.hollow(-404.6, -190.6, 55, 1.7);
   return heightMap;
 }

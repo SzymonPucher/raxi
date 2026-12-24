@@ -150,7 +150,7 @@ class Fence:
             if 'panel' in style:
                 picture, colour = look(style['panel'])
                 m.paint(picture, colour)
-                repeat = bays / n if picture in ('PicketsArch', 'BarsOrnate') else None
+                repeat = bays / n if picture in ('PicketsArch', 'BarsOrnate', 'Hoops') else None
                 foot = low + (0.03 if picture in CUTOUTS else 0.0)
                 for piece in pieces(self.land, segment):
                     if picture in CUTOUTS:

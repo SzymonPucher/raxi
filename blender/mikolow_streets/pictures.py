@@ -31,18 +31,19 @@ SURFACES = {
     'Plain': 1.0, 'Plaster': 3.0, 'Pebble': 1.6, 'Brick': 1.5, 'RoofTile': 1.8, 'RoofSheet': 2.1, 'Felt': 4.0,
     'Corrugated': 1.2, 'Concrete': 3.0, 'Boards': 1.4, 'Slats': 1.0, 'Pavers': 1.6, 'Setts': 1.6, 'GridPavers': 1.6,
     'Slabs': 2.0, 'Asphalt': 6.0, 'Gravel': 3.0, 'Grass': 3.2, 'DryGrass': 3.0, 'Litter': 2.6, 'Soil': 4.0, 'Foliage': 1.8,
-    'Bark': 1.2, 'SplitStone': 2.0, 'Panel': 2.0, 'Guardrail': 4.0, 'Cushions': 2.5, 'Ribs': 1.0,
+    'Bark': 1.2, 'SplitStone': 2.0, 'Panel': 2.0, 'Guardrail': 4.0, 'Cushions': 2.5, 'Ribs': 1.0, 'Solar': 2.0, 'Fields': 5.0,
     'WinW2': 0, 'WinW2b': 0, 'WinW1': 0, 'WinW3': 0, 'WinWd': 0, 'WinB2': 0, 'WinB2b': 0, 'WinB1': 0, 'WinB3': 0,
     'WinBd': 0, 'WinA2': 0, 'WinA3': 0, 'WinAd': 0, 'WinT': 0, 'WinTb': 0, 'Shop': 0, 'ShopDoor': 0, 'Strip': 0,
     'DoorWood': 0, 'DoorWhite': 0, 'DoorDark': 0, 'DoorBlock': 0, 'Garage': 0, 'GarageBoards': 0, 'Steel': 0,
     'SignWest': 0, 'SignEast': 0, 'SignTown': 0, 'SignLanes': 0, 'SignTrade': 0, 'SignSmall': 0, 'Poster': 0, 'PosterB': 0,
     'Letters': 0, 'LettersB': 0, 'Pylon': 0, 'LettersC': 0, 'Tower': 0,
+    'Departures': 0, 'Timetable': 0, 'CityLight': 0, 'Townhouses': 0, 'GableMural': 0,
 }
 # name: metres covered by one repeat sideways.
 CUTOUTS = {
     'Pickets': 1.0, 'PicketsArch': 2.4, 'Bars': 1.0, 'BarsSpear': 1.2, 'BarsOrnate': 2.4, 'Slatted': 1.0, 'Mesh': 1.0,
     'Diamond': 0.6, 'Openwork': 1.2, 'Lattice': 1.0, 'Railing': 1.2, 'RailingOrnate': 1.2, 'Tubes': 1.5, 'Truss': 1.6,
-    'Screen': 1.667,
+    'Screen': 1.667, 'Hoops': 2.0,
     'Thicket': 1.0, 'Creeper': 4.0, 'Corn': 1.5, 'Graffiti': 4.0,
     'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0, 'FruitLeaves': 1.0, 'Thuja': 1.0, 'Skirt': 1.0,
     'PineTuft': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
@@ -55,8 +56,8 @@ WORDS = {
 }
 LAYER = {name: i for i, name in enumerate(SURFACES)}
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
-FENCES = 15          # the first cut-outs are fences and rails, which the game thins out differently from leaves
-SINGLE_LEAVES = 19   # from here on they are twigs around a crown, which the game hides when it sees them edge on
+FENCES = 16          # the first cut-outs are fences and rails, which the game thins out differently from leaves
+SINGLE_LEAVES = 20   # from here on they are twigs around a crown, which the game hides when it sees them edge on
 
 rng = np.random.default_rng(43190)
 yy, xx = np.mgrid[0:SIZE, 0:SIZE] / SIZE
@@ -93,6 +94,13 @@ def surfaces():
     s['Cushions'] = np.where(np.abs(yy - 0.47) < 0.013, 2.6, np.where(np.abs(yy - 0.49) < 0.01, 0.35, np.where(grid, 1.1, mat))) + grain(0.04)
     fy = (yy * 6) % 1
     s['Ribs'] = np.interp(fy, [0, 0.08, 0.45, 0.55, 0.9, 1], [0.5, 1.2, 1.12, 0.8, 0.78, 0.5]) + noise(0.3) * 0.05
+    # Two solar panels side by side: dark cells between fine lines, each panel in a bright frame.
+    fx, fy = (xx * 2) % 1, yy
+    cell = np.where((np.abs((fx * 6) % 1 - 0.5) > 0.46) | (np.abs((fy * 10) % 1 - 0.5) > 0.46), 1.25, 0.82)
+    s['Solar'] = np.where((np.abs(fx - 0.5) > 0.472) | (np.abs(fy - 0.5) > 0.485), 3.4, cell * (1 + 0.25 * (fx - fy))) + grain(0.02)
+    # One field of the promenade around the bus station: pale paving stones in a frame of darker ones. It runs from left to right.
+    stone = np.where((np.abs((xx * 25 + np.floor(yy * 14) * 0.5) % 1 - 0.5) > 0.45) | (np.abs((yy * 14) % 1 - 0.5) > 0.44), 0.86, 1.04) + noise(0.12) * 0.05 + grain(0.03)
+    s['Fields'] = np.where((np.abs(xx - 0.5) > 0.465) | (np.abs(yy - 0.5) > 0.42), 0.42, 1.0) * stone
     return s
 
 
@@ -370,6 +378,95 @@ def signs():
     return {name: np.asarray(im.resize((BIG, BIG), Image.LANCZOS)).astype(float) for name, im in s.items()}
 
 
+def station():
+    """What can be read and looked at around the bus station, and the two murals beside it."""
+    s, write, r = {}, village.write, np.random.default_rng(800)
+
+    # Departure board: the name of the stop above four lines of orange lights.
+    img = Image.new('RGB', (BIG, BIG), (18, 19, 21))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, BIG, 330), fill=(66, 72, 80))
+    write(d, (250, 16, BIG - 250, 168), 'MIKOŁÓW', (236, 238, 238))
+    write(d, (250, 160, BIG - 250, 314), 'DWORZEC', (236, 238, 238))
+    d.ellipse((60, 90, 210, 240), outline=(236, 238, 238), width=16)
+    d.polygon([(BIG - 200, 100), (BIG - 70, 165), (BIG - 200, 230)], fill=(238, 142, 36))
+    for k, (line, to, wait) in enumerate((('37', 'Katowice', '2'), ('45', 'Tychy', '6'), ('653', 'Orzesze', '11'), ('41', 'Ruda Śl.', '14'))):
+        y = 356 + k * 160
+        for x0, x1, word in ((30, 230, line), (250, 780, to), (800, 1000, wait + "'")):
+            write(d, (x0, y, x1, y + 140), word, (255, 138, 30), margin=0.12)
+    a = np.asarray(img).astype(float)
+    lights = (np.mgrid[0:BIG, 0:BIG] // 8 % 2).min(0)          # the lamps that make up the letters
+    a[340:] *= (0.55 + 0.6 * lights)[340:, :, None]
+    s['Departures'] = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+    # Timetables behind glass.
+    img = Image.new('RGB', (BIG, BIG), (92, 98, 104))
+    d = ImageDraw.Draw(img)
+    d.rectangle((44, 30, BIG - 44, BIG - 30), fill=(236, 240, 238))
+    d.rectangle((44, 30, BIG - 44, 150), fill=(96, 148, 74))
+    write(d, (80, 44, BIG - 80, 136), 'ROZKŁAD JAZDY', (250, 250, 246))
+    for k in range(3):
+        x0 = 84 + k * 292
+        d.rectangle((x0, 180, x0 + 268, 236), fill=((38, 92, 160), (206, 160, 30), (38, 92, 160))[k])
+        for j in range(24):
+            y = 256 + j * 29
+            d.rectangle((x0, y, x0 + 30, y + 15), fill=(60, 64, 70))
+            d.rectangle((x0 + 46, y, x0 + 46 + r.uniform(60, 215), y + 15), fill=(150, 154, 158))
+    s['Timetable'] = img
+
+    # A lit poster at the end of a shelter: an autumn day in town.
+    img = Image.fromarray(vertical((250, 214, 150), (236, 122, 60), BIG, BIG).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    d.ellipse((610, 140, 900, 430), fill=(255, 244, 206))
+    for k, (x, w_, h_) in enumerate(((0, 210, 330), (190, 170, 430), (350, 220, 300), (560, 190, 390), (740, 300, 310))):
+        tone = ((134, 52, 60), (98, 40, 66), (160, 66, 56), (110, 46, 72), (142, 56, 60))[k]
+        d.polygon([(x, 800), (x, 800 - h_), (x + w_ / 2, 700 - h_), (x + w_, 800 - h_), (x + w_, 800)], fill=tone)
+        for i in range(2):
+            for j in range(3):
+                d.rectangle((x + w_ * (0.2 + 0.38 * i), 830 - h_ + j * 90, x + w_ * (0.2 + 0.38 * i) + 36, 880 - h_ + j * 90), fill=(255, 220, 140))
+    d.rectangle((0, 790, BIG, BIG), fill=(44, 34, 54))
+    write(d, (50, 60, 590, 250), 'JESIEŃ', (120, 40, 50))
+    write(d, (60, 830, BIG - 60, 990), 'W MIKOŁOWIE', (255, 236, 200))
+    s['CityLight'] = img
+
+    # Old townhouses drawn in fine lines on the white wall below the station.
+    img = Image.new('RGB', (BIG, BIG), (222, 224, 222))
+    d = ImageDraw.Draw(img)
+    ink, x = (92, 98, 104), 0
+    for k, (w_, h_, roof) in enumerate(((150, 520, 'gable'), (130, 640, 'step'), (170, 470, 'gable'), (110, 800, 'tower'), (160, 560, 'step'), (150, 610, 'gable'), (154, 500, 'step'))):
+        base, top = BIG - 60, BIG - 60 - h_ * 0.78
+        d.rectangle((x, top, x + w_, base), fill=(232, 233, 230), outline=ink, width=8)
+        if roof == 'gable':
+            d.polygon([(x - 8, top), (x + w_ / 2, top - 130), (x + w_ + 8, top)], fill=(206, 208, 206), outline=ink, width=8)
+        elif roof == 'tower':
+            d.polygon([(x, top), (x + w_ / 2, top - 250), (x + w_, top)], fill=(198, 202, 202), outline=ink, width=8)
+        else:
+            for j in range(3):
+                d.rectangle((x + w_ * 0.16 * j, top - 40 * (j + 1), x + w_ * (1 - 0.16 * j), top - 40 * j), fill=(226, 228, 226), outline=ink, width=8)
+        for j in range(int((base - top) // 130)):
+            for i in range(2):
+                wx, wy = x + w_ * (0.2 + 0.38 * i), top + 40 + j * 130
+                d.rectangle((wx, wy, wx + w_ * 0.22, wy + 70), fill=(176, 184, 190), outline=ink, width=6)
+        x += w_
+    d.line((0, BIG - 60, BIG, BIG - 60), fill=ink, width=10)
+    s['Townhouses'] = img
+
+    # The gable of the block of flats opposite the bus station: birds and flowers under a blue sky.
+    img = Image.fromarray(vertical((46, 116, 178), (150, 206, 226), BIG, BIG).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    for cx, cy, size, tone in ((210, 760, 200, (238, 188, 40)), (560, 640, 250, (206, 46, 48)), (850, 800, 190, (244, 244, 238)), (400, 900, 170, (232, 118, 44))):
+        d.line((cx, cy, cx + 20, BIG), fill=(48, 104, 60), width=26)
+        for j in range(8):
+            a = j * math.pi / 4
+            d.ellipse((cx + math.cos(a) * size * 0.55 - size * 0.32, cy + math.sin(a) * size * 0.55 - size * 0.32, cx + math.cos(a) * size * 0.55 + size * 0.32, cy + math.sin(a) * size * 0.55 + size * 0.32), fill=tone)
+        d.ellipse((cx - size * 0.3, cy - size * 0.3, cx + size * 0.3, cy + size * 0.3), fill=(60, 44, 36))
+    for cx, cy, k in ((250, 260, 1.0), (640, 180, 1.4), (820, 380, 0.9)):
+        d.polygon([(cx - 150 * k, cy - 70 * k), (cx, cy), (cx + 160 * k, cy - 90 * k), (cx + 20 * k, cy + 50 * k)], fill=(246, 246, 242))
+        d.polygon([(cx - 20 * k, cy), (cx + 20 * k, cy + 10), (cx + 60 * k, cy + 90 * k)], fill=(30, 34, 44))
+    s['GableMural'] = img
+    return {name: np.asarray(im).astype(float) for name, im in s.items()}
+
+
 def pictures():
     p = {}
     two, three = rows_of(2, 1.5, 1.45), rows_of(3, 2.3, 1.45)
@@ -394,7 +491,7 @@ def pictures():
     p['DoorBlock'] = door(1.5, 2.2, (120, 124, 128), 'block', 6)
     p['Garage'], p['GarageBoards'] = garage(False), garage(True)
     p['Steel'] = door(1.6, 2.1, (134, 140, 142), 'steel', 7)
-    return {**p, **signs()}
+    return {**p, **signs(), **station()}
 
 
 # -- cut-outs --------------------------------------------------------------------------------------
@@ -549,6 +646,14 @@ def fences():
     for box in ((0, 0, BIG, 42), (0, BIG - 46, BIG, BIG), (0, 0, 34, BIG)):
         d.rectangle(box, fill=(212, 216, 216, 255))
     c['Screen'] = img
+    # One field of the black railing beside ul. Prusa: a tube bent into a wide hoop, with thin bars inside.
+    img, d, kx, ky = field(2.0, 1.1)
+    d.rounded_rectangle((0.03 * kx, 0.0, 1.97 * kx, 1.6 * ky), 0.17 * kx, outline=grey(1.05), width=round(0.055 * kx))
+    d.rectangle((0.05 * kx, 0.93 * ky, 1.95 * kx, 0.97 * ky), fill=grey(1.0))
+    for k in range(1, 12):
+        x = (0.03 + 1.94 * k / 12) * kx
+        d.rectangle((x - 0.009 * kx, 0.04 * ky, x + 0.009 * kx, 0.95 * ky), fill=grey(0.95))
+    c['Hoops'] = img
     return c
 
 

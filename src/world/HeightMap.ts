@@ -57,6 +57,18 @@ export class HeightMap {
     for (const i of inside) this.heights[i] = mean;
   }
 
+  /** Lowers the ground around a point: by `depth` in the middle, and less and less towards `radius`. */
+  hollow(x: number, z: number, radius: number, depth: number): void {
+    for (let iz = 0; iz <= this.rows; iz++) {
+      const dz = this.area.minZ + iz * this.cellSize - z;
+      if (Math.abs(dz) >= radius) continue;
+      for (let ix = 0; ix <= this.columns; ix++) {
+        const away = Math.hypot(this.area.minX + ix * this.cellSize - x, dz);
+        if (away < radius) this.heights[iz * this.gridWidth + ix] -= (depth * (1 + Math.cos((Math.PI * away) / radius))) / 2;
+      }
+    }
+  }
+
   /**
    * Exact barycentric height sample matching Three.js PlaneGeometry triangles (a,b,d) and (b,c,d).
    */

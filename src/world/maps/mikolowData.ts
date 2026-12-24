@@ -744,7 +744,7 @@ const RAW_NODES: readonly RawNodeTuple[] = [
   ["m_663", 208.5, -125.3, "downtown", 0],
   ["m_664", 428, 361.5, "residential", 0],
   ["m_665", 491.5, 399.1, "residential", 0],
-  ["m_666", -221.7, -167.9, "residential", 0],
+  ["m_666", -221.2, -166.2, "residential", 0],
   ["m_667", -206.1, -172.2, "downtown", 0],
   ["m_668", -43.4, 102.6, "downtown", 0],
   ["m_669", 10.4, 119.9, "downtown", 0],
@@ -819,7 +819,7 @@ const RAW_NODES: readonly RawNodeTuple[] = [
   ["m_738", 164.9, -129.2, "downtown", 0],
   ["m_739", 53.4, 66.8, "downtown", 0],
   ["m_740", -306.1, -150.6, "residential", 0],
-  ["m_741", -231.9, -165.5, "residential", 0],
+  ["m_741", -231.3, -163, "residential", 0],
   ["m_742", 97.2, -137.8, "downtown", 0],
   ["m_743", 228.2, -116.6, "downtown", 0],
   ["m_744", 231.2, -116.3, "downtown", 0],
@@ -2102,7 +2102,7 @@ const RAW_EDGES: readonly RawEdgeTuple[] = [
   ["m_645", "m_664", "ul. Osiedle Grunwaldzkie", "street", 1, 8.3, 5.2, 1.2, 0, 1],
   ["m_664", "m_665", "ul. Osiedle Grunwaldzkie", "street", 1, 8.3, 5.2, 1.2, 0, 1],
   ["m_665", "m_377", "ul. Osiedle Grunwaldzkie", "street", 1, 8.3, 5.2, 1.2, 0, 1],
-  ["m_666", "m_667", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9, 0, 1],
+  ["m_666", "m_667", "ul. Konstantego Prusa", "street", 1, 13.9, 7.4, 1.9, 0, 1],
   ["m_668", "m_669", "Rynek", "street", 1, 8.3, 5.6, 1.1],
   ["m_670", "m_631", "Rynek", "street", 1, 8.3, 6.5, 2.8],
   ["m_671", "m_672", "ul. Mikołowska", "street", 1, 11.1, 7, 1.6],
@@ -2173,7 +2173,7 @@ const RAW_EDGES: readonly RawEdgeTuple[] = [
   ["m_663", "m_738", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9],
   ["m_738", "m_720", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9],
   ["m_739", "m_721", "ul. Mikołowska", "street", 1, 8.3, 6.5, 2.8],
-  ["m_740", "m_741", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9, 0, 1],
+  ["m_740", "m_741", "ul. Konstantego Prusa", "street", 1, 13.9, 7.4, 1.9, 0, 1],
   ["m_742", "m_607", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9],
   ["m_675", "m_743", "ul. Mikołowska", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_3", [231, -126.1, 10.2]],
   ["m_743", "m_744", "ul. Mikołowska", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_3", [231, -126.1, 10.2]],
@@ -2189,11 +2189,11 @@ const RAW_EDGES: readonly RawEdgeTuple[] = [
   ["m_755", "m_756", "ul. Mikołowska", "street", 1, 8.3, 6.5, 2.8],
   ["m_757", "m_758", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
   ["m_758", "m_759", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
-  ["m_760", "m_761", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
-  ["m_762", "m_763", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
+  ["m_760", "m_761", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 4.2, 1.1, 0, 1],
+  ["m_762", "m_763", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 4.2, 1.1, 0, 1],
   ["m_764", "m_765", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
   ["m_765", "m_766", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
-  ["m_767", "m_768", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
+  ["m_767", "m_768", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 4.2, 1.1, 0, 1],
   ["m_769", "m_770", "ul. Kolejowa", "street", 1, 11.1, 7, 1.6],
   ["m_770", "m_771", "ul. Kolejowa", "street", 1, 11.1, 7, 1.6],
   ["m_772", "m_773", "ul. Bernarda Krawczyka", "street", 1, 11.1, 7, 1.6],
@@ -2222,8 +2222,8 @@ const RAW_EDGES: readonly RawEdgeTuple[] = [
   ["m_671", "m_647", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9],
   ["m_647", "m_673", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9],
   ["m_786", "m_787", "ul. Karola Miarki", "street", 1, 13.9, 8.4, 1.9, 0, 1],
-  ["m_788", "m_789", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9, 0, 1],
-  ["m_789", "m_790", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9, 0, 1],
+  ["m_788", "m_789", "ul. Konstantego Prusa", "street", 1, 13.9, 7.4, 1.9, 0, 1],
+  ["m_789", "m_790", "ul. Konstantego Prusa", "street", 1, 13.9, 7.4, 1.9, 0, 1],
   ["m_791", "m_792", "ul. Kolejowa", "street", 1, 11.1, 7, 1.6, 0, 1],
   ["m_792", "m_793", "ul. Kolejowa", "street", 1, 11.1, 7, 1.6, 0, 1],
   ["m_794", "m_795", "Rondo Unii Europejskiej", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_4", [-318.4, -158.6, 15.1]],
@@ -2232,7 +2232,7 @@ const RAW_EDGES: readonly RawEdgeTuple[] = [
   ["m_797", "m_798", "Rondo Unii Europejskiej", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_4", [-318.4, -158.6, 15.1]],
   ["m_798", "m_799", "Rondo Unii Europejskiej", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_4", [-318.4, -158.6, 15.1]],
   ["m_799", "m_526", "Rondo Unii Europejskiej", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_4", [-318.4, -158.6, 15.1]],
-  ["m_800", "m_788", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9, 0, 1],
+  ["m_800", "m_788", "ul. Konstantego Prusa", "street", 1, 13.9, 7.4, 1.9, 0, 1],
   ["m_760", "m_762", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
   ["m_801", "m_668", "Rynek", "street", 1, 8.3, 5.6, 1.1],
   ["m_794", "m_802", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
@@ -2287,15 +2287,15 @@ const RAW_EDGES: readonly RawEdgeTuple[] = [
   ["m_800", "m_837", "Rondo Śląskie", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_5", [-195.1, -183.5, 15.1]],
   ["m_837", "m_838", "Rondo Śląskie", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_5", [-195.1, -183.5, 15.1]],
   ["m_838", "m_667", "Rondo Śląskie", "street", 1, 11.1, 8, 1.4, 0, 1, "rb_5", [-195.1, -183.5, 15.1]],
-  ["m_761", "m_759", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
+  ["m_761", "m_759", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 4.2, 1.1, 0, 1],
   ["m_759", "m_821", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
-  ["m_763", "m_821", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
+  ["m_763", "m_821", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 4.2, 1.1, 0, 1],
   ["m_636", "m_839", "ul. Księdza kardynała Stefana Wyszyńskiego", "street", 1, 11.1, 7, 1.6, 0, 1],
   ["m_839", "m_732", "ul. Księdza kardynała Stefana Wyszyńskiego", "street", 1, 11.1, 7, 1.6, 0, 1],
   ["m_732", "m_253", "ul. Księdza kardynała Stefana Wyszyńskiego", "street", 1, 11.1, 7, 1.6, 0, 1],
   ["m_840", "m_806", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
   ["m_762", "m_840", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
-  ["m_806", "m_767", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 5.6, 1.1, 0, 1],
+  ["m_806", "m_767", "Plac 800 lecia Mikołowa", "street", 1, 8.3, 4.2, 1.1, 0, 1],
   ["m_676", "m_612", "ul. Świętego Wojciecha", "street", 1, 13.9, 8.4, 1.9],
   ["m_841", "m_781", "ul. Księdza Józefa Szafranka", "street", 1, 11.1, 7, 1.6],
   ["m_841", "m_801", "ul. Karola Miarki", "street", 1, 13.9, 8.4, 1.9],
@@ -2337,7 +2337,7 @@ const RAW_EDGES: readonly RawEdgeTuple[] = [
   ["m_862", "m_863", "ul. Katowicka", "street", 1, 11.1, 7, 1.6],
   ["m_657", "m_748", "ul. Katowicka", "street", 1, 11.1, 7, 1.6],
   ["m_627", "m_120", "ul. Konstytucji 3 Maja", "street", 1, 13.9, 8.4, 1.9, 0, 1],
-  ["m_741", "m_666", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9, 0, 1],
+  ["m_741", "m_666", "ul. Konstantego Prusa", "street", 1, 13.9, 7.4, 1.9, 0, 1],
   ["m_705", "m_785", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9],
   ["m_659", "m_742", "ul. Konstantego Prusa", "street", 1, 13.9, 8.4, 1.9],
   ["m_635", "m_751", "ul. Górnicza", "street", 1, 11.1, 7, 1.6],
@@ -2846,27 +2846,37 @@ const MIKOLOW_GREEN_ZONES: readonly GreenZoneDef[] = [
   { id: "las_reta_nw", name: "Las Reta Północna", kind: "forest", treeDensity: 0.85, polygon: [[-866.8, -1185], [-762.2, -1185], [-897.2, -1185], [-866.8, -1185], [-862.2, -1156], [-813.3, -1151.6], [-819.8, -1101.4], [-776.1, -1095], [-782, -1067.3], [-829.1, -1087.3], [-831.9, -1062.2], [-867.3, -1074.6], [-899, -1105.3], [-908.5, -1170.2], [-904.5, -1185]] },
 ];
 
+/** Three tracks cross ul. Konstantego Prusa on this bridge, which stands square to them. */
 const MIKOLOW_RAILWAY_BRIDGES: readonly RailwayBridgeDef[] = [
   {
     id: 'prusa_railway_viaduct',
-    x: -401.1,
-    z: -190.1,
-    yaw: 2.271,
+    x: -402.96,
+    z: -192.1,
+    yaw: 2.316,
     spanLength: 38.0,
-    deckWidth: 11.5,
-    clearance: 5.3,
+    deckWidth: 16.6,
+    clearance: 4.9,
     archHeight: 7.2,
   },
 ];
 
+/** The tracks through the station from east to west, the first of them along platform 1; they join up again on both sides of it. */
 const MIKOLOW_RAIL_LINES: readonly RailLineDef[] = [
-  { points: [[-1195, -8.4], [-724.4, -40.2], [-607.9, -62.3], [-542.1, -86.1], [-485.6, -118.9], [-378.2, -209.4], [-309.6, -296.9], [-210.3, -498.6], [-188.3, -604.5], [-172.5, -774.3], [-147.4, -886.2], [-66, -1082.5], [0.7, -1195]] },
-  { points: [[-416.6, -185.2], [-491.8, -126.2], [-610.2, -66.7], [-416.6, -185.2], [-387.6, -212.9], [-318.6, -312.4], [-221.3, -493.1]] },
+  { points: [[-1195, -8.4], [-724.4, -40.2], [-672.9, -49.1], [-630.7, -57], [-607.9, -62.3], [-571.5, -73.9], [-542.1, -86.1], [-523.1, -96.1], [-485.6, -118.9], [-451, -144.6], [-435.6, -157.2], [-420.4, -169.9], [-410.9, -179], [-392.7, -195.8], [-378.2, -209.4], [-355.8, -235.1], [-334.4, -261.3], [-318.6, -282.7], [-309.6, -296.9], [-291.3, -329.7], [-279.9, -351.9], [-261, -390], [-234.6, -443], [-222.1, -470.1], [-210.3, -498.6], [-202.9, -522.1], [-198, -541.5], [-194.9, -561.5], [-188.3, -604.5], [-182.6, -698.1], [-172.5, -774.3], [-147.4, -886.2], [-66, -1082.5], [0.7, -1195]] },
+  { points: [[-672.9, -49.1], [-625.3, -62.4], [-574.2, -78.4], [-551.6, -87.9], [-525.7, -100.2], [-488.5, -122.8], [-453.5, -148.3], [-423.9, -173.2], [-413.9, -182.2], [-396.2, -198.5], [-381.9, -212.1], [-359.6, -237.9], [-338.5, -265], [-314.7, -299.6], [-293.4, -335.8], [-279.7, -362.4], [-253.4, -415.4], [-237.6, -449.9], [-221.3, -493.1], [-205.5, -553], [-197.7, -594.4], [-190.9, -639.2], [-182.6, -698.1]] },
+  { points: [[-610.2, -66.7], [-569.3, -84.8], [-527.9, -104.8], [-491.8, -126.2], [-456.5, -151.7], [-426.8, -176.5], [-416.6, -185.2], [-398.8, -201.2], [-387.6, -212.9], [-365.8, -241.3], [-346.4, -268.3], [-318.6, -312.4], [-310.1, -328.4], [-280.3, -387.7], [-260, -422.1], [-241.7, -451.3], [-229.5, -474.3], [-221.3, -493.1]] },
 ];
 
-/** The line passes over ul. Cieszyńska. Its embankment and the bridge are modelled with the street, see blender/mikolow_streets. */
+/**
+ * Where the tracks lie on embankments, as [x, height, z]: at both ends of the bridge over ul. Cieszyńska, and each of the
+ * three tracks through the station and over ul. Konstantego Prusa. The earth itself is modelled in Blender, see
+ * blender/mikolow_streets.
+ */
 const MIKOLOW_RAISED_RAILS: ReadonlyArray<ReadonlyArray<[number, number, number]>> = [
   [[-159.4, 26.0, -832.8], [-157.4, 25.75, -841.6], [-147.4, 25.75, -886.2], [-100.6, 25.75, -999], [-81, 24.6, -1046.4], [-66, 22.7, -1082.5], [-21.2, 18.3, -1158]],
+  [[-672.9, 32.4, -49.1], [-630.7, 33.13, -57], [-607.9, 33.52, -62.3], [-571.5, 34.17, -73.9], [-542.1, 34.71, -86.1], [-523.1, 35.07, -96.1], [-485.6, 35.82, -118.9], [-451, 36.55, -144.6], [-435.6, 36.89, -157.2], [-420.4, 37.22, -169.9], [-410.9, 37.44, -179], [-392.7, 37.45, -195.8], [-378.2, 37.35, -209.4], [-355.8, 36.65, -235.1], [-334.4, 36.35, -261.3], [-318.6, 36.55, -282.7], [-309.6, 36.8, -296.9], [-291.3, 37.2, -329.7], [-279.9, 37.2, -351.9], [-261, 37, -390]],
+  [[-672.9, 32.4, -49.1], [-625.3, 33.22, -62.4], [-574.2, 34.12, -78.4], [-551.6, 34.54, -87.9], [-525.7, 35.03, -100.2], [-488.5, 35.77, -122.8], [-453.5, 36.51, -148.3], [-423.9, 37.17, -173.2], [-413.9, 37.4, -182.2], [-396.2, 37.45, -198.5], [-381.9, 37.35, -212.1], [-359.6, 36.7, -237.9], [-338.5, 36.45, -265], [-314.7, 36.95, -299.6], [-293.4, 37.35, -335.8], [-279.7, 37.3, -362.4]],
+  [[-610.2, 33.5, -66.7], [-569.3, 34.28, -84.8], [-527.9, 35.08, -104.8], [-491.8, 35.79, -126.2], [-456.5, 36.55, -151.7], [-426.8, 37.21, -176.5], [-416.6, 37.45, -185.2], [-398.8, 37.45, -201.2], [-387.6, 37.35, -212.9], [-365.8, 36.8, -241.3], [-346.4, 36.65, -268.3], [-318.6, 37.35, -312.4]],
 ];
 
 const MIKOLOW_LANDMARKS: readonly LandmarkDef[] = [

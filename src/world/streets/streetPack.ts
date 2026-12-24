@@ -33,7 +33,10 @@ interface Header {
   copies: number;
   wires: Array<Array<[number, number, number]>>;
   solids: StreetSolid[];
+  /** Where the generated scenery has to go. */
   replaced: Array<Array<[number, number]>>;
+  /** Where the streets bring the whole surface along, with the roads and sidewalks on it. */
+  paved: Array<Array<[number, number]>>;
 }
 
 /** Whole-number vertex data: positions and texture coordinates in small steps, colours as square roots. */

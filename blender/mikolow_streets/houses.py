@@ -327,6 +327,9 @@ class House:
         if w in self.steps:
             k = self.steps.index(w)
             return spec['fronts'][k].split('/') if k < len(spec['fronts']) else []
+        rows = spec['openings'](w) if 'openings' in spec else None          # a function that knows better than one line per side
+        if rows is not None:
+            return rows.split('/')
         given = spec.get(w.side, spec.get('side') if w.side in ('left', 'right') else None)
         if given is not None and w.main:
             return given.split('/')
@@ -423,7 +426,7 @@ class House:
         if kind == 'z' and spec.get('win', 'W') == 'W':
             m.paint('WinA2', 'ffffff')
         w.pane(m, s0, y0, s1, y1, out)
-        if kind in 'wntaWr':
+        if kind in 'wntaWr' and spec.get('sill', True):
             with m.seen('near'):
                 m.paint('Plain', spec.get('sill', 'c9c7c1'))
                 w.block(m, s0 - 0.08, y0 - 0.06, s1 + 0.08, y0, 0.0, 0.14, 'dblr')
