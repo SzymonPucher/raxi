@@ -69,3 +69,41 @@ describe('Chase camera at top speed', () => {
     expect(spread(d)).toBeLessThan(0.01);
   });
 });
+
+describe('Chase camera on an upright phone', () => {
+  beforeAll(() => PhysicsWorld.initRapier());
+
+  /** Where the camera settles behind a parked taxi, optionally with a high wall `wall` metres behind it */
+  function settle(aspect: number, wall?: number): THREE.Vector3 {
+    const physics = new PhysicsWorld();
+    const vehicle = new ArcadeVehicle(
+      physics,
+      new VehicleStats(new StatSystem()),
+      new HeightMap(4000, 12, () => 0),
+      new THREE.Vector3(0, 1, 0),
+      0
+    );
+    if (wall) physics.createStaticBox(0, 20, wall + 1, 30, 20, 1, { kind: 'building' });
+    physics.step(STEP);
+    const chase = new ChaseCamera(new THREE.PerspectiveCamera(65, aspect), physics);
+    chase.snapToVehicle(vehicle);
+    for (let i = 0; i < 180; i++) chase.update(vehicle, 1, STEP, false);
+    const offset = chase.camera.position.clone().sub(vehicle.currPosition);
+    physics.dispose();
+    return offset;
+  }
+
+  it('backs off on an upright screen only', () => {
+    const wide = settle(16 / 9).length();
+    expect(settle(1).length()).toBeCloseTo(wide, 3);
+    expect(settle(9 / 19.5).length()).toBeGreaterThan(wide * 1.5);
+  });
+
+  it('climbs instead where a wall leaves no room, without entering the wall', () => {
+    const wide = settle(16 / 9, 5);
+    const upright = settle(9 / 19.5, 5);
+    expect(upright.z).toBeLessThan(5);
+    expect(upright.y).toBeGreaterThan(wide.y + 2);
+    expect(upright.length()).toBeGreaterThan(wide.length() * 1.2);
+  });
+});

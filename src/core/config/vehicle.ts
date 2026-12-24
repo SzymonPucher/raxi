@@ -27,6 +27,7 @@ export interface VehicleConfig {
   engineForce: number; // N
   brakeForce: number; // N
   coastDrag: number;
+  offRoadMult: number; // share of top speed and engine force that is left with all wheels off the paved ground
   driveType: 'AWD' | 'RWD';
 
   // Lateral & steering
@@ -92,6 +93,7 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   engineForce: 15500,
   brakeForce: 21000,
   coastDrag: 0.14,
+  offRoadMult: 0.5,
   driveType: 'AWD',
 
   baseGrip: 0.85,

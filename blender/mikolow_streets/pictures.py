@@ -55,6 +55,8 @@ WORDS = {
     'LettersC': (('USŁUGI POGRZEBOWE', (240, 204, 40), (30, 30, 30)), ('HURTOWNIA', (236, 238, 238), (176, 32, 36)), ('PALIWA', (22, 110, 66), (250, 240, 120)), ('BUDOWA', (238, 180, 40), (40, 40, 44))),
 }
 LAYER = {name: i for i, name in enumerate(SURFACES)}
+# Surfaces to drive or walk on. On the others, such as grass and soil, the taxi is slower.
+PAVINGS = ('Concrete', 'Pavers', 'Setts', 'GridPavers', 'Slabs', 'Asphalt', 'Gravel')
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
 FENCES = 16          # the first cut-outs are fences and rails, which the game thins out differently from leaves
 SINGLE_LEAVES = 20   # from here on they are twigs around a crown, which the game hides when it sees them edge on
