@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BayRowDef, MapDefinition } from './mapData';
+import { markPaved } from './PavedGround';
 
 type Point = [number, number];
 
@@ -141,7 +142,7 @@ export function buildStreetParking(map: MapDefinition): THREE.Group | null {
   const ground = flat.toMesh(true);
   const raised = solid.toMesh(false);
   raised.castShadow = true;
-  group.add(ground, raised);
+  group.add(markPaved(ground), raised);
   return group;
 }
 

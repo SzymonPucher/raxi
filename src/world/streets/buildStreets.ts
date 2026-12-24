@@ -3,7 +3,9 @@ import { SUN_OFFSET } from '../../core/config/graphics';
 import { CG } from '../../physics/collisionGroups';
 import type { PhysicsWorld } from '../../physics/PhysicsWorld';
 import type { WorldView } from '../CityBuilder';
+import layers from '../../assets/mikolow/streetLayers.json';
 import type { HeightMap } from '../HeightMap';
+import type { PavedGround } from '../PavedGround';
 import { BREAKABLE_CENTRE, OwnProps } from '../Props';
 import { Sight } from '../town/Sight';
 import { buildWires } from '../town/buildTown';
@@ -75,6 +77,23 @@ export function buildStreets(assets: StreetAssets, heightMap: HeightMap, physics
       for (const material of Object.values(materials) as THREE.Material[]) material.dispose();
     },
   };
+}
+
+/** Lays the verges, lawns, drives and yards of the modelled streets over the paving that is already there. */
+export function addStreetGround({ meshes, steps }: Pick<StreetPack, 'meshes' | 'steps'>, paved: PavedGround): void {
+  const pavings = new Set(layers.pavings);
+  // Lawns first, because drives and paths lie on them
+  for (const wanted of [false, true]) {
+    for (const { kind, at, split, indices, index, position, colour } of meshes) {
+      if (kind !== 'solid') continue;
+      const x = (i: number) => position[0][index[i]] / steps + at[0];
+      const z = (i: number) => position[2][index[i]] / steps + at[2];
+      for (let i = split; i < indices; i += 3) {
+        if (pavings.has(colour[3][index[i]]) !== wanted) continue;
+        paved.addTriangle(x(i), z(i), x(i + 1), z(i + 1), x(i + 2), z(i + 2), wanted);
+      }
+    }
+  }
 }
 
 interface Piece {

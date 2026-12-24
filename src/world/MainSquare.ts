@@ -13,6 +13,7 @@ import { CG } from '../physics/collisionGroups';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { HeightMap } from './HeightMap';
 import { MapDefinition } from './mapData';
+import { markPaved } from './PavedGround';
 import { planShopfronts } from './Shopfronts';
 
 /** Someone's place on a bench: the middle of the bench at that spot, and the way they face. */
@@ -186,7 +187,7 @@ export function buildMainSquare(map: MapDefinition, physics: PhysicsWorld): Main
         ground.receiveShadow = true;
         // Drawn once everything standing on it is there, so that hidden stones cost nothing (terrain is 1)
         ground.renderOrder = 0.5;
-        group.add(ground);
+        group.add(markPaved(ground));
       }
       continue;
     }

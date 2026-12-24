@@ -59,6 +59,9 @@ python blender/render_power_cards.py disco_ball nitro_tank     # only these
 - What a power does is in `src/powers/powers/`, and what it does in the street is in `src/powers/world/`. `src/vehicle/parts/` puts the parts on the taxi and moves them. The flames, sparks and waves are drawn in code, in `src/fx/`.
 - With `npm run dev` and `?debug` in the address, the panel can give you any power.
 
+### Driving off-road
+On grass, soil and fields the taxi has half its top speed and half its acceleration (`offRoadMult` in `src/core/config/vehicle.ts`), less if only some of its wheels are there. Streets, pavements, squares, car parks, yards and drives count as road. `src/world/PavedGround.ts` reads that off the ground meshes when a map is built, so new paving counts by itself if its mesh goes through `markPaved` or its surface is one of the `PAVINGS` (`blender/mikolow_streets/pictures.py` for Mikołów, `src/world/town/buildTown.ts` for Czernica).
+
 ### People and onewheel riders
 Everyone on foot, on benches and on a onewheel is modelled, rigged and animated in Blender. `blender/build_people.py` builds the 20 people and the board (shapes in `peoplekit.py`, movements in `people_motion.py`) and writes `blender/people.blend` and `src/assets/models/people.glb`:
 ```bash

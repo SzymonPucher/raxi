@@ -464,6 +464,8 @@ export class Game {
       new THREE.Vector3(spawn.x, spawn.y + 0.2, spawn.z),
       spawn.yaw
     );
+    const { paved } = this.city;
+    this.vehicle.isPavedAt = (x, z) => paved.isPaved(x, z);
     this.blood.moveTo(this.map.heightMap);
     this.vehicleVisual = new VehicleVisual(this.vehicle, this.events, this.blood.stains);
     this.scene.add(this.vehicleVisual.root);
