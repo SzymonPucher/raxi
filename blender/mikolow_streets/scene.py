@@ -45,7 +45,7 @@ class Scene:
         self.wires = []           # (street, points)
         self.solids = []          # outlines and lines that stop cars
         self.replaced = []        # areas whose old houses, fences, trees and lamps disappear
-        self.paved = []           # ground that is laid out here whole, so that the game leaves out its roads and sidewalks on it
+        self.repaved = []         # ground that is laid out here whole, so that the game leaves out its roads and sidewalks on it
         self.landmarks = []       # landmarks that are modelled here, so that the game only builds their walls
         self.houses = {}
         self.taken = Places()     # houses, paving, fences
@@ -202,8 +202,8 @@ class Scene:
             'solids': self.solids + [dict(line=[round(v, 2) for v in b[:4]], high=round(b[4], 2)) for b in self.fences.boxes],
             'replaced': [[[round(x, 1), round(z, 1)] for x, z in part.simplify(0.3).exterior.coords[:-1]]
                          for area in self.replaced for part in shapely.get_parts(area) if part.geom_type == 'Polygon'],
-            'paved': [[[round(x, 2), round(z, 2)] for x, z in part.simplify(0.02).exterior.coords[:-1]]
-                      for area in self.paved for part in shapely.get_parts(area) if part.geom_type == 'Polygon' and part.area > 1],
+            'repaved': [[[round(x, 2), round(z, 2)] for x, z in part.simplify(0.02).exterior.coords[:-1]]
+                      for area in self.repaved for part in shapely.get_parts(area) if part.geom_type == 'Polygon' and part.area > 1],
             'landmarks': self.landmarks,
         }))
         bpy.ops.wm.save_as_mainfile(filepath=path, compress=True)

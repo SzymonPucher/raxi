@@ -522,7 +522,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   const { group: terrainGroup, paved } = buildTerrain(
     map,
     physics,
-    streetAssets && createAreaTest(streetAssets.pack.paved)
+    streetAssets && createAreaTest(streetAssets.pack.repaved)
   );
   root.add(terrainGroup);
 

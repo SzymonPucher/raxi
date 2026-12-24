@@ -37,7 +37,7 @@ SURFACES = {
     'DoorWood': 0, 'DoorWhite': 0, 'DoorDark': 0, 'DoorBlock': 0, 'Garage': 0, 'GarageBoards': 0, 'Steel': 0,
     'SignWest': 0, 'SignEast': 0, 'SignTown': 0, 'SignLanes': 0, 'SignTrade': 0, 'SignSmall': 0, 'Poster': 0, 'PosterB': 0,
     'Letters': 0, 'LettersB': 0, 'Pylon': 0, 'LettersC': 0, 'Tower': 0,
-    'Departures': 0, 'Timetable': 0, 'CityLight': 0, 'Townhouses': 0, 'GableMural': 0,
+    'Departures': 0, 'Timetable': 0, 'CityLight': 0, 'GableMural': 0,
 }
 # name: metres covered by one repeat sideways.
 CUTOUTS = {
@@ -56,7 +56,7 @@ WORDS = {
 }
 LAYER = {name: i for i, name in enumerate(SURFACES)}
 # Surfaces to drive or walk on. On the others, such as grass and soil, the taxi is slower.
-PAVINGS = ('Concrete', 'Pavers', 'Setts', 'GridPavers', 'Slabs', 'Asphalt', 'Gravel')
+PAVINGS = ('Concrete', 'Pavers', 'Setts', 'GridPavers', 'Slabs', 'Asphalt', 'Gravel', 'Fields')
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
 FENCES = 16          # the first cut-outs are fences and rails, which the game thins out differently from leaves
 SINGLE_LEAVES = 20   # from here on they are twigs around a crown, which the game hides when it sees them edge on
@@ -380,8 +380,79 @@ def signs():
     return {name: np.asarray(im.resize((BIG, BIG), Image.LANCZOS)).astype(float) for name, im in s.items()}
 
 
+def climber():
+    """The gable of the block of flats beside the roundabout: a mountaineer in a red down suit on a slope of snow.
+    An own drawing after the subject of the mural, without the name that is written on it."""
+    big, k = BIG * 2, BIG * 2 / 1000
+    img = Image.fromarray(np.vstack([vertical((38, 104, 126), (214, 224, 226), big, big // 2), vertical((214, 224, 226), (236, 240, 240), big, big // 2)]).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    ink, red, deep, lit = (38, 36, 48), (178, 40, 44), (124, 24, 36), (208, 72, 62)
+    at = lambda points: [(x * k, y * k) for x, y in points]
+
+    def shape(points, fill, edge=ink, wide=7):
+        d.polygon(at(points), fill=fill)
+        if edge:
+            d.line(at([*points, points[0], points[1]]), fill=edge, width=round(wide * k), joint='curve')
+
+    def stroke(points, colour, wide):
+        d.line(at(points), fill=colour, width=round(wide * k), joint='curve')
+
+    # The mountains, each with its shaded side.
+    shape([(0, 500), (120, 400), (210, 440), (330, 300), (420, 390), (640, 170), (800, 330), (880, 290), (1000, 400), (1000, 1000), (0, 1000)], (228, 234, 238), (150, 164, 178), 4)
+    for points in ([(640, 170), (800, 330), (840, 520), (720, 470), (680, 330)], [(330, 300), (420, 390), (430, 520), (360, 460)], [(880, 290), (1000, 400), (1000, 540), (920, 440)], [(120, 400), (210, 440), (220, 560), (150, 500)]):
+        shape(points, (186, 200, 212), None)
+    shape([(0, 690), (150, 610), (330, 640), (560, 560), (800, 600), (1000, 520), (1000, 1000), (0, 1000)], (246, 248, 248), (168, 180, 192), 4)
+    for points in ([(0, 770), (120, 720), (260, 760), (180, 790), (60, 800)], [(700, 690), (860, 640), (1000, 660), (1000, 700), (850, 690)], [(420, 900), (600, 870), (820, 900), (1000, 850), (1000, 920), (760, 950), (520, 930)], [(0, 900), (140, 880), (300, 930), (120, 950)]):
+        shape(points, (206, 216, 226), None)
+    # The pole, behind the arm that leans on it.
+    stroke([(318, 470), (246, 884)], ink, 15)
+    stroke([(318, 470), (246, 884)], (150, 158, 170), 6)
+    d.ellipse([v * k for v in (224, 822, 292, 846)], fill=ink)
+    # The leg in the back, then the one in front, with yellow boots.
+    shape([(536, 520), (650, 505), (716, 600), (706, 690), (650, 742), (566, 716), (548, 620)], red)
+    shape([(650, 505), (716, 600), (706, 690), (664, 730), (668, 610)], deep, None)
+    shape([(566, 706), (668, 730), (656, 800), (722, 852), (724, 882), (562, 882), (566, 800)], (236, 184, 42))
+    shape([(562, 866), (724, 866), (732, 896), (556, 896)], (40, 38, 46))
+    stroke([(580, 760), (650, 776)], ink, 12)
+    stroke([(576, 806), (654, 820)], ink, 12)
+    shape([(408, 520), (556, 520), (560, 610), (512, 730), (404, 722), (384, 640)], red)
+    shape([(384, 640), (408, 520), (440, 522), (424, 640), (440, 726), (404, 722)], lit, None)
+    stroke([(470, 560), (490, 640), (470, 712)], deep, 9)
+    shape([(398, 708), (506, 722), (488, 800), (500, 890), (318, 890), (326, 852), (392, 806)], (240, 192, 50))
+    shape([(312, 874), (506, 874), (510, 904), (306, 904)], (40, 38, 46))
+    stroke([(400, 762), (492, 772)], ink, 12)
+    stroke([(388, 812), (486, 820)], ink, 12)
+    # The body with its harness.
+    shape([(410, 300), (470, 262), (612, 262), (668, 330), (664, 470), (650, 548), (404, 548), (388, 440)], red)
+    shape([(668, 330), (664, 470), (650, 548), (590, 548), (620, 420), (612, 262)], deep, None)
+    shape([(410, 300), (470, 262), (480, 300), (430, 420), (420, 548), (404, 548), (388, 440)], lit, None)
+    for points in ([(440, 390), (500, 402), (560, 396)], [(430, 460), (510, 476), (600, 462)]):
+        stroke(points, deep, 8)
+    stroke([(478, 268), (500, 420), (486, 520)], ink, 20)
+    stroke([(600, 268), (584, 420), (600, 520)], ink, 20)
+    stroke([(400, 520), (656, 520)], ink, 26)
+    stroke([(520, 524), (548, 640), (640, 560), (660, 524)], (236, 200, 70), 9)
+    # The arm on the pole, and the other one with an ice axe.
+    shape([(414, 296), (452, 340), (424, 420), (372, 500), (300, 470), (332, 386), (372, 316)], red)
+    shape([(414, 296), (372, 316), (332, 386), (300, 470), (326, 480), (368, 392)], lit, None)
+    shape([(296, 452), (378, 486), (366, 552), (318, 566), (276, 530), (278, 486)], (44, 42, 54))
+    stroke([(742, 380), (640, 836)], ink, 22)
+    stroke([(742, 380), (640, 836)], (196, 214, 232), 11)
+    shape([(640, 372), (738, 356), (838, 404), (836, 420), (742, 396), (654, 392)], (170, 190, 210))
+    shape([(640, 300), (700, 340), (764, 430), (742, 520), (678, 510), (668, 440), (630, 390)], red)
+    shape([(700, 340), (764, 430), (742, 520), (712, 516), (716, 430)], deep, None)
+    shape([(672, 494), (756, 500), (754, 562), (700, 582), (664, 548)], (44, 42, 54))
+    # The hood, with goggles that hide the face.
+    shape([(452, 226), (478, 160), (536, 134), (600, 156), (628, 220), (612, 286), (540, 306), (470, 286)], red)
+    shape([(536, 134), (600, 156), (628, 220), (612, 286), (570, 298), (588, 220)], deep, None)
+    shape([(474, 214), (500, 176), (556, 172), (588, 206), (582, 258), (536, 282), (490, 262)], (52, 50, 62))
+    shape([(476, 200), (584, 196), (590, 236), (548, 246), (528, 236), (508, 248), (478, 240)], (232, 128, 40))
+    shape([(484, 206), (530, 204), (504, 234), (484, 232)], (250, 200, 120), None)
+    return img.resize((BIG, BIG), Image.LANCZOS)
+
+
 def station():
-    """What can be read and looked at around the bus station, and the two murals beside it."""
+    """What can be read and looked at around the bus station, and the mural beside it."""
     s, write, r = {}, village.write, np.random.default_rng(800)
 
     # Departure board: the name of the stop above four lines of orange lights.
@@ -431,41 +502,7 @@ def station():
     write(d, (60, 830, BIG - 60, 990), 'W MIKOŁOWIE', (255, 236, 200))
     s['CityLight'] = img
 
-    # Old townhouses drawn in fine lines on the white wall below the station.
-    img = Image.new('RGB', (BIG, BIG), (222, 224, 222))
-    d = ImageDraw.Draw(img)
-    ink, x = (92, 98, 104), 0
-    for k, (w_, h_, roof) in enumerate(((150, 520, 'gable'), (130, 640, 'step'), (170, 470, 'gable'), (110, 800, 'tower'), (160, 560, 'step'), (150, 610, 'gable'), (154, 500, 'step'))):
-        base, top = BIG - 60, BIG - 60 - h_ * 0.78
-        d.rectangle((x, top, x + w_, base), fill=(232, 233, 230), outline=ink, width=8)
-        if roof == 'gable':
-            d.polygon([(x - 8, top), (x + w_ / 2, top - 130), (x + w_ + 8, top)], fill=(206, 208, 206), outline=ink, width=8)
-        elif roof == 'tower':
-            d.polygon([(x, top), (x + w_ / 2, top - 250), (x + w_, top)], fill=(198, 202, 202), outline=ink, width=8)
-        else:
-            for j in range(3):
-                d.rectangle((x + w_ * 0.16 * j, top - 40 * (j + 1), x + w_ * (1 - 0.16 * j), top - 40 * j), fill=(226, 228, 226), outline=ink, width=8)
-        for j in range(int((base - top) // 130)):
-            for i in range(2):
-                wx, wy = x + w_ * (0.2 + 0.38 * i), top + 40 + j * 130
-                d.rectangle((wx, wy, wx + w_ * 0.22, wy + 70), fill=(176, 184, 190), outline=ink, width=6)
-        x += w_
-    d.line((0, BIG - 60, BIG, BIG - 60), fill=ink, width=10)
-    s['Townhouses'] = img
-
-    # The gable of the block of flats opposite the bus station: birds and flowers under a blue sky.
-    img = Image.fromarray(vertical((46, 116, 178), (150, 206, 226), BIG, BIG).astype(np.uint8))
-    d = ImageDraw.Draw(img)
-    for cx, cy, size, tone in ((210, 760, 200, (238, 188, 40)), (560, 640, 250, (206, 46, 48)), (850, 800, 190, (244, 244, 238)), (400, 900, 170, (232, 118, 44))):
-        d.line((cx, cy, cx + 20, BIG), fill=(48, 104, 60), width=26)
-        for j in range(8):
-            a = j * math.pi / 4
-            d.ellipse((cx + math.cos(a) * size * 0.55 - size * 0.32, cy + math.sin(a) * size * 0.55 - size * 0.32, cx + math.cos(a) * size * 0.55 + size * 0.32, cy + math.sin(a) * size * 0.55 + size * 0.32), fill=tone)
-        d.ellipse((cx - size * 0.3, cy - size * 0.3, cx + size * 0.3, cy + size * 0.3), fill=(60, 44, 36))
-    for cx, cy, k in ((250, 260, 1.0), (640, 180, 1.4), (820, 380, 0.9)):
-        d.polygon([(cx - 150 * k, cy - 70 * k), (cx, cy), (cx + 160 * k, cy - 90 * k), (cx + 20 * k, cy + 50 * k)], fill=(246, 246, 242))
-        d.polygon([(cx - 20 * k, cy), (cx + 20 * k, cy + 10), (cx + 60 * k, cy + 90 * k)], fill=(30, 34, 44))
-    s['GableMural'] = img
+    s['GableMural'] = climber()
     return {name: np.asarray(im).astype(float) for name, im in s.items()}
 
 

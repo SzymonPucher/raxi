@@ -87,9 +87,6 @@ def mark_underpass(q):
         _, _, ux, uz = road.at(s)
         for off, ways in ((-1.9, left), (1.9, right)):          # as the driver sees them
             f.arrow(*road.at(s, off * way)[:2], (ux * way, uz * way), ways)
-    x0, z0, *_ = INBOUND.at(4.6, -3.6)
-    x1, z1, *_ = INBOUND.at(5.4, 3.6)
-    f.teeth((x0, z0), (x1, z1), (-1.0, -0.12), 1.5, wide=0.9, long=1.2)
 
 
 def furnish_around(q):
@@ -116,6 +113,9 @@ def furnish_around(q):
         q.park(x, z, turn, rng, kind, tint)
     x, z, ux, uz = OUTBOUND.at(OUTBOUND.locate(-373.0, -172.6)[0], 7.0)
     scene.put('sign_west', x, z, math.atan2(-ux, -uz), 0.8)          # for the drivers who leave the station
+    for k in range(12):          # in front of the old concrete wall beside the last roundabout
+        t = k / 11
+        plant('thicket', -440.4 + 20.4 * t, -206.4 + 17.4 * t, rng.uniform(1.0, 1.35), 0.1, spacing=0.05, crowded=True)
     # The front gardens of Prusa 27 and 29.
     s = WEST.locate(*DOOR)[0]
     for t in (1.6, 2.7, 3.9, 5.0, -7.4, -8.7, -10.2, -11.6, -13.0, -14.6, -16.2, -17.4):

@@ -183,7 +183,7 @@ describe('Map squares of the modelled streets', () => {
     wires: [],
     solids: [],
     replaced: [],
-    paved: [],
+    repaved: [],
     landmarks: [],
     parts: new Map([
       ['car_test', [{ ...panel('paint', 'west', false), tinted: new Uint8Array(4) }]],

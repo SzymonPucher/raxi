@@ -36,7 +36,7 @@ interface Header {
   /** Where the generated scenery has to go. */
   replaced: Array<Array<[number, number]>>;
   /** Where the streets bring the whole surface along, with the roads and sidewalks on it. */
-  paved: Array<Array<[number, number]>>;
+  repaved: Array<Array<[number, number]>>;
   /** Landmarks that the streets draw themselves, by id. The game still builds their walls. */
   landmarks: string[];
 }

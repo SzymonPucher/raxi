@@ -36,14 +36,14 @@ export function bayRowFrame(row: BayRowDef) {
  * Rows of parking bays that open straight onto a street: asphalt bays with painted dividers, a
  * raised kerb round the three closed sides, paving behind them and a parking sign.
  * Purely visual (one mesh for the ground, one for kerbs and signs), like the other car parks.
- * Rows that are part of a modelled street (`isPaved`) are left out.
+ * Rows that are part of a modelled street (`isRepaved`) are left out.
  */
-export function buildStreetParking(map: MapDefinition, isPaved?: (x: number, z: number) => boolean): THREE.Group | null {
+export function buildStreetParking(map: MapDefinition, isRepaved?: (x: number, z: number) => boolean): THREE.Group | null {
   const rows = map.landmarks
     .flatMap((lm) => lm.bayRows ?? [])
     .filter((row) => {
       const { length, at } = bayRowFrame(row);
-      return !isPaved?.(...at(length / 2, row.depth / 2));
+      return !isRepaved?.(...at(length / 2, row.depth / 2));
     });
   if (rows.length === 0) return null;
 

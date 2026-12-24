@@ -579,9 +579,9 @@ function pushUpTri(
  * outward-facing curb fillets, smooth 2-arm bend bridges, shortcut paths, and railway tracks
  * subdivided so every vertex sits flush on `map.heightMap.sample(x, z)`.
  * Adds ZERO physics colliders — the single Terrain HeightMap collider remains the sole ground surface.
- * Roads and sidewalks that lie where `isPaved` says so are left out: the modelled streets bring them along.
+ * Roads, sidewalks and roundabout islands that lie where `isRepaved` says so are left out: the modelled streets bring them along.
  */
-export function buildVectorRoads(map: MapDefinition, isPaved: (x: number, z: number) => boolean = () => false): THREE.Group {
+export function buildVectorRoads(map: MapDefinition, isRepaved: (x: number, z: number) => boolean = () => false): THREE.Group {
   const group = new THREE.Group();
   group.name = 'roads';
   const hm = map.heightMap;
@@ -593,17 +593,17 @@ export function buildVectorRoads(map: MapDefinition, isPaved: (x: number, z: num
 
   const edges = map.graph.edges.filter((e) => {
     const [a, b] = [map.graph.getNode(e.from), map.graph.getNode(e.to)];
-    return !a || !b || !isPaved((a.x + b.x) / 2, (a.z + b.z) / 2);
+    return !a || !b || !isRepaved((a.x + b.x) / 2, (a.z + b.z) / 2);
   });
   /** Leaves out the triangles that lie entirely where the ground is paved already: sidewalks beside roads that stay. */
-  const withoutPaved = (indices: number[], positions: number[]): number[] => {
+  const withoutRepaved = (indices: number[], positions: number[]): number[] => {
     const kept: number[] = [];
     for (let i = 0; i < indices.length; i += 3) {
       const corners = [indices[i], indices[i + 1], indices[i + 2]];
       const x = corners.reduce((sum, c) => sum + positions[c * 3], 0) / 3;
       const z = corners.reduce((sum, c) => sum + positions[c * 3 + 2], 0) / 3;
       // The corners themselves often lie right on the edge of the paving, so the test looks a little further inside.
-      const isCovered = isPaved(x, z) && corners.every((c) => isPaved(x + (positions[c * 3] - x) * 0.85, z + (positions[c * 3 + 2] - z) * 0.85));
+      const isCovered = isRepaved(x, z) && corners.every((c) => isRepaved(x + (positions[c * 3] - x) * 0.85, z + (positions[c * 3 + 2] - z) * 0.85));
       if (!isCovered) kept.push(...corners);
     }
     return kept;
@@ -1536,7 +1536,7 @@ export function buildVectorRoads(map: MapDefinition, isPaved: (x: number, z: num
       }
     }
 
-    if (worn) continue;
+    if (worn || isRepaved(cx, cz)) continue;
 
     // Central island: outer granite curb + brick/cobble apron + lush green lawn center
     const islandCenterIdx = islandPos.length / 3;
@@ -2253,7 +2253,7 @@ export function buildVectorRoads(map: MapDefinition, isPaved: (x: number, z: num
   roadGeo.setAttribute('aRoadData', new THREE.Float32BufferAttribute(roadData, 4));
   roadGeo.setAttribute('aRoadFlags', new THREE.Float32BufferAttribute(roadFlags, 3));
   roadGeo.setAttribute('aRoadStyle', new THREE.Float32BufferAttribute(roadStyle, 4));
-  roadGeo.setIndex(withoutPaved(indices, positions));
+  roadGeo.setIndex(withoutRepaved(indices, positions));
   roadGeo.computeVertexNormals();
 
   const roadMesh = new THREE.Mesh(roadGeo, createVectorRoadMaterial());
@@ -2297,7 +2297,7 @@ export function buildVectorRoads(map: MapDefinition, isPaved: (x: number, z: num
     const filletGeo = new THREE.BufferGeometry();
     filletGeo.setAttribute('position', new THREE.Float32BufferAttribute(filletPos, 3));
     filletGeo.setAttribute('aFilletStyle', new THREE.Float32BufferAttribute(filletStyle, 4));
-    filletGeo.setIndex(withoutPaved(filletIdx, filletPos));
+    filletGeo.setIndex(withoutRepaved(filletIdx, filletPos));
     filletGeo.computeVertexNormals();
     const filletMesh = new THREE.Mesh(filletGeo, createSidewalkFilletMaterial());
     filletMesh.name = 'intersectionFillets';

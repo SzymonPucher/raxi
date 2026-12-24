@@ -7,7 +7,7 @@ import math
 import random
 
 import letters
-from kit import ROUND, SQUARE, back, body, hull, kit, plate, pole, sign_post, small, trunk, twigs
+from kit import ROUND, SQUARE, YIELD, back, body, hull, kit, plate, pole, sign_post, small, trunk, twigs
 from mesh import linear, scale, unit
 
 STEEL = '3b4149'          # the dark grey of everything the city put up around the bus station
@@ -330,6 +330,27 @@ def sign_taxi(m):
 @small
 def sign_taxi_end(m):
     taxi_plate(m, True)
+
+
+@kit
+@small
+def sign_rondo(m):
+    """Give way, and a roundabout: a yellow triangle above a blue disc with three arrows that chase each other."""
+    sign_post(m, 3.2)
+    back(m, 2.9, YIELD)
+    plate(m, 2.9, YIELD, 'c22a2e')
+    plate(m, 2.91, YIELD, 'f0c62e', 0.05, 0.72)
+    back(m, 2.16, ROUND)
+    plate(m, 2.16, ROUND, 'eef0ee')
+    plate(m, 2.16, ROUND, '1f5fae', 0.05, 0.93)
+    with m.seen('near'):
+        m.paint('Plain', 'f4f4f0')
+        at = lambda a, r: (math.cos(a) * r, 2.16 + math.sin(a) * r, 0.055)
+        for k in range(3):
+            a = [k * 2.0944 + 0.52 * j for j in range(4)]
+            for a0, a1 in zip(a, a[1:3]):
+                m.quad(at(a0, 0.13), at(a0, 0.2), at(a1, 0.2), at(a1, 0.13))
+            m.face([at(a[2], 0.075), at(a[2], 0.255), at(a[3], 0.17)])
 
 
 @kit
