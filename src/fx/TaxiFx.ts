@@ -99,6 +99,9 @@ export class TaxiFx {
     for (const ribbon of this.ribbons()) ribbon.clear();
     this.wait.clear();
     this.floor.mesh.visible = false;
+    this.party = 0;
+    this.styleGlow = 0;
+    this.wrapped = false;
     this.wasBig = false;
   }
 
@@ -212,7 +215,7 @@ export class TaxiFx {
   }
 
   private sparkle(dt: number): void {
-    const { powers, sense, shift, vehicle, visual, fx } = this.host;
+    const { powers, shift, vehicle, visual, fx } = this.host;
     const { velocity } = vehicle;
 
     const level = powers.getCounter('flint_tires');
@@ -301,7 +304,7 @@ export class TaxiFx {
     }
     this.wrapped = wrapped;
 
-    if (powers.has('tesla_coil') && sense.speedKmh >= 0 && powers.getCounter('tesla_coil') > 3 && this.every('coil', 0.16, dt)) {
+    if (powers.has('tesla_coil') && powers.getCounter('tesla_coil') > 3 && this.every('coil', 0.16, dt)) {
       if (visual.partPosition('tesla_coil', 'charge', this.at)) {
         const angle = Math.random() * Math.PI * 2;
         this.to.set(this.at.x + Math.cos(angle) * 0.7, this.at.y + (Math.random() - 0.3) * 0.5, this.at.z + Math.sin(angle) * 0.7);

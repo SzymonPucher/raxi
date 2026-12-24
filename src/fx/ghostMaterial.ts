@@ -7,7 +7,7 @@ export type GhostMaterial = ReturnType<typeof createGhostMaterial>;
  * The taxi as a ghost: next to nothing where you look straight at a surface, a bright rim where it
  * turns away, and bands of light that drift upwards. Works for plain and for skinned meshes.
  */
-export function createGhostMaterial(strength = 1) {
+export function createGhostMaterial() {
   const material = effectMaterial({
     vertex: /* glsl */ `
       #include <common>
@@ -41,7 +41,7 @@ export function createGhostMaterial(strength = 1) {
         return vec4(c, (0.12 + mist * 0.2 + rim * 0.75 + bands * 0.13) * strength);
       }`,
     glow: 0.4,
-    uniforms: { time: { value: 0 }, strength: { value: strength } },
+    uniforms: { time: { value: 0 }, strength: { value: 1 } },
   });
   // Hides its own far side, so that the outline stays readable
   material.depthWrite = true;

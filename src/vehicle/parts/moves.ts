@@ -623,8 +623,9 @@ export const MOVES: Record<string, Move> = {
   },
 
   snooze_button(rig, now) {
-    const on = isOn(now, 'snooze_button');
-    const age = on ? 5 - (now.powers.getSlot('snooze_button')?.activeRemaining ?? 0) : 99;
+    const slot = now.powers.getSlot('snooze_button');
+    const on = slot?.isActive ?? false;
+    const age = slot && on ? (slot.def.active?.duration ?? 0) - slot.activeRemaining : 99;
     const clock = rig.at('clock');
     const hands = rig.at('hands');
     clock.rotation.z = tremble(age, 1.1, 16) * 0.4;

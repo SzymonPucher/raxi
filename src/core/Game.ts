@@ -147,7 +147,7 @@ export class Game {
   /** Seconds left of a push from a power other than nitro */
   private surgeTimer = 0;
   private clockStopped = false;
-  private sense: PowerSense = { ...IDLE_SENSE };
+  private readonly sense: PowerSense = { ...IDLE_SENSE };
 
   // Draft & shop UI state
   private currentDraftOffer: DraftOffer | null = null;
@@ -678,7 +678,7 @@ export class Game {
     this.city.setRoadWorksVisible([]);
 
     this.stopPowerEffects();
-    this.sense = { ...IDLE_SENSE };
+    Object.assign(this.sense, IDLE_SENSE);
     this.draftCountThisShift = 0;
     this.draftRerollsRemaining = Math.round(this.stats.get('draft.rerolls'));
     this.draftOnlyRare = false;

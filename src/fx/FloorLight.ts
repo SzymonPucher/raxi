@@ -74,9 +74,9 @@ export class FloorLight {
               float a = (turn + time * (mod(ring, 2.0) < 0.5 ? 0.045 : -0.06)) * dots;
               vec2 cell = vec2((fract(a) - 0.5) * reach * 6.28318 / dots, (fract(r) - 0.5) * 1.15);
               float id = hash(vec2(mod(floor(a), dots), ring + 3.0));
-              float dot = smoothstep(0.34, 0.16, length(cell * vec2(1.0, 1.15)));
+              float spot = smoothstep(0.34, 0.16, length(cell * vec2(1.0, 1.15)));
               float blink = 0.45 + 0.55 * sin(time * (2.0 + id * 3.0) + id * 40.0);
-              light += mix(hue(id + time * 0.05), vec3(1.0), 0.06) * dot * blink * disco * step(1.0, ring);
+              light += mix(hue(id + time * 0.05), vec3(1.0), 0.06) * spot * blink * disco * step(1.0, ring);
             }
             light += vec3(0.12, 0.3, 1.0) * siren * 1.6 / (1.0 + reach * reach * 0.16);
             float edge = smoothstep(${REACH.toFixed(1)}, ${(REACH * 0.55).toFixed(1)}, reach);

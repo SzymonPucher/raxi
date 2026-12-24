@@ -6,6 +6,7 @@ export class AbilityFace {
   private powerId: string | null | undefined;
   private rarity = 'rarity-common';
   private seconds = '';
+  private clock = '';
   private label!: HTMLElement;
 
   constructor(
@@ -23,7 +24,8 @@ export class AbilityFace {
     const wait = slot.isActive ? 0 : Math.min(1, slot.cooldownRemaining / cooldown);
     const state = slot.isActive ? 'running' : wait > 0 ? 'waiting' : 'ready';
     if (this.host.dataset.state !== state) this.host.dataset.state = state;
-    this.host.style.setProperty('--wait', `${Math.round(wait * 100)}%`);
+    const clock = `${Math.round(wait * 100)}%`;
+    if (clock !== this.clock) this.host.style.setProperty('--wait', (this.clock = clock));
     const seconds =
       state === 'running'
         ? `${slot.activeRemaining.toFixed(1)}s`
