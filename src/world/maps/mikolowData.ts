@@ -2864,6 +2864,11 @@ const MIKOLOW_RAIL_LINES: readonly RailLineDef[] = [
   { points: [[-416.6, -185.2], [-491.8, -126.2], [-610.2, -66.7], [-416.6, -185.2], [-387.6, -212.9], [-318.6, -312.4], [-221.3, -493.1]] },
 ];
 
+/** The line passes over ul. Cieszyńska. Its embankment and the bridge are modelled with the street, see blender/mikolow_streets. */
+const MIKOLOW_RAISED_RAILS: ReadonlyArray<ReadonlyArray<[number, number, number]>> = [
+  [[-159.4, 26.0, -832.8], [-157.4, 25.75, -841.6], [-147.4, 25.75, -886.2], [-100.6, 25.75, -999], [-81, 24.6, -1046.4], [-66, 22.7, -1082.5], [-21.2, 18.3, -1158]],
+];
+
 const MIKOLOW_LANDMARKS: readonly LandmarkDef[] = [
   { id: "ratusz_rynek", name: "Ratusz na Rynku", district: "downtown", x: -6.4, z: 145.6, footprintW: 34, footprintD: 28, height: 22, color: 0xe6cda6, accentColor: 0x9c422c, style: "townhall", curbX: 6, curbZ: 122.3 },
   { id: "bazylika_wojciecha", name: "Bazylika św. Wojciecha", district: "downtown", x: 358, z: 152, footprintW: 48, footprintD: 32, height: 46, color: 0xa44532, accentColor: 0x3b444b, style: "basilica", curbX: 331.4, curbZ: 136.3 },
@@ -6486,6 +6491,20 @@ const COVER_SAMPLES = 6;
 /** A building is dropped once a landmark covers at least this share of its footprint. */
 const MAX_LANDMARK_COVER = 0.25;
 
+/** Where a road crosses another one without a junction, its pavement leads over that road. Nobody should wait there. */
+function liesOnAnotherRoad(graph: RoadGraph, own: Pick<RoadEdge, 'id'>, x: number, z: number): boolean {
+  return graph.edges.some((other) => {
+    if (other.id === own.id || other.isShortcut) return false;
+    const a = graph.getNode(other.from);
+    const b = graph.getNode(other.to);
+    if (!a || !b) return false;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < other.width / 2 - 0.3;
+  });
+}
+
 /**
  * Real-world geospatial map of Mikołów, Poland centered on Rynek (50.1704°N, 18.9039°E).
  * Built on ONE unified EU-DEM 25m HeightMap with OSM roads, sidewalks, rail corridor,
@@ -6911,6 +6930,7 @@ export function createMikolowMapDefinition(): MapDefinition {
 
       const spotX = Number(sx.toFixed(2));
       const spotZ = Number(sz.toFixed(2));
+      if (liesOnAnotherRoad(graph, e, spotX, spotZ)) continue;
       const sy = heightMap.sample(spotX, spotZ);
       sidewalkSpots.push({
         x: spotX,
@@ -6937,6 +6957,7 @@ export function createMikolowMapDefinition(): MapDefinition {
     greenZones,
     railLines,
     railwayBridges: MIKOLOW_RAILWAY_BRIDGES.map((b) => ({ ...b })),
+    raisedRails: MIKOLOW_RAISED_RAILS.map((stretch) => [...stretch]),
     customBuildings,
     fences,
     pedestrianZone: MIKOLOW_PEDESTRIAN_ZONE,

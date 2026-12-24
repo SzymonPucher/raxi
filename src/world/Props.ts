@@ -21,6 +21,8 @@ interface BreakableProp {
 
 /** Height of a breakable prop's centre above the ground. */
 export const BREAKABLE_CENTRE = 0.55;
+/** How far away breakable props are drawn, at the draw distance of the medium preset. */
+const BREAKABLE_RANGE = 170;
 
 /** Loose things supplied by the map. Their geometry is centred, standing BREAKABLE_CENTRE above the ground. */
 export interface OwnProps {
@@ -84,15 +86,16 @@ export class PropsManager {
   private readonly breakables: BreakableProp[] = [];
   private readonly breakableById = new Map<number, BreakableProp>();
 
-  /** With `own` props the map brings its own trees and lamps, and these are the only loose things. */
-  constructor(map: MapDefinition, physics: PhysicsWorld, own?: OwnProps) {
-    if (own) {
-      for (const { geometry, x, z, yaw } of own.items) {
-        const mesh = new THREE.Mesh(geometry, own.material);
-        this.addBreakable('bin', mesh, x, map.heightMap.sample(x, z), z, physics, yaw);
-      }
-      return;
+  /**
+   * With `own` props the map brings its own trees and lamps, and these are the only loose things. If only some of its
+   * streets are modelled, `isReplaced` tells where; everywhere else trees, lamps and loose things are generated.
+   */
+  constructor(map: MapDefinition, physics: PhysicsWorld, own?: OwnProps, private readonly isReplaced?: (x: number, z: number) => boolean) {
+    for (const { geometry, x, z, yaw } of own?.items ?? []) {
+      const mesh = new THREE.Mesh(geometry, own!.material);
+      this.addBreakable('bin', mesh, x, map.heightMap.sample(x, z), z, physics, yaw);
     }
+    if (own && !isReplaced) return;
     const rng = new Rng(201207);
     this.buildInstancedTreesAndLamps(map, rng);
     this.buildBreakableProps(map, physics, rng);
@@ -434,11 +437,13 @@ export class PropsManager {
     }
 
     // 3. Render all trees in just 3 InstancedMeshes (trunks + deciduous crowns + conifer crowns = 3 draw calls!)
+    //    Trees in modelled streets are left out, but still take their random numbers so that all others stay the same.
+    const stays = (t: TreePlacement) => !this.isReplaced?.(t.x, t.z);
     if (trees.length > 0) {
       const trunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 3.0, 6);
       trunkGeo.translate(0, 1.3, 0); // Slight -0.2m root embed on hills
       const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4b3e });
-      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
+      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.filter(stays).length);
       trunks.frustumCulled = false;
 
       const deciduousTrees = trees.filter((t) => t.kind === 'deciduous');
@@ -447,13 +452,14 @@ export class PropsManager {
       const dummy = new THREE.Object3D();
       const color = new THREE.Color();
 
-      for (let i = 0; i < trees.length; i++) {
-        const t = trees[i];
-        dummy.position.set(t.x, t.y, t.z);
+      let placed = 0;
+      for (const t of trees) {
         dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+        if (!stays(t)) continue;
+        dummy.position.set(t.x, t.y, t.z);
         dummy.scale.setScalar(t.scale);
         dummy.updateMatrix();
-        trunks.setMatrixAt(i, dummy.matrix);
+        trunks.setMatrixAt(placed++, dummy.matrix);
       }
       trunks.instanceMatrix.needsUpdate = true;
       this.group.add(trunks);
@@ -463,18 +469,19 @@ export class PropsManager {
         decGeo.scale(1.06, 0.9, 1.06);
         decGeo.translate(0, 4.7, 0);
         const decMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-        const decMesh = new THREE.InstancedMesh(decGeo, decMat, deciduousTrees.length);
+        const decMesh = new THREE.InstancedMesh(decGeo, decMat, deciduousTrees.filter(stays).length);
         decMesh.frustumCulled = false;
         decMesh.castShadow = true;
-        for (let i = 0; i < deciduousTrees.length; i++) {
-          const t = deciduousTrees[i];
-          dummy.position.set(t.x, t.y, t.z);
+        placed = 0;
+        for (const t of deciduousTrees) {
           dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+          if (!stays(t)) continue;
+          dummy.position.set(t.x, t.y, t.z);
           dummy.scale.setScalar(t.scale);
           dummy.updateMatrix();
-          decMesh.setMatrixAt(i, dummy.matrix);
+          decMesh.setMatrixAt(placed, dummy.matrix);
           color.setHex(t.tint);
-          decMesh.setColorAt(i, color);
+          decMesh.setColorAt(placed++, color);
         }
         decMesh.instanceMatrix.needsUpdate = true;
         if (decMesh.instanceColor) decMesh.instanceColor.needsUpdate = true;
@@ -485,18 +492,19 @@ export class PropsManager {
         const conGeo = new THREE.ConeGeometry(2.15, 5.8, 7);
         conGeo.translate(0, 5.0, 0);
         const conMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-        const conMesh = new THREE.InstancedMesh(conGeo, conMat, coniferTrees.length);
+        const conMesh = new THREE.InstancedMesh(conGeo, conMat, coniferTrees.filter(stays).length);
         conMesh.frustumCulled = false;
         conMesh.castShadow = true;
-        for (let i = 0; i < coniferTrees.length; i++) {
-          const t = coniferTrees[i];
-          dummy.position.set(t.x, t.y, t.z);
+        placed = 0;
+        for (const t of coniferTrees) {
           dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+          if (!stays(t)) continue;
+          dummy.position.set(t.x, t.y, t.z);
           dummy.scale.setScalar(t.scale);
           dummy.updateMatrix();
-          conMesh.setMatrixAt(i, dummy.matrix);
+          conMesh.setMatrixAt(placed, dummy.matrix);
           color.setHex(t.tint);
-          conMesh.setColorAt(i, color);
+          conMesh.setColorAt(placed++, color);
         }
         conMesh.instanceMatrix.needsUpdate = true;
         if (conMesh.instanceColor) conMesh.instanceColor.needsUpdate = true;
@@ -535,6 +543,7 @@ export class PropsManager {
         if (map.garages.some((g) => (g.x - lx) ** 2 + (g.z - lz) ** 2 < 16 * 16)) continue;
         // Aim lamp arm inward toward the roadway
         const lampYaw = side > 0 ? yaw + Math.PI : yaw;
+        if (this.isReplaced?.(lx, lz)) continue;
         lampPositions.push({ x: lx, y: map.heightMap.sample(lx, lz), z: lz, yaw: lampYaw });
       }
     }
@@ -587,13 +596,13 @@ export class PropsManager {
     for (const s of spots) {
       if (s.landmarkId) continue;
       const kinds: BreakableProp['kind'][] = ['hydrant', 'cone', 'stand'];
-      const kind = kinds[id % kinds.length];
+      const kind = kinds[id++ % kinds.length];
+      if (this.isReplaced?.(s.x, s.z)) continue;
       const mesh = new THREE.Mesh(
         kind === 'hydrant' ? hydrantGeo : kind === 'cone' ? coneGeo : standGeo,
         kind === 'hydrant' ? hydrantMat : kind === 'cone' ? coneMat : standMat
       );
       this.addBreakable(kind, mesh, s.x, map.heightMap.sample(s.x, s.z), s.z, physics);
-      id++;
     }
   }
 
@@ -646,6 +655,12 @@ export class PropsManager {
     };
     this.breakables.push(prop);
     this.breakableById.set(id, prop);
+  }
+
+  /** Things as small as these are only drawn nearby. */
+  updateVisibility(x: number, z: number, drawDistance: number): void {
+    const reach = (BREAKABLE_RANGE * drawDistance) / 620;
+    for (const { mesh } of this.breakables) mesh.visible = Math.hypot(mesh.position.x - x, mesh.position.z - z) < reach;
   }
 
   /** Called when player hits a breakable prop. Returns true if first smash (award style). */

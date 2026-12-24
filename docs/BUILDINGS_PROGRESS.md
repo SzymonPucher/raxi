@@ -68,6 +68,10 @@ ul. Pszczyńska · Rynek & ul. Jana Pawła II · ul. Stefana Okrzei · ul. Świ�
 Filler houses that overlap those Street View buildings are removed
 by `overlapsStreetViewBuilding` in `src/world/maps/streets/`.
 
+Since December 2026, ul. Stolarska, Dąbrowskiego, Okrzei, Krótka, Kwietna, Cieszyńska and Beskidzka
+are modelled in Blender instead (`blender/mikolow_streets/`, see the README). Profiles for their houses
+only show where the models are not loaded, as in tests.
+
 ## Second pass (Dec 2026): all remaining streets
 
 83 more streets, grouped into map views around where the game places their houses. Highlights:

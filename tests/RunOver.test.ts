@@ -13,6 +13,7 @@ import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { StatSystem } from '../src/powers/StatSystem';
 import { Blow, Casualties, Casualty } from '../src/traffic/Casualties';
 import { PedestriansManager } from '../src/traffic/Pedestrians';
+import { PERSON_RADIUS, taxiTouches } from '../src/traffic/taxiFootprint';
 import { TrafficLights } from '../src/traffic/TrafficLights';
 import { TrafficManager, computeCarLaneOffset } from '../src/traffic/TrafficManager';
 import { ArcadeVehicle } from '../src/vehicle/ArcadeVehicle';
@@ -304,6 +305,70 @@ describe('People who are run over', () => {
   });
 });
 
+describe('People and a taxi with powers', () => {
+  it('goes over them on monster wheels, which are wide', () => {
+    for (const side of [0.2, 1.2]) {
+      const road = new Road();
+      road.vehicle.setMonster(true);
+      const casualty = road.hit(50, 'manShirt', side);
+      const start = casualty.limp.now[2];
+      let top = 0;
+      road.step(240, () => {
+        top = Math.max(top, ...heights(casualty));
+      });
+      // Nobody ends up on the bonnet, which is out of reach
+      expect(top, `${side}`).toBeLessThan(2.1);
+      expect(road.vehicle.currPosition.z, `${side}`).toBeLessThan(casualty.limp.now[2] - 10);
+      expect(Math.abs(start - casualty.limp.now[2]), `${side}`).toBeLessThan(12);
+      if (side > 1) expect(road.blows.some((blow) => blow.by === 'wheel')).toBe(true);
+      road.dispose();
+    }
+  });
+
+  it('is longer with a plough or a pad on its nose, and wider on monster wheels', () => {
+    const taxi = {
+      currPosition: new THREE.Vector3(),
+      forwardDir: new THREE.Vector3(0, 0, -1),
+      velocity: new THREE.Vector3(),
+    };
+    const reach = (x: number, z: number, powers: Partial<ArcadeVehicle>) => {
+      let metres = 0;
+      while (taxiTouches({ ...taxi, ...powers }, x * metres, z * metres, PERSON_RADIUS, 0)) metres += 0.01;
+      return metres - PERSON_RADIUS;
+    };
+    const ahead = (powers: Partial<ArcadeVehicle>) => reach(0, -1, powers);
+    expect(ahead({})).toBeCloseTo(2.43, 1);
+    expect(ahead({ hasPaddedBumper: true })).toBeCloseTo(2.73, 1);
+    expect(ahead({ hasBulldozer: true })).toBeCloseTo(2.98, 1);
+    expect(reach(0, 1, { hasBulldozer: true })).toBeCloseTo(2.43, 1);
+    expect(reach(1, 0, {})).toBeCloseTo(0.93, 1);
+    expect(reach(1, 0, { isMonster: true })).toBeCloseTo(1.37, 1);
+  });
+
+  it('hits them with the plough before its bumper gets there', () => {
+    const firstBlow = (powers: Partial<ArcadeVehicle>) => {
+      const road = new Road();
+      Object.assign(road.vehicle, powers);
+      const person = road.crowd.add('manShirt', 'walk')!;
+      person.position.set(0.2, 0, -4.5);
+      road.crowd.update(0, 0, 0);
+      road.drive(40);
+      road.casualties.knockDown(person, new THREE.Vector3());
+      let ahead = 0;
+      road.step(60, () => {
+        const blow = road.blows.find(({ by }) => by === 'taxi');
+        if (blow && !ahead) ahead = road.vehicle.currPosition.z - blow.at.z;
+      });
+      road.dispose();
+      return ahead;
+    };
+    const bare = firstBlow({});
+    expect(bare).toBeGreaterThan(1.8);
+    expect(firstBlow({ hasBulldozer: true })).toBeGreaterThan(bare + 0.3);
+    expect(firstBlow({ hasPaddedBumper: true })).toBeGreaterThan(bare + 0.1);
+  });
+});
+
 describe('Blood', () => {
   /** How many stains lie on the ground. */
   const stains = (blood: Blood) => {
@@ -454,6 +519,64 @@ describe('Bystanders and traffic', () => {
       expect(gap, `${beside}: too close`).toBeGreaterThan(0.6);
       physics.dispose();
     }
+  });
+
+  it('minds the person on the road more than the horn, but pulls over for a siren', () => {
+    const { graph, heightMap } = map;
+    const edge = graph.edges.find((e) => !e.isShortcut && !e.isOneWay && e.roadType === 'street' && e.length >= 90)!;
+    const from = graph.getNode(edge.from)!;
+    const to = graph.getNode(edge.to)!;
+    const length = Math.hypot(to.x - from.x, to.z - from.z);
+    const dirX = (to.x - from.x) / length;
+    const dirZ = (to.z - from.z) / length;
+    const lane = computeCarLaneOffset(edge, 0);
+    const at = (along: number, right: number) => ({
+      x: from.x + dirX * along - dirZ * right,
+      z: from.z + dirZ * along + dirX * right,
+    });
+    const physics = new PhysicsWorld();
+    const traffic = new TrafficManager(map, physics, new TrafficLights(map));
+    const car = traffic.cars[0];
+    const start = at(18, lane);
+    const y = heightMap.sample(start.x, start.z) + car.spec.h * 0.5 + 0.04;
+    car.spawnOnEdge(edge, true, 18, lane, start.x, y, start.z, Math.atan2(-dirX, -dirZ));
+    // On the right of the lane, so that the car goes round them on the left
+    const person = at(50, lane + 0.6);
+    traffic.peopleLying = [person];
+    const far = at(length / 2, 60);
+    const player = taxi(far.x, far.z, 0);
+    const drive = (seconds: number, eachStep?: () => void) => {
+      for (let i = 0; i < seconds * 60; i++) {
+        traffic.update(DT, player, 0, new Rng(i), false);
+        eachStep?.();
+      }
+    };
+    for (let i = 0; i < 600 && car.swerveOffset > -0.3; i++) drive(DT);
+    expect(car.swerveOffset).toBeLessThan(-0.25);
+
+    // Right behind it, the horn would send it to the right, into the person
+    const behind = at((car.x - from.x) * dirX + (car.z - from.z) * dirZ - 10, lane);
+    traffic.reactToHorn(behind.x, behind.z, dirX, dirZ, true);
+    drive(0.5);
+    expect(car.swerveOffset).toBeLessThan(-0.25);
+
+    traffic.sirenRadius = 90;
+    drive(2);
+    expect(car.speed).toBe(0);
+    const stoppedAt = { x: car.x, z: car.z };
+    drive(1);
+    expect(Math.hypot(car.x - stoppedAt.x, car.z - stoppedAt.z)).toBeLessThan(0.05);
+
+    traffic.sirenRadius = 0;
+    let gap = Infinity;
+    drive(16, () => {
+      const along = (person.x - car.x) * dirX + (person.z - car.z) * dirZ;
+      const right = (person.z - car.z) * dirX - (person.x - car.x) * dirZ;
+      if (car.active && Math.abs(along) < car.spec.l / 2) gap = Math.min(gap, Math.abs(right) - car.spec.w / 2);
+    });
+    expect(gap, 'never got past them').toBeLessThan(Infinity);
+    expect(gap, 'too close').toBeGreaterThan(0.6);
+    physics.dispose();
   });
 });
 

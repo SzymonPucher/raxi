@@ -92,7 +92,7 @@ async function fetchBuffer(url: string): Promise<ArrayBuffer> {
 }
 
 /** Fetches a gzipped file. Some servers unpack such files on their own, so look before unpacking. */
-async function fetchUnpacked(url: string): Promise<ArrayBuffer> {
+export async function fetchUnpacked(url: string): Promise<ArrayBuffer> {
   const packed = await fetchBuffer(url);
   const [a, b] = new Uint8Array(packed, 0, 2);
   if (a !== 0x1f || b !== 0x8b) return packed;
@@ -101,7 +101,7 @@ async function fetchUnpacked(url: string): Promise<ArrayBuffer> {
   return new Response(stream).arrayBuffer();
 }
 
-async function loadPixels(url: string): Promise<ImageData> {
+export async function loadPixels(url: string): Promise<ImageData> {
   const image = await new THREE.ImageLoader().loadAsync(url);
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
@@ -112,7 +112,7 @@ async function loadPixels(url: string): Promise<ImageData> {
   return context.getImageData(0, 0, image.width, image.height);
 }
 
-function arrayTexture(data: Uint8Array<ArrayBuffer>, size: number, layers: number, anisotropy: number): THREE.DataArrayTexture {
+export function arrayTexture(data: Uint8Array<ArrayBuffer>, size: number, layers: number, anisotropy: number): THREE.DataArrayTexture {
   const texture = new THREE.DataArrayTexture(data, size, size, layers);
   texture.format = THREE.RGBAFormat;
   texture.colorSpace = THREE.SRGBColorSpace;

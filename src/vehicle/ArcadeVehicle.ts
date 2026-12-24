@@ -143,6 +143,7 @@ export class ArcadeVehicle {
   public rollProgress = 0;
   public hasRollCage = false;
   public hasBulldozer = false;
+  public hasPaddedBumper = false;
   /** How far the wheels are lifted at a place by what lies on the ground there. */
   public liftAt: (x: number, z: number) => number = () => 0;
 

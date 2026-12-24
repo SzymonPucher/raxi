@@ -12,15 +12,16 @@ import { WORLD_WHEEL_RAY_FILTER } from '../src/physics/collisionGroups';
 import { PowerManager } from '../src/powers/PowerManager';
 import { StatSystem } from '../src/powers/StatSystem';
 import { PowerWorld } from '../src/powers/world/PowerWorld';
-import { RouteLine } from '../src/powers/world/RouteLine';
+import { RouteLine, laneOffset } from '../src/powers/world/RouteLine';
 import { TrafficCar } from '../src/traffic/TrafficCar';
 import { TrafficLights } from '../src/traffic/TrafficLights';
-import { TrafficManager } from '../src/traffic/TrafficManager';
+import { TrafficManager, computeCarLaneOffset } from '../src/traffic/TrafficManager';
 import { ArcadeVehicle, BARREL_ROLL_TIME } from '../src/vehicle/ArcadeVehicle';
 import { registerPowerModels } from '../src/vehicle/PowerModels';
 import { VehicleStats } from '../src/vehicle/VehicleStats';
 import { HeightMap } from '../src/world/HeightMap';
 import { MapDefinition, createMapDefinition } from '../src/world/mapData';
+import { RoadEdge } from '../src/world/RoadGraph';
 import { makeMockCtx } from './helpers/powerCtx';
 
 const STEP = 1 / 60;
@@ -460,6 +461,19 @@ describe('RouteLine', () => {
     expect(line.at(10)).toMatchObject({ x: 10, z: 0, dirX: 1, dirZ: 0 });
     expect(line.at(50)).toMatchObject({ x: 30, z: 20, dirX: 0, dirZ: 1 });
     expect(line.at(500)).toMatchObject({ x: 30, z: 40 });
+  });
+
+  it('keeps to the lane of the other cars, also on main roads with two lanes one way', () => {
+    const offsetOn = (edge: Partial<RoadEdge>) => {
+      const road = { edge: { lanesPerDir: 1, roadType: 'street', ...edge }, halfWidth: edge.width! / 2 };
+      return laneOffset({ graph: { projectPoint: () => road } } as unknown as MapDefinition, { x: 0, z: 0, dirX: 0, dirZ: -1 });
+    };
+    expect(offsetOn({ width: 8 })).toBe(2);
+    expect(offsetOn({ width: 6, isOneWay: true })).toBe(0);
+    const mainRoad = { width: 10, lanesPerDir: 1, isOneWay: true, roadType: 'avenue' as const };
+    expect(offsetOn(mainRoad)).toBeCloseTo(computeCarLaneOffset(mainRoad, 0));
+    expect(offsetOn(mainRoad)).toBeGreaterThan(1.5);
+    expect(offsetOn({ width: 6, isShortcut: true })).toBe(0);
   });
 
   it('knows how far along a point beside it is', () => {

@@ -1,3 +1,4 @@
+import { computeCarLaneOffset } from '../../traffic/TrafficManager';
 import { MapDefinition } from '../../world/mapData';
 
 /** A place on the way and the direction of travel there. */
@@ -117,6 +118,7 @@ export function lineStraightOn(
 /** How far to the right of the middle of the road the taxi's own lane runs at this place. */
 export function laneOffset(map: MapDefinition, p: WayPoint): number {
   const road = map.graph.projectPoint(p.x, p.z, p.dirX, p.dirZ, 12);
-  if (!road || road.edge.isOneWay || road.edge.isShortcut) return 0;
-  return road.halfWidth * 0.5;
+  if (!road || road.edge.isShortcut) return 0;
+  const { edge, halfWidth } = road;
+  return edge.isOneWay ? computeCarLaneOffset(edge, edge.lanesPerDir - 1) : halfWidth * 0.5;
 }

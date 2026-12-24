@@ -21,6 +21,9 @@ import {
   getDistrictAt,
 } from './mapData';
 import { PropsManager } from './Props';
+import { buildStreets } from './streets/buildStreets';
+import { createReplacedTest, withoutReplaced } from './streets/replaced';
+import { getStreetAssets } from './streets/streetAssets';
 import { buildTerrain } from './Terrain';
 import { CityTextures, createCityTextures } from './textures/ProceduralTextures';
 
@@ -537,15 +540,22 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   }
   chunkBuilder.registerMaterial('landmarks', landmarkMat);
 
+  // 3. Streets modelled in Blender (Mikołów only) take the place of the generated scenery there
+  const streetAssets = map.id === 'mikolow' ? getStreetAssets() : undefined;
+  const isReplaced = streetAssets ? createReplacedTest(streetAssets.pack.replaced) : undefined;
+  const generated = isReplaced ? withoutReplaced(map, isReplaced) : map;
+  const streets = streetAssets ? buildStreets(streetAssets, map.heightMap, physics) : undefined;
+  if (streets) root.add(streets.group);
+
   // 4. Generate deterministic district buildings (Raxi City) OR authentic custom architecture (Mikołów)
   if (!map.disableDefaultGridBuildings) {
     buildDistrictBuildings(map, chunkBuilder, physics, rng, roadIndex);
   }
-  if (map.customBuildings && map.customBuildings.length > 0) {
-    buildCustomBuildings(map, chunkBuilder, physics, roadIndex);
+  if (generated.customBuildings && generated.customBuildings.length > 0) {
+    buildCustomBuildings(generated, chunkBuilder, physics, roadIndex);
   }
-  if (map.fences && map.fences.length > 0) {
-    buildFences(map, chunkBuilder, physics);
+  if (generated.fences && generated.fences.length > 0) {
+    buildFences(generated, chunkBuilder, physics);
   }
   if (map.railwayBridges && map.railwayBridges.length > 0) {
     buildRailwayBridges(map, root, physics);
@@ -580,7 +590,7 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
   root.add(garages);
 
   // 9. Props (instanced trees, lamps + dynamic breakables)
-  const props = new PropsManager(map, physics);
+  const props = new PropsManager(map, physics, streets?.loose, isReplaced);
   root.add(props.group);
 
   // Pedestrian square and streets with their fountain, benches and trees (Mikołów only)
@@ -593,7 +603,14 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
 
   // 11. Split map-wide terrain/road meshes and instanced trees/lamps into spatial tiles so
   //     camera & shadow-camera frustum culling can skip everything off-screen (identical visuals).
+  const roads = terrainGroup.getObjectByName('roads')!;
+  tileLargeStaticMeshes(roads.getObjectByName('vectorRoads')!, { tileSize: 400 });
   tileLargeStaticMeshes(terrainGroup);
+  const roadTiles: THREE.Object3D[] = [];
+  roads.traverse((object) => {
+    if ((object as THREE.Mesh).geometry?.attributes.position) roadTiles.push(object);
+  });
+  const culledRoads = makeDistanceCulled(roadTiles);
   const culled = makeDistanceCulled([...tileStaticInstancedMeshes(props.group), ...landmarkMeshes]);
 
   return {
@@ -603,16 +620,23 @@ export function buildCity(map: MapDefinition, physics: PhysicsWorld): CityBuildR
     textures,
     benchSeats: mainSquare?.seats,
     roadWorksBarricades,
-    updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150) {
+    updateVisibility(playerX: number, playerZ: number, drawDistance: number, shadowRange = 150, view?: WorldView) {
       updateChunkVisibility(chunks, playerX, playerZ, drawDistance, shadowRange);
       updateGarageVisibility(garages, playerX, playerZ, drawDistance, shadowRange);
       // Same reach as a building chunk (centre within drawDistance + 180 m).
       updateDistanceCulling(culled, playerX, playerZ, drawDistance + 180);
+      // Roads lie flat, so the fog makes them one with the ground, while hills and houses still stand out against the sky.
+      updateDistanceCulling(culledRoads, playerX, playerZ, drawDistance + 130);
+      props.updateVisibility(playerX, playerZ, drawDistance);
       mainSquare?.updateVisibility(playerX, playerZ, drawDistance);
+      streets?.updateVisibility(playerX, playerZ, drawDistance, view);
     },
     setRoadWorksVisible,
     update: (timeSec: number) => mainSquare?.update(timeSec),
-    dispose: () => mainSquare?.dispose(),
+    dispose() {
+      mainSquare?.dispose();
+      streets?.dispose();
+    },
   };
 }
 
@@ -1178,6 +1202,44 @@ function addSlopedFenceSpan(
   geo.dispose();
 }
 
+/** A thin rail that follows the ground: a joint only where the slope changes, and a new piece every few spans. */
+function addThinRails(
+  chunks: ChunkBuilder,
+  ground: ReadonlyArray<{ x: number; y: number; z: number }>,
+  above: number,
+  thickness: number,
+  height: number,
+  colorHex: number,
+  uvVal: number
+): void {
+  const spansPerPiece = 8;
+  for (let from = 0; from < ground.length - 1; from += spansPerPiece) {
+    const piece = ground.slice(from, from + spansPerPiece + 1);
+    const joints = straightRuns(piece.map((p) => p.y), 0.02);
+    chunks.addRail('fencePickets', joints.map((i) => ({ ...piece[i], y: piece[i].y + above })), thickness, height, colorHex, uvVal);
+  }
+}
+
+/** Indices of the evenly spaced heights that have to be kept so that straight lines between them miss none by more than `slack`. */
+function straightRuns(heights: number[], slack: number): number[] {
+  const kept = [0];
+  let from = 0;
+  for (let to = 2; to < heights.length; to++) {
+    const rise = (heights[to] - heights[from]) / (to - from);
+    const bends = heights.slice(from + 1, to).some((y, i) => Math.abs(heights[from] + rise * (i + 1) - y) > slack);
+    if (bends) {
+      from = to - 1;
+      kept.push(from);
+    }
+  }
+  kept.push(heights.length - 1);
+  return kept;
+}
+
+/**
+ * Walls, hedges and rails wide enough to be seen from afar go in the 'fences' material group. Posts,
+ * thin rails and pickets go in 'fencePickets', which is drawn only as far as they cover a pixel.
+ */
 function buildFences(
   map: MapDefinition,
   chunks: ChunkBuilder,
@@ -1270,9 +1332,9 @@ function buildFences(
           const pz = z0 + dz * t;
           const py = map.heightMap.sample(px, pz);
           // Slim upright bollard post + base plinth + reflective/accent band near top
-          chunks.addOrientedBox(px, pz, 'fences', px, py + 0.04, pz, 0.15, 0.08, 0.15, yaw, 0x3a3f45, uvVal, true, false);
-          chunks.addOrientedBox(px, pz, 'fences', px, py + h * 0.5, pz, 0.11, h, 0.11, yaw, mainCol, uvVal, true, false);
-          chunks.addOrientedBox(px, pz, 'fences', px, py + h * 0.78, pz, 0.125, 0.15, 0.125, yaw, postCol, uvVal, false, false);
+          chunks.addOrientedBox(px, pz, 'fencePickets', px, py + 0.04, pz, 0.15, 0.08, 0.15, yaw, 0x3a3f45, uvVal, true, false);
+          chunks.addOrientedBox(px, pz, 'fencePickets', px, py + h * 0.5, pz, 0.11, h, 0.11, yaw, mainCol, uvVal, true, false);
+          chunks.addOrientedBox(px, pz, 'fencePickets', px, py + h * 0.78, pz, 0.125, 0.15, 0.125, yaw, postCol, uvVal, false, false);
           physics.createStaticBox(
             px,
             py + h * 0.5,
@@ -1326,8 +1388,8 @@ function buildFences(
         for (let p = 0; p < postCount; p++) {
           if (i > 0 && p === 0) continue;
           const pt = samplePts[p];
-          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + 0.08, pt.z, 0.14, 0.16, 0.14, yaw, 0x495057, uvVal, true, false);
-          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + h * 0.5, pt.z, 0.09, h, 0.11, yaw, postCol, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fencePickets', pt.x, pt.y + 0.08, pt.z, 0.14, 0.16, 0.14, yaw, 0x495057, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fencePickets', pt.x, pt.y + h * 0.5, pt.z, 0.09, h, 0.11, yaw, postCol, uvVal, true, false);
         }
         const railOff = h * 0.7;
         for (let s = 0; s < spanCount; s++) {
@@ -1343,16 +1405,12 @@ function buildFences(
         for (let p = 0; p < postCount; p++) {
           if (i > 0 && p === 0) continue;
           const pt = samplePts[p];
-          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + h * 0.5, pt.z, 0.075, h, 0.075, yaw, postCol, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fencePickets', pt.x, pt.y + h * 0.5, pt.z, 0.075, h, 0.075, yaw, postCol, uvVal, true, false);
         }
-        for (let s = 0; s < spanCount; s++) {
-          const a = samplePts[s];
-          const b = samplePts[s + 1];
-          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.94, a.z, b.x, b.y + h * 0.94, b.z, 0.065, 0.065, mainCol, uvVal, false, true);
-          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.54, a.z, b.x, b.y + h * 0.54, b.z, 0.055, 0.055, postCol, uvVal, false, true);
-          addSlopedFenceSpan(chunks, 'fences', a.x, a.y + h * 0.18, a.z, b.x, b.y + h * 0.18, b.z, 0.055, 0.055, mainCol, uvVal, false, true);
-        }
-        // Vertical infill bars (distance-culled with fencePickets)
+        addThinRails(chunks, samplePts, h * 0.94, 0.065, 0.065, mainCol, uvVal);
+        addThinRails(chunks, samplePts, h * 0.54, 0.055, 0.055, postCol, uvVal);
+        addThinRails(chunks, samplePts, h * 0.18, 0.055, 0.055, mainCol, uvVal);
+        // Vertical infill bars
         const barCount = Math.max(2, Math.floor(len / 0.36));
         const barH = h * 0.74;
         for (let k = 1; k < barCount; k++) {
@@ -1360,7 +1418,7 @@ function buildFences(
           const px = x0 + dx * t;
           const pz = z0 + dz * t;
           const py = map.heightMap.sample(px, pz);
-          chunks.addOrientedBox(px, pz, 'fencePickets', px, py + h * 0.56, pz, 0.035, barH, 0.035, yaw, mainCol, uvVal, true, false);
+          chunks.addUprightBar('fencePickets', px, pz, py + h * 0.56 - barH * 0.5, py + h * 0.56 + barH * 0.5, 0.024, yaw, mainCol, uvVal);
         }
       } else if (f.style === 'concrete_barrier') {
         // Jersey-style concrete road barrier / retaining wall (wider base + narrower upper wall)
@@ -1398,15 +1456,11 @@ function buildFences(
         const postH = h + 0.08;
         for (let p = 0; p < postCount; p++) {
           const pt = samplePts[p];
-          chunks.addOrientedBox(pt.x, pt.z, 'fences', pt.x, pt.y + postH * 0.5, pt.z, 0.14, postH, 0.14, yaw, postCol, uvVal, true, false);
+          chunks.addOrientedBox(pt.x, pt.z, 'fencePickets', pt.x, pt.y + postH * 0.5, pt.z, 0.14, postH, 0.14, yaw, postCol, uvVal, true, false);
         }
 
-        for (let s = 0; s < spanCount; s++) {
-          const a = samplePts[s];
-          const b = samplePts[s + 1];
-          for (const ry of [h * 0.25, h * 0.85]) {
-            addSlopedFenceSpan(chunks, 'fences', a.x, a.y + ry, a.z, b.x, b.y + ry, b.z, 0.06, 0.08, mainCol, uvVal, false, true);
-          }
+        for (const ry of [h * 0.25, h * 0.85]) {
+          addThinRails(chunks, samplePts, ry, 0.06, 0.08, mainCol, uvVal);
         }
 
         if (f.style === 'metal_palisade' || f.style === 'wood_picket') {
@@ -1418,7 +1472,7 @@ function buildFences(
             const px = x0 + dx * t;
             const pz = z0 + dz * t;
             const py = map.heightMap.sample(px, pz);
-            chunks.addOrientedBox(px, pz, 'fencePickets', px, py + h * 0.48, pz, 0.05, picketH, 0.07, yaw, mainCol, uvVal, true, false);
+            chunks.addUprightBar('fencePickets', px, pz, py + h * 0.48 - picketH * 0.5, py + h * 0.48 + picketH * 0.5, 0.042, yaw, mainCol, uvVal);
           }
         }
       }

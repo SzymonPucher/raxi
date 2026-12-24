@@ -122,6 +122,18 @@ describe('Cyclist specs, lane offset, and cruise speed', () => {
   });
 });
 
+describe('Lanes on one-way main roads', () => {
+  it('keeps traffic in the right-hand of two lanes, but in the middle of a narrow one-way street', () => {
+    const mainRoad = { width: 10.6, lanesPerDir: 1, isOneWay: true, roadType: 'avenue' } as const;
+    const offset = computeCarLaneOffset(mainRoad, 0);
+    const middleOfRightLane = mainRoad.width / 4;
+    expect(Math.abs(offset - middleOfRightLane)).toBeLessThan(0.6);
+    expect(offset + VEHICLE_SPECS.truck.w / 2).toBeLessThan(mainRoad.width / 2 - 1);
+    expect(computeCarLaneOffset({ ...mainRoad, width: 8 }, 0)).toBe(0);
+    expect(computeCarLaneOffset({ ...mainRoad, roadType: 'street' }, 0)).toBe(0);
+  });
+});
+
 describe('TrafficManager integration (pool, random slot spawning, cyclists)', () => {
   it('builds the reduced bus/truck car pool plus a dedicated cyclist pool', async () => {
     await PhysicsWorld.initRapier();

@@ -3,7 +3,7 @@ import { AudioManager } from '../audio/AudioManager';
 import { RestrictedAuthManager } from '../auth/RestrictedAuth';
 import { ChaseCamera } from '../camera/ChaseCamera';
 import { BALANCE } from './config/balance';
-import { GRAPHICS_PRESETS } from './config/graphics';
+import { GRAPHICS_PRESETS, SUN_OFFSET } from './config/graphics';
 import { EventBus, GameState } from './EventBus';
 import { FullscreenManager } from './FullscreenManager';
 import { Loop } from './Loop';
@@ -870,6 +870,7 @@ export class Game {
   private syncPowerFlags(): void {
     this.vehicle.hasRollCage = this.powerManager.has('roll_cage');
     this.vehicle.hasBulldozer = this.powerManager.has('bulldozer_bumper');
+    this.vehicle.hasPaddedBumper = this.powerManager.has('blast_shield');
     // Higher on its new legs, so that they show in the wheel arches
     this.vehicle.stance = this.powerManager.has('moon_springs') ? 0.15 : this.powerManager.has('hydraulics') ? 0.07 : 0;
     const disco = this.powerManager.has('disco_ball');
@@ -2273,8 +2274,8 @@ export class Game {
 
     // Shadow map follows player (§6.3) or scenic focal point on Main Menu
     const vp = this.vehicle.currPosition;
-    this.sunLight.position.set(lightFocusX + 110, lightFocusY + 185, lightFocusZ + 80);
     this.sunLight.target.position.set(lightFocusX, lightFocusY, lightFocusZ);
+    this.sunLight.position.set(...SUN_OFFSET).add(this.sunLight.target.position);
     this.sunLight.target.updateMatrixWorld();
 
     // Spatial chunk culling
