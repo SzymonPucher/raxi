@@ -28,7 +28,7 @@
 | Pause | `Esc` / `P` |
 | Fullscreen | `F11` |
 
-On touch screens the left thumb steers with the slider and the right thumb stays on one pad: slide from GAS to BRAKE, up to DRIFT (the gas stays down), or over a power to fire it. Settings has steering sensitivity, auto-gas and vibration for touch.
+On touch screens the left thumb steers with the slider and the right thumb stays on one pad: slide from GAS to BRAKE, up to DRIFT or onto the horn (the gas stays down), or over a power to fire it. Settings has steering sensitivity, auto-gas and vibration for touch.
 
 ## Development & Scripts
 ```bash

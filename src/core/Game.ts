@@ -638,6 +638,7 @@ export class Game {
       this.input.touch.setVisible(true);
       if (next === 'ShiftIntro') {
         this.input.autoGas.reset();
+        this.ui.hud.showLegend();
         this.ui.hud.showMobileFullscreenPromptIfNeeded();
       }
     } else if (next === 'Paused') {

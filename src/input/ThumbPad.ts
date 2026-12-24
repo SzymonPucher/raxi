@@ -1,5 +1,5 @@
 /** The round buttons under the right thumb. */
-export type PadZone = 'gas' | 'brake' | 'drift' | 'power1' | 'power2';
+export type PadZone = 'gas' | 'brake' | 'drift' | 'horn' | 'power1' | 'power2';
 
 export interface PadCircle {
   zone: PadZone;
@@ -10,6 +10,8 @@ export interface PadCircle {
 
 /** Longest step between two looks at what lies under a moving thumb, so a fast swipe skips no button (px) */
 const SWIPE_STEP = 8;
+/** The horn lies on the way to the powers, so a thumb that slides onto it has to rest there first (s) */
+const HORN_REST = 0.12;
 
 /** The button at a point, or the nearest one whose edge is at most `margin` pixels away. */
 export function padZoneAt(x: number, y: number, circles: readonly PadCircle[], margin = 0): PadZone | null {
@@ -29,6 +31,7 @@ export function padZoneAt(x: number, y: number, circles: readonly PadCircle[], m
  * One thumb on the pad, from touching the screen to letting go. It slides between the buttons:
  * - gas and brake replace each other,
  * - drift reached from the gas keeps the gas down,
+ * - the horn sounds while the thumb is on it, and whatever was held stays held,
  * - a power fires as the thumb gets onto it, and whatever was held stays held.
  * Between two buttons the last one stays pressed.
  */
@@ -36,6 +39,7 @@ export class ThumbPress {
   pedal: 'gas' | 'brake' | null = null;
   drift = false;
   private zone: PadZone | null = null;
+  private hornRest = 0;
 
   constructor(
     private x: number,
@@ -44,6 +48,15 @@ export class ThumbPress {
     private readonly fire: (slot: 0 | 1) => void
   ) {
     this.enter(zone);
+    if (zone === 'horn') this.hornRest = HORN_REST;
+  }
+
+  get horn(): boolean {
+    return this.zone === 'horn' && this.hornRest >= HORN_REST;
+  }
+
+  tick(dt: number): void {
+    if (this.zone === 'horn') this.hornRest += dt;
   }
 
   moveTo(x: number, y: number, circles: readonly PadCircle[]): void {
@@ -59,6 +72,7 @@ export class ThumbPress {
   private enter(zone: PadZone | null): void {
     if (zone === this.zone) return;
     this.zone = zone;
+    this.hornRest = 0;
     if (zone === 'gas' || zone === 'brake') {
       this.pedal = zone;
       this.drift = false;

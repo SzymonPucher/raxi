@@ -1611,12 +1611,11 @@ body {
   display: none;
 }
 
-/* Full lock both ways within reach of one thumb, and never under the speedometer or the pad */
 .touch-steer-zone {
   position: absolute;
   bottom: 8px;
   left: 12px;
-  width: min(300px, 60%, 100% - 342px);
+  width: 156px;
   height: 68px;
   display: flex;
   align-items: center;
@@ -1627,7 +1626,7 @@ body {
 .touch-steer-track {
   position: relative;
   width: 100%;
-  height: 28px;
+  height: 22px;
   border-radius: 999px;
   background: rgba(14, 18, 25, 0.66);
   border: 2px solid rgba(255, 255, 255, 0.26);
@@ -1663,8 +1662,8 @@ body {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 48px;
-  height: 56px;
+  width: 36px;
+  height: 46px;
   transform: translate(-50%, -50%);
   border-radius: 11px;
   background: linear-gradient(180deg, rgba(35, 43, 56, 0.94), rgba(14, 18, 25, 0.96));
@@ -1796,6 +1795,13 @@ body {
   width: 60px;
   height: 60px;
   border-color: rgba(255, 204, 0, 0.45);
+}
+.touch-btn-horn {
+  right: 71px;
+  bottom: 72px;
+  width: 48px;
+  height: 48px;
+  font-size: 18px;
 }
 .touch-btn-power1 {
   right: 122px;
@@ -2004,9 +2010,58 @@ body.touch-mode .hud-top-right {
 body.touch-mode .hud-bottom-left {
   bottom: 84px;
 }
-body.touch-mode .hud-bottom-right {
-  bottom: 12px;
-  right: 200px;
+/* Speed and condition on one line under the clock */
+body.touch-mode .hud-speedo-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 2px 10px;
+  border-width: 1px;
+  border-radius: 8px;
+}
+body.touch-mode .hud-speedo-num {
+  display: inline-block;
+  min-width: 1.7em;
+  font-size: 18px;
+  text-align: right;
+}
+body.touch-mode .hud-speedo-unit {
+  font-size: 9px;
+}
+body.touch-mode .hud-speedo-indicators,
+body.touch-mode .hud-cond-label span:first-child {
+  display: none;
+}
+body.touch-mode .hud-cond-wrap {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+body.touch-mode .hud-cond-label {
+  margin: 0;
+  font-size: 11px;
+}
+body.touch-mode .hud-cond-wrap .hud-bar-track {
+  width: 56px;
+  height: 6px;
+}
+body.touch-mode .mobile-fs-prompt {
+  top: 92px;
+}
+.hud-legend-close {
+  float: right;
+  width: 44px;
+  height: 44px;
+  margin: -5px -8px 0 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 16px;
+  pointer-events: auto;
+  touch-action: manipulation;
 }
 @media (orientation: portrait) {
   body.touch-mode .hud-top-center {
@@ -2014,30 +2069,20 @@ body.touch-mode .hud-bottom-right {
     transform: none;
   }
   body.touch-mode .mobile-fs-prompt {
-    top: 196px;
+    top: 224px;
   }
   .touch-util-row,
   .touch-corner {
-    top: 66px;
-  }
-  .touch-steer-zone {
-    width: min(300px, 100% - 200px);
-  }
-  .touch-steer-thumb {
-    width: 40px;
+    top: 92px;
   }
   body.touch-mode .hud-top-left {
-    top: 116px;
+    top: 142px;
   }
   body.touch-mode .hud-top-right {
     right: 10px;
   }
   body.touch-mode .hud-owned-powers {
     margin-right: 52px;
-  }
-  body.touch-mode .hud-bottom-right {
-    bottom: 212px;
-    right: 12px;
   }
 }
 

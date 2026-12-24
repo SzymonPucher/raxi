@@ -2,7 +2,7 @@ import { FullscreenState } from '../core/FullscreenManager';
 import { InputDevice, InputState } from './Actions';
 import { PadCircle, PadZone, ThumbPress, padZoneAt } from './ThumbPad';
 
-type HeldAction = 'horn' | 'resetCar';
+type HeldAction = 'resetCar';
 
 type EdgeAction = 'indicatorLeft' | 'indicatorRight' | 'shopBreak' | 'pause';
 
@@ -110,7 +110,6 @@ export class TouchDevice implements InputDevice {
     topBar.append(
       this.makeEdgeBtn('◀', 'Left blinker', 'indicatorLeft'),
       this.makeEdgeBtn('▶', 'Right blinker', 'indicatorRight'),
-      this.makeHeldBtn('📣', 'Horn', 'horn', 'touch-btn-sm'),
       this.makeEdgeBtn('🛒', 'Shop break', 'shopBreak')
     );
 
@@ -168,6 +167,7 @@ export class TouchDevice implements InputDevice {
     padButton('gas', 'GAS', 'Gas', 'touch-btn-gas');
     padButton('brake', 'BRAKE', 'Brake and reverse', 'touch-btn-brake');
     padButton('drift', 'DRIFT', 'Drift', 'touch-btn-drift');
+    padButton('horn', '📣', 'Horn', 'touch-btn-horn');
     this.abilityButtons = [
       padButton('power1', '', 'Power 1', 'touch-btn-power touch-btn-power1'),
       padButton('power2', '', 'Power 2', 'touch-btn-power touch-btn-power2'),
@@ -264,8 +264,8 @@ export class TouchDevice implements InputDevice {
   private updateSteerSliderVisual(steer: number): void {
     if (!this.steerThumb || !this.steerFill || !this.steerZone) return;
     const clamped = Math.max(-1, Math.min(1, steer));
-    const trackW = this.steerTrack?.clientWidth || 300;
-    const thumbW = this.steerThumb.offsetWidth || 48;
+    const trackW = this.steerTrack?.clientWidth || 156;
+    const thumbW = this.steerThumb.offsetWidth || 36;
     const maxOffset = Math.max(0, (trackW - thumbW) * 0.5);
     const offsetPx = clamped * maxOffset;
     const tiltDeg = clamped * 26;
@@ -291,7 +291,7 @@ export class TouchDevice implements InputDevice {
   ): void {
     const updateSteer = (clientX: number) => {
       const rect = track.getBoundingClientRect();
-      const thumbW = thumb.offsetWidth || 48;
+      const thumbW = thumb.offsetWidth || 36;
       this.steerValue = computeTouchSteerFromSlider(clientX, rect.left, rect.width, thumbW);
       this.updateSteerSliderVisual(this.steerValue);
     };
@@ -369,18 +369,19 @@ export class TouchDevice implements InputDevice {
     pad.addEventListener('lostpointercapture', release);
   }
 
-  private get held(): { gas: boolean; brake: boolean; drift: boolean } {
+  private get held(): { gas: boolean; brake: boolean; drift: boolean; horn: boolean } {
     const thumbs = [...this.thumbs.values()];
     return {
       gas: thumbs.some((t) => t.pedal === 'gas'),
       brake: thumbs.some((t) => t.pedal === 'brake'),
       drift: thumbs.some((t) => t.drift),
+      horn: thumbs.some((t) => t.horn),
     };
   }
 
   private syncPadButtons(): void {
     const held = this.held;
-    for (const zone of ['gas', 'brake', 'drift'] as const) {
+    for (const zone of ['gas', 'brake', 'drift', 'horn'] as const) {
       this.padButtons.get(zone)?.classList.toggle('active', held[zone]);
     }
   }
@@ -430,9 +431,12 @@ export class TouchDevice implements InputDevice {
     return btn;
   }
 
-  poll(): Partial<InputState> {
+  poll(dt: number): Partial<InputState> {
+    if (this.thumbs.size > 0) {
+      for (const thumb of this.thumbs.values()) thumb.tick(dt);
+      this.syncPadButtons();
+    }
     const held = this.held;
-    const pressed = [...this.activePointers.values()];
     const [ability1, ability2] = this.firedPowers;
     this.firedPowers.fill(false);
 
@@ -447,14 +451,14 @@ export class TouchDevice implements InputDevice {
     this.queuedEdges.pause = false;
 
     return {
-      throttle: held.gas ? 1 : 0,
+      throttle: held.gas && !held.brake ? 1 : 0,
       brake: held.brake ? 1 : 0,
       steer: shapeTouchSteer(this.steerValue, this.steerSensitivity),
       handbrake: held.drift,
       ability1,
       ability2,
-      horn: pressed.includes('horn'),
-      resetCar: pressed.includes('resetCar'),
+      horn: held.horn,
+      resetCar: this.activePointers.size > 0,
       indicatorLeft,
       indicatorRight,
       shopBreak,

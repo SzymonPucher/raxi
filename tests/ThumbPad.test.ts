@@ -8,12 +8,13 @@ const circles: PadCircle[] = [
   { zone: 'gas', x: 140, y: 150, radius: 44 },
   { zone: 'brake', x: 52, y: 158, radius: 36 },
   { zone: 'drift', x: 152, y: 66, radius: 32 },
+  { zone: 'horn', x: 89, y: 98, radius: 24 },
   { zone: 'power1', x: 32, y: 76, radius: 30 },
   { zone: 'power2', x: 84, y: 30, radius: 30 },
 ];
 const at = (zone: string) => circles.find((c) => c.zone === zone)!;
 
-function press(zone: 'gas' | 'brake' | 'drift') {
+function press(zone: 'gas' | 'brake' | 'drift' | 'horn') {
   const fire = vi.fn();
   const thumb = new ThumbPress(at(zone).x, at(zone).y, zone, fire);
   const slide = (to: string) => thumb.moveTo(at(to).x, at(to).y, circles);
@@ -59,6 +60,18 @@ describe('ThumbPress', () => {
     slide(zone);
     expect(fire.mock.calls).toEqual([[slot]]);
     expect([thumb.pedal, thumb.drift]).toEqual(['gas', false]);
+  });
+
+  it('sounds the horn at once when pressed, and only after a rest when slid onto from the gas', () => {
+    expect(press('horn').thumb.horn).toBe(true);
+    const { thumb, slide } = press('gas');
+    slide('horn');
+    thumb.tick(0.05);
+    expect([thumb.horn, thumb.pedal]).toEqual([false, 'gas']);
+    thumb.tick(0.1);
+    expect([thumb.horn, thumb.pedal]).toEqual([true, 'gas']);
+    slide('power1');
+    expect([thumb.horn, thumb.pedal]).toEqual([false, 'gas']);
   });
 
   it('holds the last button between two buttons', () => {
