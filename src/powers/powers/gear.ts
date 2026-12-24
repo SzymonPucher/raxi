@@ -206,8 +206,8 @@ const UNCOMMON_GEAR: PowerDef[] = [
       if (ctx.sense.drifting) {
         const held = ctx.counter('flint_tires:held') + dt;
         ctx.setCounter('flint_tires:held', held);
-        ctx.setCounter('flint_tires:slack', 0.2);
-        ctx.setCounter('flint_tires', held > 2.4 ? 3 : held > 1.4 ? 2 : held > 0.6 ? 1 : 0);
+        ctx.setCounter('flint_tires:slack', 0.35);
+        ctx.setCounter('flint_tires', held > 1.4 ? 3 : held > 0.8 ? 2 : held > 0.35 ? 1 : 0);
       } else if (countDown(ctx, 'flint_tires:slack', dt)) {
         const level = ctx.counter('flint_tires');
         ctx.setCounter('flint_tires:held', 0);
@@ -399,6 +399,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
     icon: '🦬',
     softenCrash: (ctx, crash) => {
       if (crash.kind !== 'traffic' || crash.speedKmh < 70) return null;
+      ctx.world.ramThrough();
       ctx.addCash(3);
       ctx.addStyle(10, 'RAM');
       ctx.setCounter('bison_horns', ctx.counter('bison_horns') + 1);
@@ -457,12 +458,17 @@ const UNCOMMON_GEAR: PowerDef[] = [
     softenCrash: (ctx, crash) => {
       if (crash.kind !== 'wall') return null;
       ctx.bounceOff();
-      ctx.addCash(2);
-      ctx.addStyle(10, 'BUMPER');
       ctx.playSound('ding');
+      // Leaning on a wall is one long bounce, and pays like one
+      if (ctx.counter('pinball_bumpers:rest') <= 0) {
+        ctx.addCash(2);
+        ctx.addStyle(10, 'BUMPER');
+      }
+      ctx.setCounter('pinball_bumpers:rest', 2);
       ctx.setCounter('pinball_bumpers', ctx.counter('pinball_bumpers') + 1);
       return { damage: 0, penalty: 0, shrugOff: true };
     },
+    onTick: (ctx, dt) => void countDown(ctx, 'pinball_bumpers:rest', dt),
   },
   {
     id: 'spring_fist',

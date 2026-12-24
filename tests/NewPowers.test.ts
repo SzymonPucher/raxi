@@ -114,10 +114,10 @@ describe('Gear that reacts to the driving', () => {
   });
 
   it.each([
-    [0.4, undefined],
-    [1, 0.6],
-    [2, 1.2],
-    [3, 2],
+    [0.3, 0],
+    [0.5, 0.6],
+    [1, 1.2],
+    [1.6, 2],
   ])('Flint Tires: a drift of %s s gives a boost of %s s', (held, boost) => {
     const { ctx, drive } = taxiWith(['flint_tires']);
     drive(held, { drifting: true });
@@ -204,7 +204,9 @@ describe('Gear that reacts to the driving', () => {
     const { ctx, crash } = taxiWith(['bison_horns']);
     expect(crash('traffic', 60).shrugOff).toBe(false);
     expect(crash('wall', 90).shrugOff).toBe(false);
+    expect(ctx.world.ramThrough).not.toHaveBeenCalled();
     expect(crash('traffic', 75).shrugOff).toBe(true);
+    expect(ctx.world.ramThrough).toHaveBeenCalledOnce();
     expect(calls(ctx.addCash)).toEqual([[3]]);
   });
 
@@ -233,13 +235,22 @@ describe('Gear that reacts to the driving', () => {
     expect(ctx.repairCar).toHaveBeenCalledTimes(5);
   });
 
-  it('Pinball Bumpers bounce off walls only', () => {
-    const { ctx, crash } = taxiWith(['pinball_bumpers']);
+  it('Pinball Bumpers bounce off walls only, and leaning on one pays once', () => {
+    const { ctx, drive, crash } = taxiWith(['pinball_bumpers']);
     expect(crash('traffic').shrugOff).toBe(false);
     expect(ctx.bounceOff).not.toHaveBeenCalled();
     expect(crash('wall').shrugOff).toBe(true);
     expect(ctx.bounceOff).toHaveBeenCalledOnce();
     expect(ctx.addCash).toHaveBeenCalledWith(2);
+    for (let i = 0; i < 8; i++) {
+      drive(0.5);
+      crash('wall');
+    }
+    expect(ctx.bounceOff).toHaveBeenCalledTimes(9);
+    expect(ctx.addCash).toHaveBeenCalledOnce();
+    drive(2.1);
+    crash('wall');
+    expect(ctx.addCash).toHaveBeenCalledTimes(2);
   });
 
   it('Spring Fist waits for a car and reloads for 6 s', () => {

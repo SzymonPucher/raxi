@@ -38,6 +38,9 @@ export const TURN_AROUND_MAX_SPEED_KMH = 10;
 /** Seconds a barrel roll takes. */
 export const BARREL_ROLL_TIME = 0.7;
 
+/** Fastest a ramp throws the car up, about as fast as the Hydraulics do. */
+const MAX_RAMP_LIFT = 11;
+
 /** Returns true when speed (m/s) is strictly below 10 km/h so instant 180° turnaround is allowed. */
 export function canTurnAround180(speedMs: number): boolean {
   return Math.abs(speedMs) * 3.6 < TURN_AROUND_MAX_SPEED_KMH;
@@ -302,6 +305,14 @@ export class ArcadeVehicle {
     this.syncFromBody();
   }
 
+  /** Drives on after a hit, straight ahead and with this share of the speed it had before. */
+  driveOn(share: number): void {
+    const { x, z } = this.preStepVel;
+    this.body.setLinvel({ x: x * share, y: this.body.linvel().y, z: z * share }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.syncFromBody();
+  }
+
   /** Puts the car somewhere else, facing along (dirX, dirZ), without losing speed. */
   teleport(x: number, y: number, z: number, dirX: number, dirZ: number): void {
     const speed = Math.max(12, Math.hypot(this.velocity.x, this.velocity.z));
@@ -402,6 +413,32 @@ export class ArcadeVehicle {
     const vel = this.body.linvel();
     this.hopGraceTimer = 0.25;
     this.body.setLinvel({ x: vel.x, y: Math.max(vel.y, vy), z: vel.z }, true);
+  }
+
+  /**
+   * Keeps the car on a slope that is `rear` and `front` metres high under its axles at the end of
+   * the step. The springs alone are too slow for a steep ramp: at speed the car would drive
+   * straight through it.
+   */
+  climb(rear: number, front: number, dt: number): void {
+    const cfg = this.vehicleStats.config;
+    const sag = (cfg.mass * 9.81) / this.wheels.length / cfg.suspensionStiffness;
+    const rideHeight = cfg.suspensionRestLength + cfg.wheelRadius - cfg.wheelMountY - sag;
+    const below = (rear + front) * 0.5 + rideHeight - this.currPosition.y;
+    // Flies over it, or comes from the side and drives underneath
+    if (below < -0.3 || below > 0.8) return;
+    const slope = (front - rear) / (cfg.wheelBaseHalfZ * 2);
+    // Takes a third of what is missing with every step, so that the car does not jerk
+    const catchUp = 0.33 / dt;
+    const v = this.body.linvel();
+    const lift = slope * this.velocity.dot(this.forwardDir) + below * catchUp;
+    this.body.setLinvel({ x: v.x, y: Math.max(v.y, Math.min(lift, MAX_RAMP_LIFT)), z: v.z }, true);
+
+    const spin = this.body.angvel();
+    const noseUp = (Math.atan(slope) - Math.asin(this.forwardDir.y)) * catchUp;
+    _omega.set(spin.x, spin.y, spin.z);
+    _omega.addScaledVector(this.rightDir, noseUp - _omega.dot(this.rightDir));
+    this.body.setAngvel({ x: _omega.x, y: _omega.y, z: _omega.z }, true);
   }
 
   get mass(): number {

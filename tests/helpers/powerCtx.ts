@@ -19,6 +19,7 @@ export function makeMockCtx(options: { seed?: number; sense?: Partial<PowerSense
     setSiren: vi.fn(),
     zapNearestCar: vi.fn(() => true),
     punchCarAhead: vi.fn(() => false),
+    ramThrough: vi.fn(),
     policeNearby: vi.fn(() => false),
     wormhole: vi.fn(() => true),
     setMonster: vi.fn(),

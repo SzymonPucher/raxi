@@ -13,7 +13,7 @@ export interface PowerSense {
   braking: boolean;
   drifting: boolean;
   airborne: boolean;
-  /** Driving in the oncoming lane */
+  /** Driving in the oncoming lane, or the wrong way along a one-way street */
   oncoming: boolean;
   timeLeft: number;
   wallet: number;
@@ -60,6 +60,8 @@ export interface PowerWorldActions {
   zapNearestCar(radius: number): boolean;
   /** Punch a car the taxi is about to hit. False if there is none. */
   punchCarAhead(): boolean;
+  /** Toss the cars the taxi has just run into, and drive on underneath */
+  ramThrough(): void;
   /** A police car close enough to see the taxi */
   policeNearby(radius: number): boolean;
   /** Jump ahead along the route. False if there is no room. */

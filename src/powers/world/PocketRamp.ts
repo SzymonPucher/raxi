@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CG } from '../../physics/collisionGroups';
 import { PhysicsWorld, RAPIER } from '../../physics/PhysicsWorld';
+import { ArcadeVehicle } from '../../vehicle/ArcadeVehicle';
 import { buildPowerModel } from '../../vehicle/PowerModels';
 import { ROAD_SURFACE_LIFT } from '../../vehicle/VehicleModels';
 import { HeightMap } from '../../world/HeightMap';
@@ -21,6 +22,9 @@ export class PocketRamp {
   private z = 0;
   private dirX = 0;
   private dirZ = -1;
+  private foot = 0;
+  /** Metres up per metre along */
+  private rise = 0;
 
   constructor(
     private readonly ground: HeightMap,
@@ -44,6 +48,8 @@ export class PocketRamp {
     this.age = 0;
     const foot = this.ground.sample(x, z);
     const top = this.ground.sample(x + dirX * RAMP_LENGTH, z + dirZ * RAMP_LENGTH) + RAMP_RISE;
+    this.foot = foot;
+    this.rise = (top - foot) / RAMP_LENGTH;
     const pitch = Math.atan2(top - foot, RAMP_LENGTH);
     const length = Math.hypot(top - foot, RAMP_LENGTH);
     const rotation = new THREE.Quaternion().setFromEuler(
@@ -69,13 +75,32 @@ export class PocketRamp {
     this.group.visible = false;
   }
 
-  update(dt: number, carX: number, carZ: number): void {
+  update(dt: number, vehicle: ArcadeVehicle): void {
     if (!this.standing) return;
     this.age += dt;
-    const past = (carX - this.x) * this.dirX + (carZ - this.z) * this.dirZ;
+    const { x, z, dirX, dirZ } = vehicle.footprint();
+    const past = (x - this.x) * this.dirX + (z - this.z) * this.dirZ;
+    const aside = (z - this.z) * this.dirX - (x - this.x) * this.dirZ;
+    const straight = dirX * this.dirX + dirZ * this.dirZ > 0.7;
+    if (straight && past < RAMP_LENGTH && Math.abs(aside) < RAMP_WIDTH * 0.5) {
+      const { x: vx, z: vz } = vehicle.velocity;
+      this.carry(vehicle, past + (vx * this.dirX + vz * this.dirZ) * dt, dt);
+    }
     // Folds up soon after the jump
     if (past > RAMP_LENGTH + 14) this.age = Math.max(this.age, LIFETIME - 0.3);
     if (this.age >= LIFETIME) this.fold();
+  }
+
+  /** Takes the taxi up, from the moment its front wheels reach the foot. */
+  private carry(vehicle: ArcadeVehicle, past: number, dt: number): void {
+    const axle = vehicle.vehicleStats.config.wheelBaseHalfZ;
+    if (past + axle > 0) vehicle.climb(this.heightAt(past - axle), this.heightAt(past + axle), dt);
+  }
+
+  /** Height of the road before the foot, and of the ramp's slope behind it. */
+  private heightAt(past: number): number {
+    if (past > 0) return this.foot + past * this.rise;
+    return this.ground.sample(this.x + this.dirX * past, this.z + this.dirZ * past);
   }
 
   draw(): void {

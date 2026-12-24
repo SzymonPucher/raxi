@@ -201,6 +201,17 @@ export class PowerWorld implements PowerWorldActions {
     return true;
   }
 
+  ramThrough(): void {
+    const { vehicle, traffic, fx } = this.host;
+    const speed = vehicle.preImpactVelocity.length();
+    for (const car of traffic.touching(vehicle.footprint(0.6), 0.5)) {
+      this.throwAside(car, speed * 0.6, 5, 9);
+      fx.smack(car.x, car.y + 0.3, car.z);
+    }
+    vehicle.driveOn(0.7);
+    this.host.shake(0.55, 0.25);
+  }
+
   punchCarAhead(): boolean {
     const { vehicle, traffic, fx } = this.host;
     if (vehicle.speed < 8 || vehicle.isGhost || vehicle.isAboveTraffic) return false;
@@ -209,9 +220,7 @@ export class PowerWorld implements PowerWorldActions {
     if (!car) return false;
     const gap = Math.hypot(car.x - from.x, car.z - from.z) - from.halfLength - car.spec.l * 0.5;
     const closing =
-      vehicle.velocity.x * from.dirX +
-      vehicle.velocity.z * from.dirZ -
-      car.speed * (car.dirX * from.dirX + car.dirZ * from.dirZ);
+      vehicle.velocity.x * from.dirX + vehicle.velocity.z * from.dirZ - car.speedAlong(from.dirX, from.dirZ);
     if (closing < 4 || gap > Math.min(5, closing * 0.35)) return false;
     this.throwAside(car, vehicle.speed * 0.6 + 12, 7, 7);
     fx.smack(car.x - from.dirX * car.spec.l * 0.4, car.y + 0.2, car.z - from.dirZ * car.spec.l * 0.4);
@@ -312,7 +321,7 @@ export class PowerWorld implements PowerWorldActions {
   barrelRoll(): void {
     const { vehicle, fx } = this.host;
     const steer = this.host.steering();
-    const direction = Math.abs(steer) > 0.15 ? Math.sign(steer) : -this.lastRoll;
+    const direction = Math.abs(steer) > 0.05 ? Math.sign(steer) : -this.lastRoll;
     this.lastRoll = direction;
     vehicle.barrelRoll(direction);
     const p = this.onTaxi(-direction * 0.9, 0.3, 0);
@@ -353,7 +362,7 @@ export class PowerWorld implements PowerWorldActions {
     this.updateTreats(ctx);
     this.convoy.setSize(ctx.counter('duck_squad'), powers.has('mini_raxi'), vehicle);
     this.convoy.update(dt, vehicle);
-    this.ramp.update(dt, vehicle.currPosition.x, vehicle.currPosition.z);
+    this.ramp.update(dt, vehicle);
     this.updateBall(dt, ctx);
     this.smashIce(dt, ctx);
     if (vehicle.isMonster) this.flatten(dt, ctx);
@@ -443,7 +452,7 @@ export class PowerWorld implements PowerWorldActions {
   private flatten(dt: number, ctx: PowerCtx): void {
     const { vehicle, traffic, fx } = this.host;
     for (const car of traffic.touching(vehicle.footprint(0.45), vehicle.speed * dt)) {
-      if (car.isCyclist) {
+      if (car.isCyclist || !car.upright) {
         this.throwAside(car, vehicle.speed * 0.5, 6, 3);
         continue;
       }

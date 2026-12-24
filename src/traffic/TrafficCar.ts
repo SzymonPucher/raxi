@@ -357,6 +357,7 @@ export class TrafficCar {
   public frozenFor = 0;
   /** Lies flat on the road after a giant wheel rolled over it */
   public crushed = false;
+  private launched = false;
 
   // Lane navigation state
   public edge: RoadEdge | null = null;
@@ -602,10 +603,22 @@ export class TrafficCar {
     this.body.setAngvel({ x: 0, y: (Math.random() - 0.5) * 1.2, z: 0 }, true);
   }
 
+  /** Thrown through the air, where the taxi cannot touch it */
+  get flying(): boolean {
+    return this.launched && this.knockedTimer < FLIGHT_TIME;
+  }
+
+  /** Stands on its wheels, or nearly so */
+  get upright(): boolean {
+    const { x, z } = this.mesh.quaternion;
+    return 1 - 2 * (x * x + z * z) > 0.7;
+  }
+
   /** Throws the car through the air, tumbling around the given axes. */
   launch(vx: number, vy: number, vz: number, spin: { x: number; y: number; z: number }): void {
     if (!this.active || this.crushed) return;
     this.knock(vx, vz);
+    this.launched = true;
     this.knockedTimer = 0;
     this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
     this.body.setAngvel(spin, true);
@@ -651,10 +664,26 @@ export class TrafficCar {
     this.z = t.z;
     this.mesh.position.set(t.x, t.y, t.z);
     this.mesh.quaternion.set(r.x, r.y, r.z, r.w);
-    if (this.knockedTimer >= FLIGHT_TIME && this.knockedTimer - dt < FLIGHT_TIME) {
+    // Where it points now, seen from above
+    const dirX = -2 * (r.x * r.z + r.w * r.y);
+    const dirZ = 2 * (r.x * r.x + r.y * r.y) - 1;
+    const len = Math.hypot(dirX, dirZ);
+    if (len > 0.3) {
+      this.dirX = dirX / len;
+      this.dirZ = dirZ / len;
+    }
+    if (this.launched && !this.flying) {
+      this.launched = false;
       this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
     }
     return true;
+  }
+
+  /** Its speed in this direction, also as a wreck that slides along the road. */
+  speedAlong(dirX: number, dirZ: number): number {
+    if (!this.knocked) return this.speed * (this.dirX * dirX + this.dirZ * dirZ);
+    const v = this.body.linvel();
+    return v.x * dirX + v.z * dirZ;
   }
 
   footprint(): Footprint {
@@ -673,6 +702,7 @@ export class TrafficCar {
     this.knockedTimer = 0;
     this.frozenFor = 0;
     this.crushed = false;
+    this.launched = false;
     this.mesh.scale.set(1, 1, 1);
     this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
   }

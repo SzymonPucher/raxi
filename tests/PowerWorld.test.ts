@@ -97,6 +97,19 @@ describe('What powers do to the town', () => {
     }
   };
 
+  /** Lets the taxi drive on by itself, with everything in the order in which the game does it. */
+  const rollOn = (seconds: number, throttle = 0) => {
+    const input = { ...createEmptyInputState(), throttle };
+    for (let i = 0; i < Math.round(seconds / STEP); i++) {
+      vehicle.step(STEP, input, { allowControl: true, boostActive: false });
+      for (const car of traffic.cars) if (car.active && car.knocked) car.updateWreck(STEP);
+      world.update(STEP, ctx);
+      traffic.preparePlayerCollisions(vehicle);
+      physics.step(STEP);
+      vehicle.syncFromBody();
+    }
+  };
+
   beforeEach(() => {
     physics = new PhysicsWorld();
     traffic = new TrafficManager(map, physics, new TrafficLights(map));
@@ -168,6 +181,25 @@ describe('What powers do to the town', () => {
     expect(world.ball.rolling).toBe(false);
   });
 
+  it('Bowling Ball counts a car that another one has bumped, but every car only once', () => {
+    parkCar(25).knock(0, 0);
+    parkCar(40);
+    world.bowl();
+    const hit = new Set<TrafficCar>();
+    for (let i = 0; i < 6 / STEP; i++) {
+      world.update(STEP, ctx);
+      // Each car it hits is put down in front of it again
+      for (const car of traffic.cars) {
+        if (!car.flying || hit.has(car)) continue;
+        hit.add(car);
+        car.knockedTimer = 10;
+        car.x = world.ball.x + street().dirX * 8;
+        car.z = world.ball.z + street().dirZ * 8;
+      }
+    }
+    expect(world.ball.pins).toBe(2);
+  });
+
   it('Deep Freeze stops traffic, and the taxi smashes the ice', () => {
     const near = parkCar(17);
     const far = parkCar(150);
@@ -218,6 +250,35 @@ describe('What powers do to the town', () => {
     expect(car.body.collider(0).collisionGroups() & 0xffff & 1).toBe(0);
   });
 
+  it('Rocket Booster races through a queue as fast as down an empty street', () => {
+    const race = () => {
+      drive(10, undefined, 45);
+      rollOn(1.6);
+      return vehicle.velocity.length();
+    };
+    world.setRocket(true);
+    const emptyStreet = race();
+    const queue = [40, 51, 62, 73].map((m) => parkCar(m));
+    expect(race()).toBeCloseTo(emptyStreet, 0);
+    expect(calls(ctx.addStyle).map(([, reason]) => reason)).toEqual(Array(4).fill('BLAST OFF'));
+    expect(queue.every((car) => car.knocked)).toBe(true);
+  });
+
+  it('Monster Raxi also flattens wrecks, and kicks away what lies on its side', () => {
+    const standing = parkCar(16);
+    const lying = parkCar(30);
+    physics.step(STEP);
+    for (const car of [standing, lying]) car.knock(0, 0);
+    lying.body.setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }, true);
+    for (const car of [standing, lying]) car.updateWreck(STEP);
+    world.setMonster(true);
+    driveFromTo(10, 28);
+    expect(standing.crushed).toBe(true);
+    expect(lying.crushed).toBe(false);
+    expect(lying.flying).toBe(true);
+    expect(total(ctx.addCash)).toBe(3);
+  });
+
   it('Yoink Magnet needs a car ahead and throws it over the roof', () => {
     expect(world.yoinkCarAhead()).toBe(false);
     const car = parkCar(35);
@@ -233,10 +294,34 @@ describe('What powers do to the town', () => {
     expect(world.punchCarAhead()).toBe(false);
     drive(28);
     expect(world.punchCarAhead()).toBe(true);
-    expect(car.knocked).toBe(true);
+    expect(car.flying).toBe(true);
     drive(10, undefined, 2);
     parkCar(16);
     expect(world.punchCarAhead(), 'at walking pace').toBe(false);
+  });
+
+  it('Spring Fist also clears away a car that was hit before', () => {
+    const wreck = parkCar(17);
+    wreck.knock(0, 0);
+    expect(world.punchCarAhead()).toBe(true);
+    expect(wreck.flying).toBe(true);
+    expect(world.punchCarAhead(), 'while it is still in the air').toBe(false);
+  });
+
+  it('Bison Horns toss the rammed car, and the taxi drives on', () => {
+    const rammed = parkCar(20);
+    const next = parkCar(40);
+    drive(20 - (rammed.spec.l + 4.87) * 0.5, undefined, 30);
+    vehicle.capturePreStepVelocity();
+    // The crash itself has stopped the taxi
+    vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    vehicle.syncFromBody();
+    world.ramThrough();
+    expect(rammed.flying).toBe(true);
+    expect(next.knocked).toBe(false);
+    expect(vehicle.velocity.length()).toBeCloseTo(21, 0);
+    rollOn(0.4);
+    expect(vehicle.velocity.length()).toBeGreaterThan(17);
   });
 
   it('Borrowed Siren makes cars pull over and stop, and fools the police', () => {
@@ -254,6 +339,35 @@ describe('What powers do to the town', () => {
     for (let i = 0; i < 180; i++) traffic.update(STEP, vehicle, 0, rng, false);
     expect(car.speed).toBeGreaterThan(3);
     expect(car.swerveOffset).toBe(0);
+  });
+
+  it('Borrowed Siren clears one-way streets too, where cars drive in the middle', () => {
+    const s = street();
+    const oneWay = (metres: number, kind: string) => {
+      const car = parkCar(metres, kind, 0);
+      car.edge = { ...s.edge, isOneWay: true };
+      car.speed = 8;
+      return car;
+    };
+    const clearOfTheTaxi = (car: TrafficCar) => {
+      const right = (car.z - vehicle.currPosition.z) * s.dirX - (car.x - vehicle.currPosition.x) * s.dirZ;
+      return Math.abs(right) - car.spec.w * 0.5 - 0.95;
+    };
+    const ahead = oneWay(70, 'sedan');
+    const beside = oneWay(20, 'hatchback');
+    drive(10, 2.6);
+    const cleared = clearOfTheTaxi(beside);
+    world.setSiren(true);
+    const wait = (steps: number) => {
+      for (let i = 0; i < steps; i++) traffic.update(STEP, vehicle, 0, new Rng(5), false);
+    };
+    wait(90);
+    expect(ahead.speed + beside.speed).toBe(0);
+    expect(clearOfTheTaxi(ahead)).toBeGreaterThan(0.4);
+    expect(clearOfTheTaxi(beside), 'it must not cut across').toBeCloseTo(cleared, 1);
+    drive(45, 2.6);
+    wait(60);
+    expect(beside.swerveOffset, 'after the taxi has passed').toBeGreaterThan(3);
   });
 
   it('Wormhole jumps along the street without losing speed, but never past the stop', () => {
@@ -278,10 +392,29 @@ describe('What powers do to the town', () => {
     const top = { x: position.x + s.dirX * 6, y: position.y + 10, z: position.z + s.dirZ * 6 };
     const hit = physics.castRay(top, { x: 0, y: -1, z: 0 }, 20, WORLD_WHEEL_RAY_FILTER);
     expect(hit).not.toBeNull();
-    for (let i = 0; i < 9 / STEP; i++) world.ramp.update(STEP, 0, 0);
+    for (let i = 0; i < 9 / STEP; i++) world.ramp.update(STEP, vehicle);
     physics.step(STEP);
     expect(world.ramp.standing).toBe(false);
     expect(physics.castRay(top, { x: 0, y: -1, z: 0 }, 20, WORLD_WHEEL_RAY_FILTER)).toBeNull();
+  });
+
+  it.each([5, 25, 60])('Pocket Ramp throws the taxi into the air at %i m/s, and it lands on its wheels', (speed) => {
+    drive(10, undefined, speed);
+    world.dropRamp();
+    let highest = 0;
+    let flight = 0;
+    for (let i = 0; i < 6 / STEP; i++) {
+      rollOn(STEP, 0.5);
+      const p = vehicle.currPosition;
+      highest = Math.max(highest, p.y - map.heightMap.sample(p.x, p.z));
+      if (vehicle.wheels.every((wheel) => !wheel.grounded)) flight += STEP;
+      else if (flight > 0.3) break;
+    }
+    expect(highest).toBeGreaterThan(2);
+    expect(highest).toBeLessThan(7);
+    expect(flight).toBeGreaterThan(0.5);
+    expect(flight).toBeLessThan(2);
+    expect(vehicle.upDir.y).toBeGreaterThan(0.95);
   });
 
   it('the convoy follows in line, and ducks that are lost fly off', () => {

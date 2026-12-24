@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_WHEEL_RAY_FILTER } from '../../physics/collisionGroups';
 import { PhysicsWorld } from '../../physics/PhysicsWorld';
+import { TrafficCar } from '../../traffic/TrafficCar';
 import { TrafficManager } from '../../traffic/TrafficManager';
 import { buildPowerModel } from '../../vehicle/PowerModels';
 import { MapDefinition } from '../../world/mapData';
@@ -24,6 +25,8 @@ export class BowlingBall {
   /** How far to the right of the middle of the street it was thrown */
   private lane = 0;
   private age = -1;
+  /** Cars it has hit; one that it catches up with again is not another pin */
+  private readonly bowled = new Set<TrafficCar>();
   private readonly before = new THREE.Vector3();
   private readonly spin = new THREE.Quaternion();
   private readonly axis = new THREE.Vector3();
@@ -51,6 +54,7 @@ export class BowlingBall {
     const road = this.street();
     this.lane = road ? road.signedLateral * Math.sign(road.headingDot) : 0;
     this.pins = 0;
+    this.bowled.clear();
     this.age = 0;
     this.place(0);
     this.before.set(this.x, this.y, this.z);
@@ -93,6 +97,8 @@ export class BowlingBall {
       halfLength: BALL_RADIUS,
     };
     for (const car of this.traffic.touching(area, 0.2)) {
+      if (this.bowled.has(car)) continue;
+      this.bowled.add(car);
       const side = Math.sign((car.z - this.z) * this.dirX - (car.x - this.x) * this.dirZ) || 1;
       const away = side * (6 + Math.random() * 5);
       car.launch(

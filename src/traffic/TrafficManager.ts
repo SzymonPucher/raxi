@@ -267,22 +267,22 @@ export class TrafficManager {
     }
   }
 
-  /** Cars, vans and lorries still driving that pass the test, nearest to the point first. */
+  /** Cars, vans and lorries on the road that pass the test, nearest to the point first. */
   private motorVehicles(x: number, z: number, radius: number, test: (c: TrafficCar) => boolean): TrafficCar[] {
     const distSq = (c: TrafficCar) => (c.x - x) ** 2 + (c.z - z) ** 2;
     return this.cars
-      .filter((c) => c.active && !c.knocked && distSq(c) <= radius * radius && test(c))
+      .filter((c) => c.active && !c.crushed && !c.flying && distSq(c) <= radius * radius && test(c))
       .sort((a, b) => distSq(a) - distSq(b));
   }
 
   /** The nearest car within reach that has not been hit yet. */
   nearestCar(x: number, z: number, radius: number): TrafficCar | null {
-    return this.motorVehicles(x, z, radius, () => true)[0] ?? null;
+    return this.motorVehicles(x, z, radius, (c) => !c.knocked)[0] ?? null;
   }
 
   /**
-   * The nearest car in a lane of the given half width ahead of a point. With `sameWay` cars that
-   * come the other way are left out.
+   * The nearest car in a lane of the given half width ahead of a point, wrecks included. With
+   * `sameWay` it has to be driving, and in the same direction.
    */
   carAhead(
     from: { x: number; z: number; dirX: number; dirZ: number },
@@ -295,18 +295,46 @@ export class TrafficManager {
       const dz = c.z - from.z;
       const along = dx * from.dirX + dz * from.dirZ;
       const across = Math.abs(dz * from.dirX - dx * from.dirZ);
-      return along > 0 && across <= halfWidth && (!sameWay || c.dirX * from.dirX + c.dirZ * from.dirZ > 0.7);
+      if (along <= 0 || across > halfWidth) return false;
+      return !sameWay || (!c.knocked && c.dirX * from.dirX + c.dirZ * from.dirZ > 0.7);
     });
     return ahead[0] ?? null;
   }
 
-  policeNear(x: number, z: number, radius: number): boolean {
-    return this.motorVehicles(x, z, radius, (c) => c.spec.kind === 'police' && c.frozenFor <= 0).length > 0;
+  /** How far to the right a car can go until it stands with two wheels on the kerb. */
+  private distanceToKerb(c: TrafficCar, edge: RoadEdge): number {
+    const room = edge.width * 0.5 - c.laneOffset - c.spec.w * 0.5 + 0.8;
+    // Leaves some of it to the cars in the next lane
+    return Math.max(0.5, edge.lanesPerDir > 1 ? Math.min(2.6, room) : room);
   }
 
-  /** Vehicles that touch a rectangle on the road, wrecks left out. */
+  /**
+   * On one-way streets cars drive in the middle, and the taxi may be about to pass one on its right.
+   * Such a car would only get in the way by moving over.
+   */
+  private wouldCutAcross(c: TrafficCar, taxi: ArcadeVehicle): boolean {
+    if (c.dirX * taxi.forwardDir.x + c.dirZ * taxi.forwardDir.z < 0.5) return false;
+    const dx = c.x - taxi.currPosition.x;
+    const dz = c.z - taxi.currPosition.z;
+    const ahead = dx * c.dirX + dz * c.dirZ;
+    const toTheLeft = dx * c.dirZ - dz * c.dirX;
+    const besideTheTaxi = (c.spec.w + YELLOW_CLASSIC_CONFIG.chassisWidth) * 0.5 - 0.2;
+    return toTheLeft > besideTheTaxi && ahead > -8 && ahead < 8 + taxi.speed;
+  }
+
+  policeNear(x: number, z: number, radius: number): boolean {
+    const onDuty = (c: TrafficCar) => c.spec.kind === 'police' && !c.knocked && c.frozenFor <= 0;
+    return this.motorVehicles(x, z, radius, onDuty).length > 0;
+  }
+
+  /**
+   * Vehicles that touch a rectangle on the road. Those that were just hit count as well, unless they
+   * are flying or flat: a car about to crash into the taxi is a wreck to the physics a little earlier.
+   */
   touching(area: Footprint, margin = 0): TrafficCar[] {
-    return this.allTraffic.filter((c) => c.active && !c.knocked && footprintsTouch(area, c.footprint(), margin));
+    return this.allTraffic.filter(
+      (c) => c.active && !c.crushed && !c.flying && footprintsTouch(area, c.footprint(), margin)
+    );
   }
 
   /** Turns everything within the radius to ice. Returns how many vehicles that were. */
@@ -398,8 +426,8 @@ export class TrafficManager {
       const pullsOver =
         !c.isCyclist && c.edge !== null && !c.turn && distPlayerSq < this.sirenRadius * this.sirenRadius;
       if (pullsOver) {
-        const roomOnTheRight = c.edge!.width * 0.5 - c.laneOffset - c.spec.w * 0.5;
-        c.swerveTarget = Math.max(0.5, Math.min(2.6, roomOnTheRight + 0.8));
+        // Whoever has begun to move over also finishes it
+        if (c.swerveOffset > 0 || !this.wouldCutAcross(c, player)) c.swerveTarget = this.distanceToKerb(c, c.edge!);
         c.swerveTimer = 0.8;
       }
 

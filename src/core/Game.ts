@@ -1426,8 +1426,12 @@ export class Game {
       this.vehicle.forwardDir.z
     );
 
-    this.sense.oncoming = Boolean(proj?.isOncoming) && this.vehicle.speed > 10;
-    if (this.sense.oncoming) {
+    const moving = this.vehicle.speed > 10;
+    const oncoming = moving && Boolean(proj?.isOncoming);
+    const upOneWayStreet =
+      moving && Boolean(proj?.edge.isOneWay) && proj!.headingDot < -0.35 && proj!.distFromCenter < proj!.halfWidth;
+    this.sense.oncoming = oncoming || upOneWayStreet;
+    if (oncoming) {
       const award = this.shift.style.addContinuous(
         'oncoming',
         BALANCE.styleOncomingPerSec * dt,
