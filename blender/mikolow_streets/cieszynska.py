@@ -307,7 +307,8 @@ def buildings(scene, road, fence, east):
         m.paint('Plain', pole)
         m.box(-wide / 2, 0.0 if picture == 'Tower' else y0, -0.25, wide / 2, y1, 0.25, 'dfb')
         m.box(-0.35, -0.3, -0.12, 0.35, y0, 0.12, 'du')
-        scene.fences.boxes.append((x - 0.9, z, x + 0.9, z, 6.0))
+        if scene.walls.free(Point(x, z)):
+            scene.fences.boxes.append((x - 0.9, z, x + 0.9, z, 6.0))
     x, z = -752, -873
     m.place(x, scene.land.height(x, z), z, -1.2)
     m.paint('Plain', '6f777b')

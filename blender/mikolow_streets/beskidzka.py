@@ -72,7 +72,7 @@ LOOKS = {
     '11f8bf0a': {**HOUSE, 'name': 'Podleska 21', 'floors': 2, 'wall': 'd6cbb2', 'roof': 'gable', 'pitch': 36, 'roof_look': 'RoofTile:5a4036', 'front': 'wdw/wbw', 'side': 'w.w/w.w', 'plants': 'spruce fruit*3 shrub*3'},
     '5231007c': {**HALL, 'name': 'Building yard hall', 'storey': 5.0, 'wall': 'Corrugated:b4b9b8', 'front': 'G.G', 'side': 'S'},
     '81eb6ca1': {**HALL, 'name': 'Plebiscytowa 22', 'storey': 4.6, 'wall': 'c9c4b6', 'front': 'G.S.S'}, 'df0e4c14': {**HALL, 'name': 'Plebiscytowa 22 hall', 'storey': 5.0, 'wall': 'Corrugated:aab4b8', 'front': 'G.S'},
-    '1090105f': {**HOUSE, 'name': 'Plebiscytowa 9', 'floors': 2, 'wall': 'd9ccb0', 'roof': 'gable', 'pitch': 38, 'roof_look': 'RoofTile:7a4234', 'front': 'wdw/wbw', 'side': 'w.w/w.w', 'plants': 'spruce fruit*2 shrub*3'},
+    '1090105f': {**HOUSE, 'name': 'Plebiscytowa 9', 'push': 1.5, 'floors': 2, 'wall': 'd9ccb0', 'roof': 'gable', 'pitch': 38, 'roof_look': 'RoofTile:7a4234', 'front': 'wdw/wbw', 'side': 'w.w/w.w', 'plants': 'spruce fruit*2 shrub*3'},
     'bbb9dada': {**HOUSE, 'name': 'Plebiscytowa 13C', 'floors': 1, 'wall': 'e0d6c0', 'roof': 'gable', 'pitch': 30, 'roof_look': 'RoofTile:6d4034', 'front': 'dww', 'side': 'w', 'back': 'ww', 'plants': 'fruit*3 bush'},
 }
 LOOKS.pop('cb82')
@@ -104,7 +104,7 @@ def build(scene):
         (Polygon([(806, -466), (822, -482), (852, -474), (850, -438), (832, -430), (816, -448)]), 'Gravel:aca89e'),
     ]
     blocks = [box(786, -85, 842, 20), box(790, 28, 862, 100), box(702, -262, 786, -186)]
-    road = Roadside(scene, 'Beskidzka', north, south, LOOKS, more=blocks, lanes=LANES, forecourts=forecourts)
+    road = Roadside(scene, 'Beskidzka', north, south, LOOKS, more=blocks, lanes=LANES, forecourts=forecourts, without=('177f26fe',))
     road.raise_houses(plain)
     banks(road, north, south)
     road.lay_out(defaults=lambda h: 'none', side_styles=['none'], reach=14)

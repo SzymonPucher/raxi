@@ -13,8 +13,9 @@ foot    height at which the panel begins, for guard rails
 import math
 import random
 
+import shapely
 from shapely.geometry import LineString
-from shapely.ops import substring
+from shapely.ops import substring, unary_union
 
 from houses import look
 from mesh import mix, scale
@@ -98,9 +99,14 @@ def by_height(high):
 class Fence:
     """Draws fences into a model and collects what cars bump into."""
 
-    def __init__(self, land):
-        self.land = land
+    def __init__(self, land, walls):
+        self.land, self.walls = land, walls          # the ground and the houses that stand on it so far
         self.boxes = []          # x0, z0, x1, z1, height
+
+    def outdoors(self, line):
+        """What is left of a line outside of all houses."""
+        indoors = [poly.buffer(-0.05) for poly in self.walls.near(line)]
+        return shapely.get_parts(line.difference(unary_union(indoors))) if indoors else [line]
 
     def solid(self, line, height):
         for ax, az, ay, bx, bz, by, n, _ in pieces(self.land, line, 14.0):
@@ -122,8 +128,9 @@ class Fence:
             colour, tall, loose = (style['hedge'].split(':') + ['1.5', '0'][len(style['hedge'].split(':')) - 1:])[:3]
             off = 0.55 if style.get('hedge_side', 'left') == 'left' else -0.55
             behind = line.simplify(0.2).parallel_offset(abs(off), 'left' if off > 0 else 'right', join_style='mitre', mitre_limit=2)
-            if behind.geom_type == 'LineString' and behind.length > 1:
-                self.hedge(m, behind, colour, float(tall), 1.3 if float(loose) else 0.8, seed, float(loose))
+            for part in self.outdoors(behind) if behind.geom_type == 'LineString' else []:
+                if part.length > 1:
+                    self.hedge(m, part, colour, float(tall), 1.3 if float(loose) else 0.8, seed, float(loose))
         self.solid(line, max(1.0, high))
 
     def _posts_and_panels(self, m, line, style):

@@ -303,7 +303,7 @@ def front(scene, plot, fences, style, rng):
         if kind != 'end' and b > a + 0.4:
             p, q = line.interpolate(a), line.interpolate(min(b, line.length))
             opened = inwards if kind == 'drive' and rng.random() < plot.house.spec.get('open', 0.3) else 0
-            if plot.house.spec.get('gates', True):
+            if plot.house.spec.get('gates', True) and scene.walls.free(Point((p.x + q.x) / 2, (p.y + q.y) / 2)):
                 scene.fences.gate(fences, (p.x, p.y), (q.x, q.y), style, None, opened)
         at = max(at, b)
 

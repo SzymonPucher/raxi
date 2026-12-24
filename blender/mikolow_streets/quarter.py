@@ -68,7 +68,11 @@ class Quarter:
         self.sources = {}
         for b in [*self.land.osm['buildings'], *extra]:
             poly = Polygon(b['poly']).buffer(0)
-            if poly.area < 7 or not self.area.contains(poly.centroid) or b['id'] in self.without or b['id'] in scene.houses:
+            if poly.area < 7 or b['id'] in self.without or b['id'] in scene.houses:
+                continue
+            if not self.area.contains(poly.centroid):
+                if poly.intersects(self.area):          # the edge of a house that another street brings, or the game itself
+                    scene.walls.add(poly)
                 continue
             if poly.intersection(self.land.landmarks).area > 0.3 * poly.area:
                 continue

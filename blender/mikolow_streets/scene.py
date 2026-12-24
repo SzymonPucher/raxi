@@ -46,10 +46,11 @@ class Scene:
         self.replaced = []        # areas whose old houses, fences, trees and lamps disappear
         self.houses = {}
         self.taken = Places()     # houses, paving, fences
+        self.walls = Places()     # houses
         self.claimed = Polygon()  # ground that a street has already been given
         self.crowns = Places()    # trees
         self.street = ''
-        self.fences = Fence(land)
+        self.fences = Fence(land, self.walls)
         self.road = land.carriageway.buffer(0.3)
         self.open = unary_union([land.on_road, *(p.buffer(0.8) for p in land.spots)])
         shapely.prepare(self.road)
@@ -93,6 +94,7 @@ class Scene:
         h = House(source, spec, self.land, street_dir)
         h.street = self.street
         self.houses[h.id] = h
+        self.walls.add(h.poly)
         self.taken.add(h.poly.buffer(spec.get('apron', 0.35), join_style='mitre'))
         return h
 
@@ -118,12 +120,13 @@ class Scene:
             m.towards([(x, self.land.height(x, z) + lift, z) for x, z in ring], (0, 1, 0), None, [shade(x, z) for x, z in ring] if shade else None)
 
     def fence(self, m, line, style, seed=0):
-        """A fence, left open where it would stand on a road and where somebody waits for the taxi."""
+        """A fence that ends at the walls of houses. It is left open where it would stand on a road and where somebody waits for the taxi."""
         if style in ('none', '', None):
             return
-        for part in shapely.get_parts(line.difference(self.open)) if self.open.intersects(line) else [line]:
-            self.fences.run(m, part, style, seed)
-            self.taken.add(part.buffer(0.25, cap_style='flat'))
+        for piece in self.fences.outdoors(line):
+            for part in shapely.get_parts(piece.difference(self.open)) if self.open.intersects(piece) else [piece]:
+                self.fences.run(m, part, style, seed)
+                self.taken.add(part.buffer(0.25, cap_style='flat'))
 
     def carport(self, lane, colour):
         """A carport over the inner end of a drive, `lane` being the line from its gate to the house."""

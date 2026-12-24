@@ -74,6 +74,23 @@ describe('Modelled streets of Mikołów', () => {
     expect(onStreet).toEqual([]);
   });
 
+  it('let fences end at the walls of houses', () => {
+    const houses = pack.solids.flatMap((solid) => {
+      if ('line' in solid) return [];
+      const { outline } = solid;
+      const isInside = createReplacedTest([outline]);
+      const walls = outline.map(([x, z], i): Line => [x, z, ...outline[(i + 1) % outline.length]]);
+      return [(x: number, z: number) => isInside(x, z) && walls.every((wall) => distanceToLine(x, z, wall) > 0.3)];
+    });
+    const indoors = pack.solids.flatMap((solid) => {
+      if (!('line' in solid)) return [];
+      const points = pointsAlong(solid.line);
+      const isCut = houses.some((isInside) => points.filter((point) => isInside(...point)).length > 3);
+      return isCut ? [`${solid.line}`] : [];
+    });
+    expect(indoors).toEqual([]);
+  });
+
   it('put no tree, lamp or bin on a street', () => {
     const onStreet = pack.copies.flatMap(({ name, x, z }) =>
       roads.filter((road) => distanceToRoad(x, z, road) < road.edge.width / 2).map(({ edge }) => `${name} on ${edge.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`)
