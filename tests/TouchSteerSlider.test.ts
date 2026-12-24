@@ -13,6 +13,15 @@ describe('computeTouchSteerFromSlider', () => {
     expect(computeTouchSteerFromSlider(centerX - 2, trackLeft, trackWidth, thumbWidth)).toBe(0);
   });
 
+  it('goes straight up to 9 px from the center, then starts to steer gently', () => {
+    for (const side of [-1, 1]) {
+      expect(computeTouchSteerFromSlider(centerX + side * 9, trackLeft, trackWidth, thumbWidth)).toBe(0);
+      const justOutside = computeTouchSteerFromSlider(centerX + side * 11, trackLeft, trackWidth, thumbWidth);
+      expect(Math.sign(justOutside)).toBe(side);
+      expect(Math.abs(justOutside)).toBeLessThan(0.05);
+    }
+  });
+
   it('steers left (negative) when sliding left and clamps at -1 at the left stop', () => {
     const midLeft = computeTouchSteerFromSlider(centerX - 30, trackLeft, trackWidth, thumbWidth);
     expect(midLeft).toBeLessThan(0);
