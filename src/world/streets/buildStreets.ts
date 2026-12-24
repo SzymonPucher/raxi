@@ -178,6 +178,8 @@ function createTile({ kind, origin, pieces }: TileSource, { steps, kitSteps }: S
   mesh.matrixAutoUpdate = false;
   mesh.receiveShadow = true;
   if (kind === 'solid') {
+    // Drawn before everything else, houses and hedges save the work for what they hide.
+    mesh.renderOrder = -1;
     let start = 0;
     let count = full;
     mesh.onBeforeShadow = () => {

@@ -27,8 +27,8 @@ BLEND = os.path.join(HERE, 'mikolow_streets.blend')
 STEPS = 200           # positions are whole 5 mm steps from the middle of the tile
 KIT_STEPS = 1000
 UV_STEPS = 256
-# Walls and hedges among the things that are left out far away. Posts, rails and plinths are too thin for the shadow map.
-SHADY = ('Foliage', 'Brick', 'SplitStone', 'Boards', 'Slats', 'Plaster', 'Panel')
+# Walls, hedges and guard rails among the things that are left out far away. Posts and plinths are too thin for the shadow map.
+SHADY = ('Foliage', 'Brick', 'SplitStone', 'Boards', 'Slats', 'Plaster', 'Panel', 'Guardrail')
 TILE = {'solid': 128, 'near': 128, 'mid': 128, 'far': 128, 'paint': 256, 'fence': 256, 'leaf': 64}          # edge of the map squares by kind
 
 

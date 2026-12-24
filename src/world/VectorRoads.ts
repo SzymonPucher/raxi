@@ -27,6 +27,13 @@ float aaRange(float coord, float lo, float hi) {
   return smoothstep(lo - fw, lo + fw, coord) * (1.0 - smoothstep(hi - fw, hi + fw, coord));
 }
 
+// Dashes from lo to hi of every period. The blur is taken from the distance itself, because fract() jumps at its end.
+float dashes(float dist, float period, float lo, float hi) {
+  float phase = fract(dist / period);
+  float fw = max(fwidth(dist / period), 0.004);
+  return smoothstep(lo - fw, lo + fw, phase) * (1.0 - smoothstep(hi - fw, hi + fw, phase));
+}
+
 float roadGrain(vec2 worldXZ) {
   float g1 = roadHash(floor(worldXZ * 3.5));
   float g2 = roadHash(floor(worldXZ * 0.9));
@@ -250,8 +257,7 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
 
                 if (lanes > 2.5) {
                   // 1-way 2-lane carriageway: single dashed white lane divider down the center
-                  float dashPhase = fract(distStart / 9.0);
-                  float dashMask = aaRange(dashPhase, 0.15, 0.6);
+                  float dashMask = dashes(distStart, 9.0, 0.15, 0.6);
                   float laneLine = aaBand(lat, 0.0, 0.08) * dashMask * inLaneZone;
                   col = mix(col, vec3(0.91, 0.93, 0.95), laneLine * 0.92);
                 } else if (lanes > 1.5) {
@@ -261,14 +267,12 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
                   float doubleWhite = max(wLeft, wRight) * inLaneZone;
                   col = mix(col, vec3(0.93, 0.95, 0.97), doubleWhite);
 
-                  float dashPhase = fract(distStart / 8.0);
-                  float dashMask = aaRange(dashPhase, 0.15, 0.55);
+                  float dashMask = dashes(distStart, 8.0, 0.15, 0.55);
                   float laneLine = aaBand(absLat, halfW * 0.5, 0.07) * dashMask * inLaneZone;
                   col = mix(col, vec3(0.91, 0.93, 0.95), laneLine * 0.92);
                 } else if (lanes > 0.5 && roadW >= 7.0) {
                   // 2-way 1-lane-per-dir street: dashed white centerline
-                  float dashPhase = fract(distStart / 6.0);
-                  float dashMask = aaRange(dashPhase, 0.18, 0.58);
+                  float dashMask = dashes(distStart, 6.0, 0.18, 0.58);
                   float centerDash = aaBand(lat, 0.0, 0.065) * dashMask * inLaneZone;
                   col = mix(col, vec3(0.91, 0.93, 0.95), centerDash * 0.92);
                 }
@@ -277,8 +281,7 @@ function createVectorRoadMaterial(): THREE.MeshLambertMaterial {
               if (nearLight > 0.5 && edgeLen > curbTrim * 2.0 + 7.5) {
                 float inCrosswalk = aaRange(dEnd, cwStart, cwEnd);
                 if (inCrosswalk > 0.001) {
-                  float stripePhase = fract((lat + halfW) / 1.0);
-                  float zebra = aaRange(stripePhase, 0.22, 0.72) * aaRange(absLat, 0.0, halfW - 0.45);
+                  float zebra = dashes(lat + halfW, 1.0, 0.22, 0.72) * aaRange(absLat, 0.0, halfW - 0.45);
                   col = mix(col, vec3(0.94, 0.95, 0.97), zebra * inCrosswalk * 0.93);
                 }
                 float stopBar = aaRange(dEnd, cwEnd + 0.35, cwEnd + 0.78) * aaRange(absLat, 0.22, halfW - 0.4);
