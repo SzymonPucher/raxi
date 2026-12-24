@@ -6,6 +6,7 @@ import type { TaxiStains } from '../fx/TaxiStains';
 import { ArcadeVehicle, BARREL_ROLL_TIME, MONSTER } from './ArcadeVehicle';
 import { PartsState, PowerParts } from './parts/PowerParts';
 import { Swing } from './parts/Swing';
+import type { Rumble } from './Rumble';
 import { ROAD_SURFACE_LIFT, getVehicleModel } from './VehicleModels';
 
 /** Unlit indicators: smoked clear plastic, dark enough for the amber to stand out. */
@@ -16,6 +17,8 @@ const ROLL_AXIS = 0.75;
 /** Height above the road where rams and springs meet the body, just below the bonnet */
 const STRUT_TOP = 0.9;
 const STEP = 1 / 60;
+/** How far rough ground throws the body about on its springs: metres up and down, radians to the sides and nodding */
+const RUMBLE = { bounce: 0.05, roll: 0.04, pitch: 0.02 };
 
 function createTaxiStripeTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -130,6 +133,9 @@ export class VehicleVisual {
   public readonly parts: PowerParts;
   /** Extra height the camera needs to look over the taxi and what is piled up on it */
   public cameraRaise = 0;
+  /** What rough ground does to the taxi */
+  public rumble: Rumble | null = null;
+
   private readonly car = new THREE.Group();
   private readonly bodyTiltGroup = new THREE.Group();
   private readonly wheelPivots: THREE.Group[] = [];
@@ -353,6 +359,11 @@ export class VehicleVisual {
     // Extra squat while in Drift Mode
     this.bodyTiltGroup.position.y =
       -vehicle.driftBlend * 0.055 + big * MONSTER.lift + this.stance.update(dt, vehicle.stance);
+    if (this.rumble) {
+      this.bodyTiltGroup.position.y += this.rumble.bounce * RUMBLE.bounce;
+      this.bodyTiltGroup.rotation.z += this.rumble.roll * RUMBLE.roll;
+      this.bodyTiltGroup.rotation.x += this.rumble.pitch * RUMBLE.pitch;
+    }
 
     const { suspensionRestLength: rest, wheelRadius } = vehicle.vehicleStats.config;
     const bigWheel = MONSTER.wheelRadius - wheelRadius;
