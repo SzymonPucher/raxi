@@ -83,6 +83,8 @@ def facing(dx, dz):
 class Station(Quarter):
     """The square has no gardens; all of its ground is laid out by hand."""
 
+    paving = PARKING
+
     def lay_out(self):
         scene, land = self.scene, self.land
         self.plots = []

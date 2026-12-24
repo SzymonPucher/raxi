@@ -45,6 +45,8 @@ def typical(source, poly, rng):
 class Quarter:
     """A residential street (or several that belong together) with everything within `reach` metres of it."""
 
+    paving = 0.05          # how high drives and car parks lie above the terrain
+
     def __init__(self, scene, name, streets, looks, reach=60, verge=1.7, without=(), area=None, lanes=(), forecourts=(), extra=()):
         """`verge` is the width of the grass beside roads without a sidewalk, or a function of road and line. `forecourts` are
         areas that no garden may take: (outline, look), None standing for grass. `lanes` are paths of (points, width, look). `extra` are houses
@@ -375,7 +377,7 @@ class Quarter:
         """A parked car, which also stops the taxi."""
         kind = kind or rng.choice(['car_hatch', 'car_hatch', 'car_saloon', 'car_estate', 'car_suv', 'car_suv', 'car_van'])
         tint = tint or rng.choice(CARS)
-        self.scene.put(kind, x, z, yaw, 1.0, tint)
+        self.scene.put(kind, x, z, yaw, 1.0, tint, lift=self.paving)
         length = {'car_hatch': 3.95, 'car_saloon': 4.55, 'car_estate': 4.6, 'car_suv': 4.4, 'car_van': 5.1}[kind]
         dx, dz = math.sin(yaw) * length / 2, math.cos(yaw) * length / 2
         for off in (-0.75, 0.75):

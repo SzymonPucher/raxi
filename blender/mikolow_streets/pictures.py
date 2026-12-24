@@ -37,7 +37,7 @@ SURFACES = {
     'DoorWood': 0, 'DoorWhite': 0, 'DoorDark': 0, 'DoorBlock': 0, 'Garage': 0, 'GarageBoards': 0, 'Steel': 0,
     'SignWest': 0, 'SignEast': 0, 'SignTown': 0, 'SignLanes': 0, 'SignTrade': 0, 'SignSmall': 0, 'Poster': 0, 'PosterB': 0,
     'Letters': 0, 'LettersB': 0, 'Pylon': 0, 'LettersC': 0, 'Tower': 0,
-    'Departures': 0, 'Timetable': 0, 'CityLight': 0, 'GableMural': 0,
+    'Departures': 0, 'Timetable': 0, 'CityLight': 0, 'GableMural': 0, 'Wheel': 0,
 }
 # name: metres covered by one repeat sideways.
 CUTOUTS = {
@@ -380,6 +380,33 @@ def signs():
     return {name: np.asarray(im.resize((BIG, BIG), Image.LANCZOS)).astype(float) for name, im in s.items()}
 
 
+def wheel():
+    """An alloy wheel with its tyre, seen from the side. The tyre reaches the edges of the picture."""
+    img = Image.new('RGB', (BIG, BIG), (30, 31, 33))
+    d = ImageDraw.Draw(img)
+
+    def disc(radius, fill, x=0.5, y=0.5):
+        d.ellipse([(x - radius) * BIG, (y - radius) * BIG, (x + radius) * BIG, (y + radius) * BIG], fill=fill)
+
+    for radius, grey in ((0.47, 38), (0.42, 30), (0.365, 120), (0.355, 196), (0.33, 150), (0.318, 24)):
+        disc(radius, (grey, grey + 2, grey + 5))
+    disc(0.19, (72, 74, 78))          # the brake
+    disc(0.12, (40, 41, 44))
+    for k in range(5):
+        a = math.radians(k * 72 - 90)
+        ux, uy = math.cos(a), math.sin(a)
+        for s in (-1, 1):          # two blades, which spread towards the rim
+            for grow, fill in ((0.007, (104, 108, 112)), (0.0, (204, 208, 211))):
+                blade = [(0.05, 0.012 - grow), (0.05, 0.05 + grow), (0.325, 0.098 + grow), (0.325, 0.052 - grow)]
+                d.polygon([((0.5 + r * ux - s * o * uy) * BIG, (0.5 + r * uy + s * o * ux) * BIG) for r, o in blade], fill=fill)
+    disc(0.078, (186, 190, 194))
+    for k in range(5):
+        a = math.radians(k * 72 - 54)
+        disc(0.011, (58, 60, 64), 0.5 + math.cos(a) * 0.056, 0.5 + math.sin(a) * 0.056)
+    disc(0.034, (52, 54, 58))
+    return np.asarray(img).astype(float)
+
+
 def climber():
     """The gable of the block of flats beside the roundabout: a mountaineer in a red down suit on a slope of snow.
     An own drawing after the subject of the mural, without the name that is written on it."""
@@ -503,6 +530,7 @@ def station():
     s['CityLight'] = img
 
     s['GableMural'] = climber()
+    s['Wheel'] = wheel()
     return {name: np.asarray(im).astype(float) for name, im in s.items()}
 
 

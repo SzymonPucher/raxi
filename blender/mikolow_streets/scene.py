@@ -7,8 +7,9 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
+import cars  # noqa: F401  (adds its parts to the kit, as kit_station does)
 import kit
-import kit_station  # noqa: F401  (adds its parts to the kit)
+import kit_station  # noqa: F401
 from fences import Fence
 from houses import House
 from mesh import Model, linear, mix
