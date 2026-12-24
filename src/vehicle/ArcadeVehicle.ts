@@ -96,6 +96,11 @@ function chassisInertia(cfg: VehicleConfig, mass: number): { x: number; y: numbe
   return { x: (mass * (h2 + l2)) / 12, y: (mass * (w2 + l2)) / 12, z: (mass * (w2 + h2)) / 12 };
 }
 
+/** The taxi on monster wheels: how far its body rises, how far out the wheels stand and what they measure, in metres. */
+export const MONSTER = { lift: 0.98, wheelX: 1.07, wheelRadius: 0.78, halfTyre: 0.3 };
+/** Half the width of an ordinary tyre's print. */
+const HALF_TYRE = 0.09;
+
 /**
  * Custom raycast-wheel arcade vehicle controller (§5).
  * Local coordinate convention: +Z = back, -Z = forward, +X = right, +Y = up.
@@ -131,11 +136,15 @@ export class ArcadeVehicle {
   public isGhost = false;
   /** On giant wheels: rolls over cars instead of into them */
   public isMonster = false;
+  /** How much higher than usual the body stands on longer springs or rams, in metres */
+  public stance = 0;
   /** Direction of the barrel roll (1 = right) and how far it has got (0..1); 0 = not rolling */
   public rollDirection = 0;
   public rollProgress = 0;
   public hasRollCage = false;
   public hasBulldozer = false;
+  /** How far the wheels are lifted at a place by what lies on the ground there. */
+  public liftAt: (x: number, z: number) => number = () => 0;
 
   // Blinker state (§9.5)
   public blinker: BlinkerSide = 'off';
@@ -245,6 +254,18 @@ export class ArcadeVehicle {
     if (this.isMonster === monster) return;
     this.isMonster = monster;
     this.syncCollisions();
+  }
+
+  /** How much higher than usual the body stands above the road, in metres. */
+  get bodyLift(): number {
+    return this.stance + (this.isMonster ? MONSTER.lift : 0);
+  }
+
+  /** What a tyre covers of the road as the player sees it: its middle, and half its width in metres. */
+  tyrePrint({ contactPoint: { x, z }, localMount }: WheelRuntime): { x: number; z: number; halfWidth: number } {
+    if (!this.isMonster) return { x, z, halfWidth: HALF_TYRE };
+    const out = Math.sign(localMount.x) * MONSTER.wheelX - localMount.x;
+    return { x: x + this.rightDir.x * out, z: z + this.rightDir.z * out, halfWidth: MONSTER.halfTyre };
   }
 
   /** Out of reach of other cars, but still solid to walls and lamp posts. */
@@ -515,17 +536,11 @@ export class ArcadeVehicle {
     }
   }
 
-  /** Explosion knockback (§7.2: upward kick ~2 m/s, -15% forward speed, never flips). */
-  applyExplosionKnockback(): void {
+  /** Hitting someone takes a little speed off: they are carried along from now on (§7.2). */
+  loseMomentumTo(mass: number): void {
     const vel = this.body.linvel();
-    this.body.setLinvel(
-      {
-        x: vel.x * BALANCE.pedExplosionSpeedKeep,
-        y: Math.max(vel.y, BALANCE.pedExplosionKnockbackUp),
-        z: vel.z * BALANCE.pedExplosionSpeedKeep,
-      },
-      true
-    );
+    const keep = this.currentMass / (this.currentMass + mass);
+    this.body.setLinvel({ x: vel.x * keep, y: vel.y, z: vel.z * keep }, true);
   }
 
   getYaw(): number {
@@ -746,7 +761,8 @@ export class ArcadeVehicle {
       let hitNormalZ = 0;
 
       if (downDir.y < -0.25) {
-        const groundY = this.heightMap.sample(mountWorld.x, mountWorld.z);
+        const groundY =
+          this.heightMap.sample(mountWorld.x, mountWorld.z) + this.liftAt(mountWorld.x, mountWorld.z);
         const toiGround = (mountWorld.y - groundY) / -downDir.y;
         if (toiGround >= 0 && toiGround <= rayLen) {
           hitToi = toiGround;

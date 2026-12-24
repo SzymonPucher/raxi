@@ -1,5 +1,6 @@
 import type { PowerSound } from '../powers/PowerTypes';
 import { EngineSound, type EngineSoundParams } from './EngineSound';
+import { ImpactSounds } from './ImpactSounds';
 import { POWER_SOUNDS, type SoundTools } from './powerSounds';
 import accident1Url from '../../audio/accident_1.mp3';
 import accident2Url from '../../audio/accident_2.mp3';
@@ -25,6 +26,8 @@ export class AudioManager {
   private sfxGain: GainNode | null = null;
 
   public readonly engine = new EngineSound();
+  /** People against the taxi and the road. */
+  public readonly bodies = new ImpactSounds();
 
   private masterVol = 0.8;
   private sfxVol = 0.85;
@@ -70,6 +73,7 @@ export class AudioManager {
       this.masterGain.connect(this.ctx.destination);
       this.applyVolumes();
       this.engine.start(this.ctx, this.sfxGain);
+      this.bodies.start(this.ctx, this.sfxGain);
 
       // The frame loop stops in a hidden tab, and the engine would drone on at its last speed
       document.addEventListener('visibilitychange', () => {
@@ -210,6 +214,8 @@ export class AudioManager {
       this.specialAccidentCooldown = Math.max(0, this.specialAccidentCooldown - dt);
     }
     this.engine.update({ ...engineParams, ctx: this.ctx, dt });
+    // Nobody slides on while a menu is open
+    if (!engineParams.active) this.bodies.slide(0);
   }
 
   private playTone(
@@ -392,14 +398,6 @@ export class AudioManager {
       streak: this.powerSoundStreak,
     };
     POWER_SOUNDS[sound](tools);
-  }
-
-  playPedExplosion(): void {
-    // Cartoon boom + confetti pop!
-    this.playTone(130, 28, 0.42, 'sawtooth', 0.35);
-    this.playNoiseBurst(0.35, 380, 0.3);
-    this.playTone(620, 1280, 0.12, 'triangle', 0.16, 0.06);
-    this.playTone(880, 1560, 0.1, 'triangle', 0.14, 0.12);
   }
 
   playNearMiss(): void {

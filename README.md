@@ -8,7 +8,8 @@
 - **Static 2.4 × 2.4 km City & Outskirts**: 5 districts (Downtown, Residential, Industrial/Docks, Park & River with 4 bridges, Outskirts heightmap), ring highway with overpass, 16 landmarks, 6 jump ramps, and 4 Raxi Garages.
 - **7 Passenger Types**: Regular, Businessman, Thrill-Seeker, **Grandma** (rule-abiding fare with red lights, Z/X blinkers, speed limits, and Perfect Drive bonuses), Tourist, Celebrity, and Late Groom.
 - **90 Roguelike Powers**: Stat upgrades, triggers, 15 active abilities (such as Nitro Tank, Hydraulics, Barrel Roll, Bowling Ball, Wormhole and Monster Raxi), and 8 Devil's Deal cursed powers whose downsides can be cleansed at garages. Every power you own shows on the taxi.
-- **Shop Break & Car Condition**: Freeze the shift clock when empty (`B`), drive into any of 4 Raxi Garages to repair damage (including cartoon pedestrian explosions), cleanse curses, or buy seeded stock powers.
+- **Shop Break & Car Condition**: Freeze the shift clock when empty (`B`), drive into any of 4 Raxi Garages to repair damage and wash the car, cleanse curses, or buy seeded stock powers.
+- **Pedestrians who get run over**: limp bodies that fold over the bonnet, fly over the roof or end up under the wheels, with blood on the road, on the car and on their clothes.
 - **Sound**: a four-cylinder taxi engine simulated from its physics, with start-up, six gears, rev limiter and misfires when damaged; tire screech, and full SFX. There is no background music.
 
 ## Controls
@@ -63,6 +64,14 @@ python blender/build_people.py                               # rebuild from the 
 blender -b blender/people.blend -P blender/export_people.py  # export after editing people.blend by hand
 ```
 All people share two skeletons, `man` and `woman`, with the same movements. Parts with the material `Skin`, `Hair`, `Top` or `Bottom` get their colours in the game; who wears what is in `src/people/cast.ts`. `src/people/Crowd.ts` moves and draws everyone. `scripts/people-shots.mjs` takes pictures of the models and of each movement.
+
+### Running people over
+Whoever the taxi hits goes limp and is moved by the physics from then on. There are no movements or models to make for it: joints, weights and shapes are worked out from the Blender people.
+- `src/people/Ragdoll.ts` is the body, eleven parts on joints that bend like a person's. `src/traffic/Casualties.ts` works out what hits it, how hard, and what that does to it; how hard a blow has to be to draw blood or to tear a limb off is set at its top.
+- `src/vehicle/TaxiShell.ts` is the outline of the taxi as bodies feel it. Measure it again when the shape of the taxi changes. The taxi itself only loses the speed that throws the person and is lifted by what its wheels roll over, so it handles as always.
+- `src/fx/Blood.ts` puts blood in the air (`BloodDrops.ts`), on the road and on walls (`BloodDecals.ts`) and on the taxi (`TaxiStains.ts`). A garage repair washes the taxi.
+- `src/audio/bodySounds.ts` computes the sounds; there are no recordings.
+- `node scripts/run-over-shots.mjs http://localhost:5173/ shots.jpg 50 side` takes a row of pictures of one hit, here at 50 km/h, seen from the side.
 
 ### Garages and markers
 `blender/build_garage.py` builds the garage and the signs that float over passengers, destinations and garages. It writes `blender/garage.blend` and `src/assets/models/garage.glb`:

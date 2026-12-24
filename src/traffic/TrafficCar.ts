@@ -330,7 +330,7 @@ const _tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _tmpQuat = new THREE.Quaternion();
 const _tmpMatrix = new THREE.Matrix4();
 
-const COLLIDES_WITH = CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE;
+const COLLIDES_WITH = CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE | CG.PEDESTRIAN;
 /** Seconds a car thrown through the air cannot hit the taxi. */
 const FLIGHT_TIME = 1.6;
 /** Height of a flattened car compared to before. */

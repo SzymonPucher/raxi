@@ -6,8 +6,10 @@ export const CG = {
   PEDESTRIAN: 1 << 4,
   ZONE_SENSOR: 1 << 5,
   GROUND: 1 << 6,
+  /** The outline of the taxi as felt by people who are hit; see TaxiShell */
+  PLAYER_SHELL: 1 << 7,
   /** Only the taxi's wheels feel it, so its edges cannot stop a car */
-  POCKET_RAMP: 1 << 7,
+  POCKET_RAMP: 1 << 8,
 } as const;
 
 export const ALL_GROUPS = 0xffff;

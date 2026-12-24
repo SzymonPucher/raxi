@@ -105,8 +105,8 @@ describe('ShiftTimer, Wallet, CarCondition, BreakMode & RulesTracker', () => {
     expect(BALANCE.damageWallMax).toBeCloseTo(3.75, 5);
     expect(BALANCE.damageHardLanding).toBeCloseTo(0.75, 5);
     expect(BALANCE.damageFlipReset).toBeCloseTo(2.5, 5);
-    expect(BALANCE.damagePedExplosion).toBeLessThanOrEqual(BALANCE.carConditionMax * 0.03);
-    expect(BALANCE.damagePedExplosion).toBe(3);
+    expect(BALANCE.damagePedestrianHit).toBeLessThanOrEqual(BALANCE.carConditionMax * 0.03);
+    expect(BALANCE.damagePedestrianHit).toBe(3);
 
     const safety = new SafetyTracker();
     const minTraffic = safety.recordTrafficHit(600, 0, false);
@@ -126,7 +126,7 @@ describe('ShiftTimer, Wallet, CarCondition, BreakMode & RulesTracker', () => {
 
     // Even with a +50% damage curse (1.5x), pedestrian hit is capped at 3% durability
     const cond = new CarCondition();
-    const dealt = cond.applyDamage(BALANCE.damagePedExplosion, 1.5, BALANCE.damagePedExplosion);
+    const dealt = cond.applyDamage(BALANCE.damagePedestrianHit, 1.5, BALANCE.damagePedestrianHit);
     expect(dealt).toBe(3);
     expect(cond.condition).toBe(97);
   });
@@ -219,7 +219,7 @@ describe('ShiftTimer, Wallet, CarCondition, BreakMode & RulesTracker', () => {
     expect(traffic).not.toBeNull();
     expect(safety.fareAccidents).toBe(2);
 
-    const ped = safety.recordPedestrianExplosion(0);
+    const ped = safety.recordPedestrianHit(0);
     expect(ped).toBeGreaterThan(0);
     expect(safety.fareAccidents).toBe(3);
   });

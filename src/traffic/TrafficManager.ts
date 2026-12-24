@@ -18,6 +18,16 @@ export interface NearMissHit {
 /** How fast cars move over for a horn or a siren, in m/s. */
 const SWERVE_SPEED = 6.5;
 
+/** Someone on the ground, seen from above. */
+export interface LyingPerson {
+  x: number;
+  z: number;
+}
+
+/** Drivers notice someone on the ground from this far, and leave this much room beside their car. */
+const SIGHT = 22;
+const LYING_ROOM = 1.15;
+
 /** Dedicated cyclist pool size added on top of BALANCE.trafficMaxCount so cyclists never crowd out cars. */
 export const CYCLIST_POOL_COUNT = 10;
 
@@ -115,6 +125,10 @@ export class TrafficManager {
   private cyclistSpawnCooldown = 0;
   /** Everyone this close to the taxi pulls over and stops; 0 = no siren */
   public sirenRadius = 0;
+
+  /** People who lie somewhere after they were run over; kept up to date by whoever sets it. */
+  peopleLying: readonly LyingPerson[] = [];
+  private readonly dodging = new Set<TrafficCar>();
 
   constructor(
     private readonly map: MapDefinition,
@@ -431,13 +445,16 @@ export class TrafficManager {
         c.swerveTimer = 0.8;
       }
 
-      // Move over smoothly, and back once the horn or siren is forgotten
+      // Move over smoothly, and back once the horn or siren is forgotten. Going round someone comes first
+      const asideBefore = c.swerveOffset;
       if (c.swerveTimer > 0) {
         c.swerveTimer -= dt;
         if (c.swerveTimer <= 0) c.swerveTarget = 0;
       }
-      const swerveStep = Math.max(-SWERVE_SPEED * dt, Math.min(SWERVE_SPEED * dt, c.swerveTarget - c.swerveOffset));
-      c.swerveOffset += swerveStep;
+      if (pullsOver || !this.dodging.has(c)) {
+        const step = SWERVE_SPEED * dt;
+        c.swerveOffset += THREE.MathUtils.clamp(c.swerveTarget - c.swerveOffset, -step, step);
+      }
 
       // Compute current heading basis for braking/yielding checks
       let dirX = c.dirX;
@@ -567,7 +584,7 @@ export class TrafficManager {
         }
       }
 
-      if (pullsOver) desiredSpeed = 0;
+      desiredSpeed = pullsOver ? 0 : this.steerRoundPeople(c, dirX, dirZ, desiredSpeed, dt);
 
       // Smooth accel / braking
       const accelRate = c.isCyclist ? 4.2 : 6.8;
@@ -693,7 +710,7 @@ export class TrafficManager {
 
       const slopePitch = this.map.heightMap.sampleSlope(nx, nz, moveDirX, moveDirZ);
       // Nose points where the car is going while it moves over
-      const swerveYaw = dt > 0 ? Math.atan2(swerveStep / dt, Math.max(9, c.speed)) * 0.5 : 0;
+      const swerveYaw = dt > 0 ? Math.atan2((c.swerveOffset - asideBefore) / dt, Math.max(9, c.speed)) * 0.5 : 0;
       c.setKinematicPose(nx, ny, nz, nyaw - swerveYaw, slopePitch);
       c.updateAnimation(dt);
 
@@ -716,6 +733,43 @@ export class TrafficManager {
     }
 
     return nearMisses;
+  }
+
+  /** Drivers slow down for someone who lies in their way and pass beside them. Returns the speed they want. */
+  private steerRoundPeople(c: TrafficCar, dirX: number, dirZ: number, speed: number, dt: number): number {
+    // There is no swerving in the middle of a turn
+    if (c.turn || !c.edge) {
+      this.dodging.delete(c);
+      return speed;
+    }
+    const room = c.spec.w * 0.5 + LYING_ROOM;
+    const mostRight = c.edge.width * 0.5 - c.spec.w * 0.5 - c.laneOffset;
+    let nearest = Infinity;
+    let wanted = 0;
+    for (const { x, z } of this.peopleLying) {
+      const ahead = (x - c.x) * dirX + (z - c.z) * dirZ;
+      if (ahead > SIGHT || ahead < -c.spec.l * 0.5 - 1 || ahead >= nearest) continue;
+      // Seen from the middle of the lane, right is positive
+      const side = (z - c.z) * dirX - (x - c.x) * dirZ + c.swerveOffset;
+      if (Math.abs(side) > room) continue;
+      nearest = ahead;
+      const right = side + room;
+      wanted = right < -(side - room) && right <= mostRight ? right : side - room;
+    }
+    if (nearest < Infinity) this.dodging.add(c);
+    if (!this.dodging.has(c)) return speed;
+    // Cars do not go sideways on the spot
+    const step = Math.min(2.4, 0.6 + c.speed * 0.3) * dt;
+    c.swerveOffset += THREE.MathUtils.clamp(wanted - c.swerveOffset, -step, step);
+    if (nearest === Infinity) {
+      if (Math.abs(c.swerveOffset) < 0.02) {
+        c.swerveOffset = 0;
+        this.dodging.delete(c);
+      }
+      return Math.min(speed, 8);
+    }
+    const clear = Math.abs(wanted - c.swerveOffset) < 0.25;
+    return Math.min(speed, clear ? 5 : Math.max(1.4, (nearest - c.spec.l * 0.5 - 1.5) * 0.9));
   }
 
   /**

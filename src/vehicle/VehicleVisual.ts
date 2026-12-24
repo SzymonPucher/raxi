@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { EventBus } from '../core/EventBus';
 import { Flame } from '../fx/Flame';
 import { AfterImages, createGhostMaterial } from '../fx/ghostMaterial';
-import { ArcadeVehicle, BARREL_ROLL_TIME } from './ArcadeVehicle';
+import type { TaxiStains } from '../fx/TaxiStains';
+import { ArcadeVehicle, BARREL_ROLL_TIME, MONSTER } from './ArcadeVehicle';
 import { PartsState, PowerParts } from './parts/PowerParts';
 import { Swing } from './parts/Swing';
 import { ROAD_SURFACE_LIFT, getVehicleModel } from './VehicleModels';
@@ -10,10 +11,6 @@ import { ROAD_SURFACE_LIFT, getVehicleModel } from './VehicleModels';
 /** Unlit indicators: smoked clear plastic, dark enough for the amber to stand out. */
 const BLINKER_OFF = 0x6f6a66;
 
-/** Monster Raxi: how far the body rises, how much further out the wheels stand and their radius */
-const MONSTER = { lift: 0.98, wider: 0.27, wheelRadius: 0.78 };
-/** How much higher the body stands on its new legs, so that they show in the wheel arches */
-const STANCE: Record<string, number> = { moon_springs: 0.15, hydraulics: 0.07 };
 /** Height above the road that the taxi turns around in a barrel roll */
 const ROLL_AXIS = 0.75;
 /** Height above the road where rams and springs meet the body, just below the bonnet */
@@ -166,9 +163,11 @@ export class VehicleVisual {
   private readonly turn = new THREE.Quaternion();
   private readonly axis = new THREE.Vector3();
 
+  /** @param stains shows blood on the body, if there is any */
   constructor(
     private readonly vehicle: ArcadeVehicle,
-    events: EventBus
+    events: EventBus,
+    stains?: TaxiStains
   ) {
     const cfg = vehicle.vehicleStats.config;
     const model = getVehicleModel('taxi');
@@ -191,6 +190,8 @@ export class VehicleVisual {
     this.leftBlinkerMat = new THREE.MeshBasicMaterial({ color: BLINKER_OFF });
     this.rightBlinkerMat = new THREE.MeshBasicMaterial({ color: BLINKER_OFF });
     const detailsMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x555555, shininess: 70 });
+    // Wheels turn, so the stains of the body are not for them
+    const wheelMat = detailsMat.clone();
     const materials: Record<string, THREE.Material> = {
       Paint: new THREE.MeshPhongMaterial({
         color: 0xffc400,
@@ -225,6 +226,7 @@ export class VehicleVisual {
       Sign: new THREE.MeshBasicMaterial({ map: createTaxiSignTexture() }),
       Plate: new THREE.MeshBasicMaterial({ map: createPlateTexture('RAXI-01') }),
     };
+    for (const name of ['Paint', 'Roof', 'Glass', 'Details', 'Checker']) stains?.showOn(materials[name]);
     const shell: THREE.Mesh[] = [];
     for (const [name, geo] of model.parts) {
       const mesh = new THREE.Mesh(geo, materials[name] ?? detailsMat);
@@ -242,7 +244,7 @@ export class VehicleVisual {
       // The physics track is wider than the bodywork, so the drawn wheels sit where the model has them.
       pivot.position.set(Math.sign(w.localMount.x) * this.halfTrack, w.localMount.y, w.localMount.z);
       const wheelGroup = new THREE.Group();
-      const wheel = new THREE.Mesh(model.wheelGeo, detailsMat);
+      const wheel = new THREE.Mesh(model.wheelGeo, wheelMat);
       wheel.castShadow = true;
       // The model's rim faces +X; turn it around on the left-hand side.
       wheel.rotation.y = w.localMount.x < 0 ? Math.PI : 0;
@@ -252,7 +254,7 @@ export class VehicleVisual {
       this.wheelPivots.push(pivot);
       this.wheelMeshes.push(wheelGroup);
       this.wheels.push(wheel);
-      this.surfaces.push({ mesh: wheel, material: detailsMat, shadow: true });
+      this.surfaces.push({ mesh: wheel, material: wheelMat, shadow: true });
     }
 
     this.afterImages = new AfterImages(shell, [0.06, 0.13, 0.21]);
@@ -334,12 +336,6 @@ export class VehicleVisual {
     this.car.position.y += Math.sin(Math.PI * progress) * (0.25 + this.parts.loadHeight * 0.6);
   }
 
-  private stanceOn({ powers }: PartsState): number {
-    let height = 0;
-    for (const id in STANCE) if (powers.has(id)) height = Math.max(height, STANCE[id]);
-    return height;
-  }
-
   update(alpha: number, dt: number, state: PartsState): void {
     const { vehicle } = this;
     vehicle.getInterpolatedTransform(alpha, this.tmpPos, this.tmpQuat);
@@ -356,7 +352,7 @@ export class VehicleVisual {
     this.bodyTiltGroup.rotation.x = vehicle.visualPitch * (1 + big * 0.8);
     // Extra squat while in Drift Mode
     this.bodyTiltGroup.position.y =
-      -vehicle.driftBlend * 0.055 + big * MONSTER.lift + this.stance.update(dt, this.stanceOn(state));
+      -vehicle.driftBlend * 0.055 + big * MONSTER.lift + this.stance.update(dt, vehicle.stance);
 
     const { suspensionRestLength: rest, wheelRadius } = vehicle.vehicleStats.config;
     const bigWheel = MONSTER.wheelRadius - wheelRadius;
@@ -366,7 +362,7 @@ export class VehicleVisual {
 
       const travelY = w.grounded ? -(rest - w.compression) : -rest;
       pivot.position.y = w.localMount.y + travelY + big * bigWheel;
-      pivot.position.x = Math.sign(w.localMount.x) * (this.halfTrack + big * MONSTER.wider);
+      pivot.position.x = Math.sign(w.localMount.x) * THREE.MathUtils.lerp(this.halfTrack, MONSTER.wheelX, big);
       pivot.rotation.y = w.isFront ? vehicle.visualWheelSteerAngle : 0;
       this.wheelMeshes[i].rotation.x = -w.spinAngle * (vehicle.isMonster ? wheelRadius / MONSTER.wheelRadius : 1);
       this.wheels[i].visible = !vehicle.isMonster;

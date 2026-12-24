@@ -21,9 +21,11 @@ function makeFakeVehicle(opts: {
   speed?: number;
   isGhost?: boolean;
 }): ArcadeVehicle {
+  const forwardDir = new THREE.Vector3(opts.fwdX ?? 0, 0, opts.fwdZ ?? 1).normalize();
   return {
     currPosition: new THREE.Vector3(opts.x, opts.y ?? 0, opts.z),
-    forwardDir: new THREE.Vector3(opts.fwdX ?? 0, 0, opts.fwdZ ?? 1).normalize(),
+    forwardDir,
+    velocity: forwardDir.clone().multiplyScalar(opts.speed ?? 0),
     speed: opts.speed ?? 0,
     isGhost: opts.isGhost ?? false,
   } as unknown as ArcadeVehicle;
@@ -121,7 +123,7 @@ describe('Pedestrians balance & dive-away collision', () => {
         speed: carSpeed,
       });
       const res = peds.update(dt, car, [], [], rng, 2.06 + step * dt, false);
-      if (res.explosions.some((e) => !e.isChain && !e.wasPassenger)) {
+      if (res.hits.some((hit) => !hit.wasPassenger)) {
         collided = true;
         break;
       }
@@ -129,7 +131,7 @@ describe('Pedestrians balance & dive-away collision', () => {
     expect(collided).toBe(true);
   });
 
-  it('stops pedestrians before they walk into a car going under 5 km/h and prevents slow-car explosions', () => {
+  it('stops pedestrians before they walk into a car going under 5 km/h and lets slow cars push nobody over', () => {
     const map = createMapDefinition();
     const peds = new PedestriansManager(map);
     const rng = new Rng(12345);
@@ -163,16 +165,16 @@ describe('Pedestrians balance & dive-away collision', () => {
       speed: 4 / 3.6, // 4 km/h (< 5 km/h)
     });
 
-    // Simulate 3 seconds: pedestrian must stop before reaching the car and never explode
-    let exploded = false;
+    // Simulate 3 seconds: pedestrian must stop before reaching the car and is never hit
+    let hit = false;
     for (let step = 0; step < 180; step++) {
       const res = peds.update(1 / 60, slowCar, [], [], rng, 2.2 + step / 60, false);
-      if (res.explosions.length > 0) {
-        exploded = true;
+      if (res.hits.length > 0) {
+        hit = true;
         break;
       }
     }
-    expect(exploded).toBe(false);
+    expect(hit).toBe(false);
 
     const stoppedPed = peds.getActivePedestrians().find((p) => p.id === target.id)!;
     expect(stoppedPed).toBeDefined();
@@ -182,7 +184,7 @@ describe('Pedestrians balance & dive-away collision', () => {
     const distAfterStop = Math.hypot(stoppedPed.x - carX, stoppedPed.z - carZ);
     expect(distAfterStop).toBeGreaterThanOrEqual(BALANCE.pedStopRadius - 0.15);
 
-    // Even if a slow car (< 5 km/h) creeps inside 1.85m, pedestrian stops and does not explode
+    // Even if a slow car (< 5 km/h) creeps inside 1.85m, pedestrian stops and is not hit
     const creepingCar = makeFakeVehicle({
       x: stoppedPed.x + 1.0,
       y: stoppedPed.y,
@@ -190,7 +192,7 @@ describe('Pedestrians balance & dive-away collision', () => {
       speed: 4.9 / 3.6,
     });
     const creepRes = peds.update(1 / 60, creepingCar, [], [], rng, 5.5, false);
-    expect(creepRes.explosions).toHaveLength(0);
+    expect(creepRes.hits).toHaveLength(0);
     const stillThere = peds.getActivePedestrians().find((p) => p.id === target.id)!;
     expect(stillThere).toBeDefined();
     expect(stillThere.stopped).toBe(true);
@@ -203,7 +205,7 @@ describe('Pedestrians balance & dive-away collision', () => {
       speed: 5.5 / 3.6,
     });
     const hitRes = peds.update(1 / 60, hittingCar, [], [], rng, 5.6, false);
-    expect(hitRes.explosions.some((e) => !e.isChain && !e.wasPassenger)).toBe(true);
+    expect(hitRes.hits.some((h) => !h.wasPassenger)).toBe(true);
   });
 });
 
@@ -297,7 +299,7 @@ describe('Special OneWheel bonus rider (+10s every 3 minutes)', () => {
     expect(riders.length).toBe(1);
     const rider = riders[0];
 
-    // Ghost vehicle overlapping rider should NOT trigger explosion
+    // A ghost passes through the rider
     const ghostPlayer = makeFakeVehicle({
       x: rider.x,
       y: rider.y,
@@ -306,10 +308,10 @@ describe('Special OneWheel bonus rider (+10s every 3 minutes)', () => {
       isGhost: true,
     });
     const ghostRes = peds.update(1 / 60, ghostPlayer, [], [], rng, 180.02, true);
-    expect(ghostRes.explosions.filter((e) => e.bonusTimeSeconds !== undefined)).toHaveLength(0);
+    expect(ghostRes.hits.filter((h) => h.bonusTimeSeconds !== undefined)).toHaveLength(0);
     expect(peds.getActiveOneWheelRiders().length).toBe(1);
 
-    // Real vehicle overlapping rider triggers explosion with +10s bonusTimeSeconds and despawns rider
+    // A solid car throws the rider off, which earns the bonus time
     const updatedRider = peds.getActiveOneWheelRiders()[0];
     const solidPlayer = makeFakeVehicle({
       x: updatedRider.x + 0.5,
@@ -319,13 +321,12 @@ describe('Special OneWheel bonus rider (+10s every 3 minutes)', () => {
       isGhost: false,
     });
     const hitRes = peds.update(1 / 60, solidPlayer, [], [], rng, 180.04, true);
-    const bonusExplosion = hitRes.explosions.find((e) => e.bonusTimeSeconds !== undefined);
+    const bonusHit = hitRes.hits.find((h) => h.bonusTimeSeconds !== undefined);
 
-    expect(bonusExplosion).toBeDefined();
-    expect(bonusExplosion!.bonusTimeSeconds).toBe(getOneWheelTimeBonus(updatedRider.variant));
-    expect(bonusExplosion!.oneWheelVariant).toBe(updatedRider.variant);
-    expect(bonusExplosion!.isChain).toBe(false);
-    expect(bonusExplosion!.wasPassenger).toBe(false);
+    expect(bonusHit).toBeDefined();
+    expect(bonusHit!.bonusTimeSeconds).toBe(getOneWheelTimeBonus(updatedRider.variant));
+    expect(bonusHit!.oneWheelVariant).toBe(updatedRider.variant);
+    expect(bonusHit!.wasPassenger).toBe(false);
     expect(peds.getActiveOneWheelRiders().length).toBe(0);
 
     const skinnyVis = buildOneWheelRiderMesh('skinnyMan');

@@ -30,7 +30,7 @@ function follow(current: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, 
  * - Dynamic FOV 65..80 deg (+ boost kick)
  * - Raycast pull-in against buildings
  * - Smooth swing when reversing > 2s, instant look-back key
- * - Shake on impacts/explosions
+ * - Shake on impacts
  * - Rises by `raise` metres for a taller taxi, and backs off by `retreat` metres for a queue behind it
  */
 export class ChaseCamera {
