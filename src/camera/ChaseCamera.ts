@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CAMERA_RAY_FILTER } from '../physics/collisionGroups';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
+import type { Rumble } from '../vehicle/Rumble';
 
 // How quickly the camera closes in on its target, per second
 const TURN_RATE = 8.0;
@@ -17,6 +18,10 @@ const PORTRAIT_DISTANCE = 1.6;
 // camera climbs by up to this angle (radians) and looks down on the taxi instead
 const MAX_CLIMB = 0.55;
 const CLIMB_RATE = 4.0;
+
+// How far rough ground shakes the view: metres up and down, and radians nodding and to the sides.
+// It goes on for as long as the taxi is off-road, so it is much weaker than the shake of a crash
+const RUMBLE = { bounce: 0.05, pitch: 0.009, roll: 0.01 };
 
 /** 0 on a square or wide screen, 1 on a phone held upright */
 function portraitness(aspect: number): number {
@@ -50,7 +55,7 @@ function follow(current: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, 
  * - Dynamic FOV 65..80 deg (+ boost kick)
  * - Raycast pull-in against buildings
  * - Smooth swing when reversing > 2s, instant look-back key
- * - Shake on impacts
+ * - Shake on impacts, and a lighter one all the while the taxi is off-road
  * - Rises by `raise` metres for a taller taxi, and backs off by `retreat` metres for a queue behind it
  * - Farther away on an upright screen, and higher up where a wall leaves no room for that
  */
@@ -72,6 +77,8 @@ export class ChaseCamera {
   private shakeTimer = 0;
   private shakeDuration = 0.2;
   public shakeEnabled = true;
+  /** What rough ground does to the taxi */
+  public rumble: Rumble | null = null;
 
   private orbitYaw = 0;
   private orbitPitch = 0;
@@ -320,6 +327,11 @@ export class ChaseCamera {
 
     this.camera.position.copy(this.currentPos).add(shakeOffset);
     this.camera.lookAt(this.currentLook);
+    if (this.rumble && this.shakeEnabled) {
+      this.camera.position.y += this.rumble.bounce * RUMBLE.bounce;
+      this.camera.rotateX(this.rumble.pitch * RUMBLE.pitch);
+      this.camera.rotateZ(this.rumble.roll * RUMBLE.roll);
+    }
 
     // Dynamic FOV 65..80 (+6 boost kick, subtle +3 drift & exit-surge widen)
     const speedNorm = Math.min(1, vehicle.speed / 45);

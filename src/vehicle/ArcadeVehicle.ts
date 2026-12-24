@@ -591,15 +591,19 @@ export class ArcadeVehicle {
     this.upDir.copy(_up).applyQuaternion(this.currQuaternion).normalize();
   }
 
+  /** Share of the wheels on the ground that are off-road, 0 to 1. In the air it is 0. */
+  get offRoadShare(): number {
+    const grounded = this.wheels.filter((w) => w.grounded).length;
+    return grounded === 0 ? 0 : this.wheels.filter((w) => w.offRoad).length / grounded;
+  }
+
   /**
-   * Share of top speed and acceleration that the ground leaves the car. It counts the wheels that are
-   * off-road, so that two wheels on the verge cost half as much as driving over a field. All wheels
-   * get the same share, or the car would pull towards the verge.
+   * Share of top speed and acceleration that the ground leaves the car: two wheels on the verge cost
+   * half as much as driving over a field. All wheels get the same share, or the car would pull
+   * towards the verge.
    */
   private offRoadPull(): number {
-    const grounded = this.wheels.filter((w) => w.grounded).length;
-    const offRoad = this.wheels.filter((w) => w.offRoad).length;
-    return grounded === 0 ? 1 : 1 - (1 - this.vehicleStats.config.offRoadMult) * (offRoad / grounded);
+    return 1 - (1 - this.vehicleStats.config.offRoadMult) * this.offRoadShare;
   }
 
   /**

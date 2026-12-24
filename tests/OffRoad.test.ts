@@ -3,7 +3,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createEmptyInputState } from '../src/input/Actions';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { StatSystem } from '../src/powers/StatSystem';
+import { ChaseCamera } from '../src/camera/ChaseCamera';
 import { ArcadeVehicle } from '../src/vehicle/ArcadeVehicle';
+import { Rumble } from '../src/vehicle/Rumble';
 import { VehicleStats } from '../src/vehicle/VehicleStats';
 import { HeightMap } from '../src/world/HeightMap';
 import { createMapById } from '../src/world/MapRegistry';
@@ -86,6 +88,53 @@ describe('Driving off-road', () => {
     const { speeds, x } = drive(40, { isPavedAt: (at) => at < 0 });
     expect(last(speeds) / last(drive(40, {}).speeds)).toBeCloseTo(0.75, 1);
     expect(Math.abs(x)).toBeLessThan(0.3);
+  });
+});
+
+describe('Shaking off-road', () => {
+  /** The strongest jolt in two seconds after one second to get going, at a frame rate. */
+  const jolts = (speed: number, offRoad: number, fps = 60) => {
+    const rumble = new Rumble();
+    const seen: number[] = [];
+    for (let i = 0; i < fps * 3; i++) {
+      rumble.update(1 / fps, speed, offRoad);
+      if (i > fps) seen.push(rumble.bounce);
+    }
+    return { most: Math.max(...seen.map(Math.abs)), turns: seen.filter((v, i) => i > 1 && (v - seen[i - 1]) * (seen[i - 1] - seen[i - 2]) < 0).length };
+  };
+
+  it('only happens on rough ground and in motion, and less with two wheels on the verge', () => {
+    expect(jolts(20, 0).most).toBe(0);
+    expect(jolts(0, 1).most).toBe(0);
+    expect(jolts(20, 1).most).toBeGreaterThan(0.6);
+    expect(jolts(20, 0.5).most).toBeCloseTo(jolts(20, 1).most / 2, 2);
+    expect(jolts(4, 1).most).toBeLessThan(jolts(20, 1).most / 2);
+  });
+
+  it('has the same rhythm at 30 and at 144 frames per second', () => {
+    expect(Math.abs(jolts(20, 1, 30).turns - jolts(20, 1, 144).turns)).toBeLessThanOrEqual(4);
+  });
+
+  it('leaves the view still when camera shake is turned off', async () => {
+    await PhysicsWorld.initRapier();
+    const physics = new PhysicsWorld();
+    const taxi = new ArcadeVehicle(physics, new VehicleStats(new StatSystem()), new HeightMap(600, 12, () => 0), new THREE.Vector3(0, 0.75, 0));
+    const turned = (shakeEnabled: boolean) => {
+      const camera = new ChaseCamera(new THREE.PerspectiveCamera(), physics);
+      camera.snapToVehicle(taxi);
+      camera.shakeEnabled = shakeEnabled;
+      camera.rumble = new Rumble();
+      let most = 0;
+      for (let i = 0; i < 120; i++) {
+        camera.rumble.update(DT, 20, 1);
+        camera.update(taxi, 1, DT, false);
+        most = Math.max(most, Math.abs(camera.camera.rotation.z));
+      }
+      return most;
+    };
+    expect(turned(true)).toBeGreaterThan(0.002);
+    expect(turned(false)).toBeLessThan(1e-6);
+    physics.dispose();
   });
 });
 

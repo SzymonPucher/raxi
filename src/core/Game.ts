@@ -47,6 +47,7 @@ import { TrafficManager } from '../traffic/TrafficManager';
 import { preloadPowerPictures } from '../ui/PowerPicture';
 import { UIManager } from '../ui/UIManager';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
+import { Rumble } from '../vehicle/Rumble';
 import { VehicleStats } from '../vehicle/VehicleStats';
 import { VehicleVisual } from '../vehicle/VehicleVisual';
 import { buildWorld, loadWorldAssets } from '../world/buildWorld';
@@ -124,6 +125,7 @@ export class Game {
   private readonly input: InputManager;
   private readonly vehicleStats: VehicleStats;
   public vehicle!: ArcadeVehicle;
+  private readonly rumble = new Rumble();
   private vehicleVisual!: VehicleVisual;
   private chaseCam!: ChaseCamera;
   private readonly fx: EffectsManager;
@@ -470,6 +472,7 @@ export class Game {
     this.vehicle.isPavedAt = (x, z) => paved.isPaved(x, z);
     this.blood.moveTo(this.map.heightMap);
     this.vehicleVisual = new VehicleVisual(this.vehicle, this.events, this.blood.stains);
+    this.vehicleVisual.rumble = this.rumble;
     this.scene.add(this.vehicleVisual.root);
     // Only static colliders around the taxi need to be live in the physics broad phase.
     const streamBody = this.vehicle.body;
@@ -477,6 +480,7 @@ export class Game {
 
     this.chaseCam = new ChaseCamera(this.camera, this.physics);
     this.chaseCam.shakeEnabled = this.storage.settings.cameraShake;
+    this.chaseCam.rumble = this.rumble;
     this.chaseCam.snapToVehicle(this.vehicle);
 
     this.lights = new TrafficLights(this.map);
@@ -2225,6 +2229,9 @@ export class Game {
       this.state === 'ShiftIntro' ||
       this.state === 'BreakEnding' ||
       this.state === 'ShiftEnding';
+
+    // Holds still while the game is paused
+    this.rumble.update(inWorld ? realDt : 0, this.vehicle.speed, this.vehicle.offRoadShare);
 
     // Update vehicle visual
     this.vehicleVisual.update(inWorld ? alpha : 1, realDt, {
