@@ -397,8 +397,8 @@ export class HUD {
   }
 
   /** Puts the pictures of the two abilities on these elements as well. */
-  showAbilitiesOn(hosts: readonly HTMLElement[]): void {
-    hosts.forEach((host, slot) => this.abilityFaces[slot].push(new AbilityFace(host, 'QE'[slot])));
+  showAbilitiesOn(hosts: readonly HTMLElement[], keys = 'QE'): void {
+    hosts.forEach((host, slot) => this.abilityFaces[slot].push(new AbilityFace(host, keys[slot] ?? '')));
   }
 
   setVisible(visible: boolean): void {
@@ -648,7 +648,7 @@ export class HUD {
     if (fares.length === 0) {
       html = data.inBreakMode
         ? `<div class="hud-fare-card"><div class="hud-fare-dest">🔧 GARAGE BREAK</div><div class="hud-fare-sub">Follow the cyan GPS route to any Raxi Garage, or press B to resume shift.</div></div>`
-        : `<div class="hud-fare-card"><div class="hud-fare-dest">🚖 LOOKING FOR FARE</div><div class="hud-fare-sub">Stop in a colored ring: 🟢 Short • 🟡 Med • 🔴 Long<br/>Press <b>B</b> anytime (empty cab) for Garage Break.</div></div>`;
+        : `<div class="hud-fare-card"><div class="hud-fare-dest">🚖 LOOKING FOR FARE</div><div class="hud-fare-sub">Stop in a colored ring: 🟢 Short • 🟡 Med • 🔴 Long<br/>${document.body.classList.contains('touch-mode') ? 'Tap 🛒' : 'Press <b>B</b>'} anytime (empty cab) for Garage Break.</div></div>`;
     } else {
       const safetyPenaltyStatMult = pm.stats.get('safety.penaltyMult');
       const deliveryTimeStatMult = pm.stats.get('timer.deliveryMult');

@@ -1,4 +1,5 @@
 import { InputDevice, InputState, createEmptyInputState } from './Actions';
+import { AutoGas } from './AutoGas';
 import { GamepadDevice } from './GamepadDevice';
 import { KeyboardDevice } from './KeyboardDevice';
 import { TouchDevice } from './TouchDevice';
@@ -8,6 +9,11 @@ export class InputManager {
   public readonly keyboard: KeyboardDevice;
   public readonly gamepad: GamepadDevice;
   public readonly touch: TouchDevice;
+  public readonly autoGas = new AutoGas();
+  /** Set by the game before each update (m/s) */
+  public forwardSpeed = 0;
+  /** Whether the last thing pressed was on a keyboard or gamepad, where the taxi never drives by itself */
+  private otherDeviceInUse = false;
   private readonly devices: InputDevice[];
   private current: InputState = createEmptyInputState();
   public lastActiveDevice: 'keyboard' | 'gamepad' | 'touch' = 'keyboard';
@@ -64,6 +70,7 @@ export class InputManager {
         if (dev === this.gamepad) this.lastActiveDevice = 'gamepad';
         else if (dev === this.touch) this.lastActiveDevice = 'touch';
         else if (dev === this.keyboard) this.lastActiveDevice = 'keyboard';
+        this.otherDeviceInUse = dev !== this.touch;
       }
       if (partial.throttle !== undefined && Math.abs(partial.throttle) > Math.abs(merged.throttle)) {
         merged.throttle = partial.throttle;
@@ -99,6 +106,13 @@ export class InputManager {
       merged.slot3 = merged.slot3 || Boolean(partial.slot3);
       merged.slot4 = merged.slot4 || Boolean(partial.slot4);
       merged.slot5 = merged.slot5 || Boolean(partial.slot5);
+    }
+    if (
+      this.autoGas.update(merged.throttle, merged.brake, this.forwardSpeed) &&
+      this.touch.inUse &&
+      !this.otherDeviceInUse
+    ) {
+      merged.throttle = 1;
     }
     this.current = merged;
     return merged;

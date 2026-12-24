@@ -43,7 +43,7 @@ export class AbilityFace {
     this.host.classList.add(this.rarity);
     this.host.innerHTML =
       `${slot ? powerPicture(slot.def) : ''}<span class="ability-clock"></span>` +
-      `<span class="ability-key">${this.key}${this.powerId === 'nitro_tank' ? '<i>/SHFT</i>' : ''}</span>` +
+      `<span class="ability-key">${this.key}${this.key && this.powerId === 'nitro_tank' ? '<i>/SHFT</i>' : ''}</span>` +
       '<span class="ability-name"></span>';
     this.label = this.host.querySelector('.ability-name')!;
     this.label.textContent = this.seconds = slot ? slot.def.name : 'Empty';

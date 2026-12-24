@@ -329,7 +329,8 @@ export class Game {
     const initialFsState = this.fullscreen.getState();
     this.ui.setFullscreenState(initialFsState);
     this.input.touch.setFullscreenState(initialFsState);
-    this.ui.hud.showAbilitiesOn(this.input.touch.abilityButtons);
+    this.ui.hud.showAbilitiesOn(this.input.touch.abilityButtons, '');
+    this.events.on('power:activated', () => this.input.touch.buzz(35));
 
     // 3. Build initial selected map world, physics, vehicle, traffic, peds, & debug panel
     this.loadMap(this.storage.settings.selectedMap);
@@ -596,6 +597,9 @@ export class Game {
     this.audio.setSpecialSoundsEnabled(this.isSpecialFareSoundsActive());
     this.updateGarageName();
     this.chaseCam.shakeEnabled = s.cameraShake;
+    this.input.touch.steerSensitivity = s.touchSensitivity;
+    this.input.touch.vibration = s.touchVibration;
+    this.input.autoGas.enabled = s.touchAutoGas;
     this.ui.hud.setVignette(preset.vignette);
     this.fx.setMaxParticles(preset.maxParticles);
     this.powerFx.glow.setLimit(preset.maxParticles / GRAPHICS_PRESETS.high.maxParticles);
@@ -633,6 +637,7 @@ export class Game {
       this.ui.hud.setVisible(true);
       this.input.touch.setVisible(true);
       if (next === 'ShiftIntro') {
+        this.input.autoGas.reset();
         this.ui.hud.showMobileFullscreenPromptIfNeeded();
       }
     } else if (next === 'Paused') {
@@ -901,7 +906,9 @@ export class Game {
   }
 
   private fixedUpdate(dt: number, realDt: number): void {
+    this.input.forwardSpeed = this.vehicle.forwardSpeed;
     const input = this.input.update(realDt);
+    this.input.touch.setForwardSpeed(this.vehicle.forwardSpeed);
     this.timeSec += realDt;
 
     // Menu navigation when paused/menu/draft/shop/shiftOver
@@ -1048,7 +1055,9 @@ export class Game {
 
     // 1. Powers tick (realDt so bullet time lasts 4 real seconds; frozen during Break)
     this.updateSense();
+    const recharging = this.powerManager.activeSlots.map((slot) => (slot && slot.cooldownRemaining > 0 ? slot : null));
     this.powerManager.tick(realDt, powerCtx, inBreak);
+    if (recharging.some((slot) => slot && slot.cooldownRemaining <= 0)) this.input.touch.buzz([12, 60, 12]);
     this.surgeTimer = Math.max(0, this.surgeTimer - realDt);
 
     // 2. Vehicle step
