@@ -89,8 +89,8 @@ class Earthwork:
         found = self.tree.query(Point(x, z), predicate='dwithin', distance=0.02)
         return max(0.0, max((self.level(k, x, z) for k in found), default=-math.inf) - self.land.ground.height(x, z))
 
-    def lay(self, shape, look, lift=0.03, shade=None):
-        """Paves a part of it, such as a path up the slope."""
+    def lay(self, shape, look, lift=0.03, shade=None, turn=None, fine=1.0):
+        """Paves a part of it, such as a path up the slope. `turn` and `fine` are as in Scene.pave."""
         self.m.paint(*look.split(':'))
         for k in self.tree.query(shape, predicate='intersects'):
             for part in shapely.get_parts(self.outlines[k].intersection(shape)):
@@ -100,5 +100,5 @@ class Earthwork:
                     [list(t.exterior.coords)[:3] for t in shapely.get_parts(shapely.constrained_delaunay_triangles(part))]
                 for ring in rings:
                     raised = [(x, self.level(k, x, z) + lift, z) for x, z in ring]
-                    self.m.towards(raised, (0, 1, 0), None, [shade] * len(ring) if shade else None)
+                    self.m.towards(raised, (0, 1, 0), self.m.laid(ring, turn or 0.0, fine) if turn is not None or fine != 1.0 else None, [shade] * len(ring) if shade else None)
                     self.drive_on(raised, is_paved(look))

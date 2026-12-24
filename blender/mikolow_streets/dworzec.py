@@ -8,7 +8,6 @@ import math
 import random
 
 import shapely
-from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -18,7 +17,7 @@ from dworzec_houses import LOOKS, WITHOUT, yard_building
 from dworzec_rail import build_railway, furnish_railway, lay_railway
 from dworzec_rondos import furnish_roundabouts, islands, lay_forecourt, roundabout_roads
 from dworzec_yard import STATION_LAWN, furnish_station, lay_station
-from floor import WHITE, Floor, offset_line, polygon_at, scattered
+from floor import WHITE, Floor, offset_line, polygon_at
 from kit_station import tone
 from land import Street
 from plots import lines_in

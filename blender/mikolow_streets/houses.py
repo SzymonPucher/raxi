@@ -195,7 +195,7 @@ class House:
         self.low, high = min(edge), max(edge)
         door = ground(*w.at(w.length / 2, 0, 0.5)[::2])
         self.rise = spec.get('plinth', 0.5)
-        self.level = max(door + self.rise, high - 0.7 if high - self.low < 2.5 else door + self.rise)
+        self.level = spec.get('level') or max(door + self.rise, high - 0.7 if high - self.low < 2.5 else door + self.rise)          # `level` fixes it to a height of the world
         whole = math.floor(self.floors + 0.01)
         self.whole = whole
         eaves = self.level + whole * self.storey + spec.get('knee', 0.9 if self.floors - whole > 0.2 else 0.12)
@@ -600,6 +600,10 @@ class House:
         tall = spec.get('skirt_height', 1.0)
         outer = self.poly.buffer(0.55, join_style='mitre', mitre_limit=2.5)
         inner = self.poly.buffer(0.04, join_style='mitre', mitre_limit=2.5)
+        for side in spec.get('flush', ()):          # not over the wall of the house next door
+            w = main_wall(self, side)
+            off = lambda x, z: max(0.0, (x - w.a[0]) * w.nx + (z - w.a[1]) * w.nz - 0.02)
+            outer = Polygon([(x - w.nx * off(x, z), z - w.nz * off(x, z)) for x, z in outer.exterior.coords])
         a, b = (list(shapely.geometry.polygon.orient(p).exterior.coords) for p in (outer, inner))
         m.paint(*look(spec.get('roof_look', 'RoofTile:4a3a34')))
         if len(a) == len(b):

@@ -15,7 +15,6 @@ from shapely.ops import unary_union
 from earthwork import GRASS, Earthwork
 from floor import offset_line, polygon_at
 from land import Street
-from mesh import unit
 from pictures import CUTOUTS
 
 BALLAST, OLD_BALLAST, DRY, BRUSH = 'Gravel:b7a48e', 'Gravel:9d8f7c', 'DryGrass:a6a468', 'Foliage:7f8a4a'

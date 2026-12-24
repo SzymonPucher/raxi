@@ -7,8 +7,8 @@ import math
 import random
 
 import letters
-from kit import ROUND, SQUARE, YIELD, back, body, hull, kit, plate, pole, sign_post, small, trunk, twigs
-from mesh import linear, scale, unit
+from kit import ROUND, YIELD, back, body, hull, kit, plate, pole, sign_post, small, trunk, twigs
+from mesh import linear, unit
 
 STEEL = '3b4149'          # the dark grey of everything the city put up around the bus station
 SILVER = 'a9afb2'

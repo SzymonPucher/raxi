@@ -43,10 +43,11 @@ SURFACES = {
 CUTOUTS = {
     'Pickets': 1.0, 'PicketsArch': 2.4, 'Bars': 1.0, 'BarsSpear': 1.2, 'BarsOrnate': 2.4, 'Slatted': 1.0, 'Mesh': 1.0,
     'Diamond': 0.6, 'Openwork': 1.2, 'Lattice': 1.0, 'Railing': 1.2, 'RailingOrnate': 1.2, 'Tubes': 1.5, 'Truss': 1.6,
-    'Screen': 1.667, 'Hoops': 2.0,
+    'Screen': 1.667, 'Hoops': 2.0, 'BentBars': 0.54,
     'Thicket': 1.0, 'Creeper': 4.0, 'Corn': 1.5, 'Graffiti': 4.0,
     'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0, 'FruitLeaves': 1.0, 'Thuja': 1.0, 'Skirt': 1.0,
-    'PineTuft': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
+    'PineTuft': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0, 'VineLeaves': 1.0, 'Spray': 1.0, 'Strands': 1.2,
+    'Fringes': 1.2, 'ShrubLeaves': 1.0, 'VineGreen': 1.0,
 }
 # Shop signs, one below the other in their picture: word, background and letters.
 WORDS = {
@@ -54,12 +55,14 @@ WORDS = {
     'LettersB': (('BARBER', (34, 36, 40), (244, 244, 240)), ('FRYZJER', (52, 60, 72), (240, 236, 224)), ('MARKET', (24, 60, 110), (246, 246, 244)), ('APARATY SŁUCHOWE', (188, 36, 40), (250, 250, 248))),
     'LettersC': (('USŁUGI POGRZEBOWE', (240, 204, 40), (30, 30, 30)), ('HURTOWNIA', (236, 238, 238), (176, 32, 36)), ('PALIWA', (22, 110, 66), (250, 240, 120)), ('BUDOWA', (238, 180, 40), (40, 40, 44))),
 }
-LAYER = {name: i for i, name in enumerate(SURFACES)}
+# Car paint and car windows. They have no picture: the game draws plain colour that mirrors the sky.
+GLOSSY = {'Paint': 250, 'Pane': 251}
+LAYER = {**{name: i for i, name in enumerate(SURFACES)}, **GLOSSY}
 # Surfaces to drive or walk on. On the others, such as grass and soil, the taxi is slower.
 PAVINGS = ('Concrete', 'Pavers', 'Setts', 'GridPavers', 'Slabs', 'Asphalt', 'Gravel', 'Fields')
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
-FENCES = 16          # the first cut-outs are fences and rails, which the game thins out differently from leaves
-SINGLE_LEAVES = 20   # from here on they are twigs around a crown, which the game hides when it sees them edge on
+FENCES = 17          # the first cut-outs are fences and rails, which the game thins out differently from leaves
+SINGLE_LEAVES = 21   # from here on they are twigs around a crown, which the game hides when it sees them edge on
 
 rng = np.random.default_rng(43190)
 yy, xx = np.mgrid[0:SIZE, 0:SIZE] / SIZE
@@ -721,6 +724,21 @@ def fences():
         x = (0.03 + 1.94 * k / 12) * kx
         d.rectangle((x - 0.009 * kx, 0.04 * ky, x + 0.009 * kx, 0.95 * ky), fill=grey(0.95))
     c['Hoops'] = img
+    # Steel bars in groups of four: a straight pair joined by small plates, and two that step aside at different heights.
+    img, d, kx, ky = field(0.54, 1.3)
+    for y, high in ((0.075, 0.055), (1.215, 0.035)):
+        d.rectangle((0, y * ky, BIG, (y + high) * ky), fill=grey(0.92))
+    for k in range(2):
+        x0 = k * 0.27
+        bars = [(0.028, 0), (0.028, 1.3)], [(0.084, 0), (0.084, 1.3)], [(0.164, 0), (0.164, 0.57), (0.124, 0.68), (0.124, 1.3)], [(0.24, 0), (0.24, 0.16), (0.202, 0.26), (0.202, 0.97), (0.168, 1.08), (0.168, 1.3)]
+        for bar in bars:
+            for (ax, ay), (bx, by) in zip(bar, bar[1:]):
+                a, b, w = ((x0 + ax) * kx, ay * ky), ((x0 + bx) * kx, by * ky), 0.0075 * kx
+                d.polygon([(a[0] - w, a[1] - 2), (a[0] + w, a[1] - 2), (b[0] + w, b[1] + 2), (b[0] - w, b[1] + 2)], fill=grey(1.0))
+                d.polygon([(a[0] + w * 0.3, a[1] - 2), (a[0] + w, a[1] - 2), (b[0] + w, b[1] + 2), (b[0] + w * 0.3, b[1] + 2)], fill=grey(0.72))
+        for left, right, y in ((0.028, 0.084, 0.285), (0.028, 0.084, 0.78), (0.164, 0.202, 0.525), (0.084, 0.124, 1.01)):
+            d.rectangle(((x0 + left) * kx, (y - 0.021) * ky, (x0 + right) * kx, (y + 0.021) * ky), fill=grey(1.08))
+    c['BentBars'] = img
     return c
 
 
@@ -752,6 +770,131 @@ def creeper():
     order = r.permutation(len(leaves))
     for n, k in enumerate(order):
         leaf(*leaves[k], 0.55 + 0.6 * n / len(order) + r.uniform(-0.1, 0.1))
+    return img
+
+
+def vine(red=True):
+    """A bunch of Virginia creeper as it hangs from a fence in September: leaves of five pointed fingers, a few already red.
+    Without red ones they hang closer, one over the other like shingles."""
+    r = np.random.default_rng(52)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    places, count, apart = [], 34 if red else 58, 0.085 if red else 0.066
+    while len(places) < count:          # spread evenly, or the middle would be one lump
+        x, y = r.uniform(0.13, 0.87, 2)
+        if math.hypot(x - 0.5, y - 0.5) < 0.37 and all(math.hypot(x - u, y - v) > apart for u, v in places):
+            places.append((x, y))
+    if not red:
+        places.sort(key=lambda p: -p[1])
+    for n, (x, y) in enumerate(places):
+        size, turn = BIG * (r.uniform(0.105, 0.15) if red else r.uniform(0.095, 0.135)), math.pi / 2 + r.normal(0, 0.55 if red else 0.4)          # the middle finger hangs down
+        light = 0.62 + 0.5 * (n / len(places) if red else r.random())
+        hue = (1.4, 0.68, 0.55) if red and n % 12 == 5 else (r.uniform(0.78, 0.98), r.uniform(1.0, 1.1), r.uniform(0.6, 0.8))
+        for k in (-2, 2, -1, 1, 0):
+            a, long, wide = turn + k * (0.66 if red else 0.55), size * (1 - 0.14 * abs(k)), size * 0.21
+            ux, uy, tone = math.cos(a), math.sin(a), light * (1 - 0.07 * abs(k)) * r.uniform(0.94, 1.06)
+            outline = [(t, side * wide * math.sin(math.pi * t ** 0.8)) for side in (1, -1) for t in (np.linspace(0, 1, 9) if side > 0 else np.linspace(1, 0, 9))]
+            fill = [int(np.clip(150 * tone * h, 0, 255)) for h in hue]
+            d.polygon([(x * BIG + ux * long * t - uy * v, y * BIG + uy * long * t + ux * v) for t, v in outline], fill=(*fill, 255))
+            d.line([(x * BIG, y * BIG), (x * BIG + ux * long * 0.8, y * BIG + uy * long * 0.8)], fill=(*[int(min(255, f * 1.22)) for f in fill], 255), width=7)
+    return img
+
+
+def spray():
+    """A fan of feathery shoots that point upwards, for the outside of thujas, yews and junipers."""
+    r = np.random.default_rng(61)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    shoots = 21
+    for n in range(shoots):          # the long ones in the middle of the fan come last, in front of the others
+        lean = (1 if n % 2 else -1) * 0.95 * (1 - n / (shoots - 1)) + r.uniform(-0.1, 0.1)
+        long, light = BIG * (0.80 - 0.34 * abs(lean)) * r.uniform(0.72, 1.1), 0.58 + 0.42 * n / shoots
+        x0, y0, bend, steps = BIG * (0.5 + lean * 0.2), BIG * r.uniform(0.86, 0.99), r.uniform(-0.25, 0.25), 30
+        for j in range(1, steps + 1):
+            t = j / steps
+            a = lean * 0.8 + bend * t
+            px, py = x0 + math.sin(a) * long * t, y0 - math.cos(a) * long * t
+            for side in (-1, 1):
+                b, reach = a + side * r.uniform(0.4, 0.75), BIG * (0.07 * (1 - t) ** 0.6 + 0.02) * r.uniform(0.7, 1.3)
+                ux, uy, wide = math.sin(b), -math.cos(b), BIG * 0.0075
+                tone = int(np.clip(172 * (light + 0.3 * t + r.uniform(-0.12, 0.12)), 0, 255))
+                points = [(0, -1), (0.6, -1), (1, 0), (0.6, 1), (0, 1)]
+                d.polygon([(px + ux * reach * u - uy * v * wide, py + uy * reach * u + ux * v * wide) for u, v in points], fill=(tone, tone, int(tone * 0.96), 255))
+    return img
+
+
+def strands():
+    """Hanging twigs of a weeping willow with their narrow leaves, 1.2 metres wide and 2.4 long."""
+    r = np.random.default_rng(83)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    kx, ky = BIG / 1.2, BIG / 2.4
+    count = 21
+    for n in r.permutation(count):
+        x, edge = 1.2 * (n + 0.5 + r.uniform(-0.35, 0.35)) / count, 1 - abs(2 * (n + 0.5) / count - 1)          # the outer ones start lower and end higher
+        y, end = 0.6 * (1 - edge) * r.uniform(0.3, 1.0), 2.38 * (0.5 + 0.5 * edge ** 0.7) * r.uniform(0.72, 1.0)
+        light, sway, phase = r.uniform(0.62, 1.12), r.uniform(0.01, 0.035), r.uniform(0, 6.28)
+        path = [(x + sway * math.sin(phase + t * 5) * t, t) for t in np.arange(y, end, 0.045)]
+        for (ax, ay), (bx, by) in zip(path, path[1:]):
+            d.line((ax * kx, ay * ky, bx * kx, by * ky), fill=(*[int(150 * light * c) for c in (1.0, 0.92, 0.6)], 255), width=5)
+        for k, (ax, ay) in enumerate(path):
+            for side in (-1, 1):
+                a, long, wide = side * r.uniform(0.18, 0.8), r.uniform(0.09, 0.15), r.uniform(0.0085, 0.0125)          # `a` is how far it stands off from hanging straight down
+                ux, uy, tone = math.sin(a), math.cos(a), 175 * light * r.uniform(0.8, 1.25)
+                fill = [int(np.clip(tone * c, 0, 255)) for c in (r.uniform(0.94, 1.04), 1.0, r.uniform(0.7, 0.9))]
+                outline = [(0, 0), (0.3, 1), (0.65, 0.8), (1, 0), (0.65, -0.8), (0.3, -1)]
+                d.polygon([((ax + ux * long * t - uy * v * wide) * kx, (ay + uy * long * t + ux * v * wide) * ky) for t, v in outline], fill=(*fill, 255))
+    return img
+
+
+def fringes():
+    """A bough of a weeping cypress as one sees it from its tip, 1.2 metres wide and 1.5 long: an arched back with long fringes."""
+    r = np.random.default_rng(97)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    kx, ky = BIG / 1.2, BIG / 1.5
+    count = 30
+    for n, k in enumerate(r.permutation(count)):
+        x = 0.05 + 1.1 * (k + 0.5 + r.uniform(-0.4, 0.4)) / count
+        side = x / 0.6 - 1          # -1 at the left end of the arch, 1 at the right one
+        top, long = 0.05 + 0.5 * abs(side) ** 2.4 + r.uniform(0, 0.05), (0.32 + 0.98 * (1 - abs(side)) ** 0.6) * r.uniform(0.62, 1.04)
+        light, sway, phase = 0.56 + 0.52 * n / count, r.uniform(0.004, 0.018), r.uniform(0, 6.28)
+        steps = np.arange(0, 1.0001, 0.022 / long)
+        for t in steps:
+            px, py = x + side * 0.07 * t * long + sway * math.sin(phase + t * 7), top + long * t
+            if py > 1.49:
+                break
+            for hand in (-1, 1):
+                a, reach, wide = hand * r.uniform(0.16, 0.62), (0.085 - 0.045 * t) * r.uniform(0.7, 1.25), 0.0058
+                ux, uy = math.sin(a), math.cos(a)
+                tone = 172 * light * (1.12 - 0.2 * t) * r.uniform(0.84, 1.18)
+                fill = [int(np.clip(tone * c, 0, 255)) for c in (r.uniform(0.92, 1.04), 1.0, r.uniform(0.68, 0.86))]
+                outline = [(0, -1), (0.6, -1), (1, 0), (0.6, 1), (0, 1)]
+                d.polygon([((px + ux * reach * u - uy * v * wide) * kx, (py + uy * reach * u + ux * v * wide) * ky) for u, v in outline], fill=(*fill, 255))
+    return img
+
+
+def shrub_leaves():
+    """Twigs of a broad garden shrub: pointed oval leaves, folded along their light middle rib, with gaps between them."""
+    r = np.random.default_rng(101)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    places = []
+    for k in range(19):          # twigs from the middle outwards, with leaves left and right
+        a, long, bend = k / 19 * 2 * math.pi + r.uniform(-0.15, 0.15), r.uniform(0.3, 0.43), r.uniform(-0.6, 0.6)
+        for j in range(9):
+            t = (j + 0.6) / 9
+            b = a + bend * t
+            places.append((0.5 + math.cos(b) * long * t, 0.5 + math.sin(b) * long * t, b + (1 if j % 2 else -1) * r.uniform(0.5, 1.0) * (1 - 0.6 * t)))
+    for n, k in enumerate(r.permutation(len(places))):
+        x, y, a = places[k]
+        size, light = r.uniform(0.072, 0.108), 0.5 + 0.62 * n / len(places)
+        ux, uy, hue = math.cos(a), math.sin(a), (r.uniform(0.86, 1.08), 1.0, r.uniform(0.6, 0.8))
+        for half, shade in ((-1, 0.82), (1, 1.12)):
+            outline = [(0.0, 0.0), *((t, half * 0.27 * math.sin(math.pi * t ** 0.82)) for t in np.linspace(0.08, 0.96, 8)), (1.0, 0.0)]
+            fill = [int(np.clip(158 * light * shade * c, 0, 255)) for c in hue]
+            d.polygon([((x + (ux * t - uy * v) * size) * BIG, (y + (uy * t + ux * v) * size) * BIG) for t, v in outline], fill=(*fill, 255))
+        d.line([(x * BIG, y * BIG), ((x + ux * size * 0.9) * BIG, (y + uy * size * 0.9) * BIG)], fill=(*[int(np.clip(200 * light * c, 0, 255)) for c in hue], 255), width=5)
     return img
 
 
@@ -803,7 +946,7 @@ def settle(img, size=SIZE):
 
 def cutouts():
     leaves = village.cutouts()
-    c = {**fences(), 'Creeper': creeper(), 'Graffiti': graffiti()}
+    c = {**fences(), 'Creeper': creeper(), 'Graffiti': graffiti(), 'VineLeaves': vine(), 'Spray': spray(), 'Strands': strands(), 'Fringes': fringes(), 'ShrubLeaves': shrub_leaves(), 'VineGreen': vine(False)}
     c.update({name: leaves[name] for name in CUTOUTS if name not in c})
     return c
 

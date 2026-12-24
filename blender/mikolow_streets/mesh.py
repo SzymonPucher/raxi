@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Polygon
 
-from pictures import CUTOUTS, SURFACES
+from pictures import CUTOUTS, GLOSSY, SURFACES
 
 MIDDLE = 0.5          # the pictures average to half brightness, so colours are doubled when drawn
 
@@ -146,17 +146,24 @@ class Model:
         du, dv = math.floor(min(p[0] for p in out)), math.floor(min(p[1] for p in out))
         return [(a - du, b - dv) for a, b in out]
 
+    def laid(self, ring, turn=0.0, fine=1.0):
+        """The picture on flat ground, for corners (x, z): turned by `turn` radians, its pattern `fine` times smaller."""
+        c, s = math.cos(turn) * fine / self.tile, math.sin(turn) * fine / self.tile
+        uv = [(x * c + z * s, z * c - x * s) for x, z in ring]
+        u, v = math.floor(min(a for a, _ in uv)), math.floor(min(b for _, b in uv))
+        return [(a - u, b - v) for a, b in uv]
+
     def quad(self, a, b, c, d, uv=None, shades=None):
         self.face([a, b, c, d], uv, shades)
 
-    def towards(self, points, direction, uv=None, shades=None):
-        """A face turned so that it looks in `direction`."""
+    def towards(self, points, direction, uv=None, shades=None, lit=None):
+        """A face turned so that it looks in `direction`. It is lit as if it looked in the direction `lit`, if one is given."""
         n = normal_of(points)
         if n[0] * direction[0] + n[1] * direction[1] + n[2] * direction[2] < 0:
             points = points[::-1]
             uv = uv[::-1] if uv else None
             shades = shades[::-1] if shades else None
-        self.face(points, uv, shades)
+        self.face(points, uv, shades, [lit] * len(points) if lit else None)
 
     def pane(self, a, b, c, d, repeat=1.0, shades=None):
         """A quad that shows the whole picture; a is its bottom left corner, then anticlockwise."""
@@ -308,7 +315,7 @@ def material(name):
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     bsdf = nodes['Principled BSDF']
-    bsdf.inputs['Roughness'].default_value = 0.9
+    bsdf.inputs['Roughness'].default_value = 0.15 if picture in GLOSSY else 0.9
     sheet = 'cutouts' if cut else 'surfaces'
     image = bpy.data.images.get(sheet + '.webp')
     if not image:
@@ -333,7 +340,7 @@ def material(name):
     blend, double = nodes.new('ShaderNodeVectorMath'), nodes.new('ShaderNodeVectorMath')
     blend.operation, double.operation = 'MULTIPLY', 'SCALE'
     double.inputs['Scale'].default_value = 1.0 if SURFACES.get(picture, 1) == 0 else 1 / MIDDLE
-    links.new(show(2 * CUTOUT_LAYER[picture] if cut else LAYER[picture]), blend.inputs[0])
+    links.new(show(2 * CUTOUT_LAYER[picture] if cut else LAYER['Plain' if picture in GLOSSY else picture]), blend.inputs[0])
     links.new(paint.outputs['Color'], blend.inputs[1])
     links.new(blend.outputs['Vector'], double.inputs[0])
     links.new(double.outputs['Vector'], bsdf.inputs['Base Color'])

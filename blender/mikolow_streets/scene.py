@@ -7,7 +7,8 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
-import cars  # noqa: F401  (adds its parts to the kit, as kit_station does)
+import car_copper  # noqa: F401  (adds its part to the kit, as cars and kit_station do)
+import cars  # noqa: F401
 import kit
 import kit_station  # noqa: F401
 from fences import Fence
@@ -115,14 +116,16 @@ class Scene:
             outline, low, high = h.outline()
             self.solids.append(dict(outline=outline, low=low, high=high))
 
-    def pave(self, m, shape, look_text, lift=0.03, shade=None):
-        """Lays a flat surface on the ground. Its outline is smoothed by a few centimetres, or tiny corners would take more
-        triangles than all the rest."""
+    def pave(self, m, shape, look_text, lift=0.03, shade=None, turn=None, fine=1.0, smooth=0.05):
+        """Lays a flat surface on the ground. Its outline is smoothed by a few centimetres (`smooth`), or tiny corners would take
+        more triangles than all the rest. The picture runs along the compass, or with `turn` (radians) along a house, and with
+        `fine` its pattern is that many times smaller."""
         from houses import look
         m.paint(*look(look_text))
-        shape = shape.simplify(0.05)
+        shape = shape.simplify(smooth)
         for ring in self.land.ground.drape(shape):
-            m.towards([(x, self.land.height(x, z) + lift, z) for x, z in ring], (0, 1, 0), None, [shade(x, z) for x, z in ring] if shade else None)
+            uv = m.laid(ring, turn or 0.0, fine) if turn is not None or fine != 1.0 else None
+            m.towards([(x, self.land.height(x, z) + lift, z) for x, z in ring], (0, 1, 0), uv, [shade(x, z) for x, z in ring] if shade else None)
 
     def fence(self, m, line, style, seed=0):
         """A fence that ends at the walls of houses. It is left open where it would stand on a road and where somebody waits for the taxi."""

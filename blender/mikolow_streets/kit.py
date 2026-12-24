@@ -8,6 +8,7 @@ body takes over, and small things are left out.
 import functools
 import math
 import random
+from contextlib import contextmanager
 
 from mesh import Model, linear, mix, scale, unit
 
@@ -41,6 +42,26 @@ def pole(height, r, picture, colour):
     return wrap
 
 
+@contextmanager
+def untinted(m):
+    """Kit parts take the colour of each copy. Inside this block they are built into a street's own model as they are."""
+    first = len(m.faces)
+    yield
+    m.faces[first:] = [(p, uv, c, name.replace('.tint', ''), n) for p, uv, c, name, n in m.faces[first:]]
+
+
+def build_in(m, name, x, y, z, yaw=0.0, size=1.0, tint='ffffff', tall=1.0):
+    """Builds a kit part into a street's own model, for a thing that stands there only once."""
+    part, tint = Model(name, 'kit'), linear(tint)
+    KIT[name](part)
+    c, s = math.cos(yaw), math.sin(yaw)
+    for points, uv, colours, material, normals in part.faces:
+        if '.tint' in material:
+            colours = [tuple(a * b for a, b in zip(colour, tint)) for colour in colours]
+        m.faces.append(([(x + (p[0] * c + p[2] * s) * size, y + p[1] * size * tall, z + (p[2] * c - p[0] * s) * size) for p in points], uv, colours, material.replace('.tint', ''),
+                        normals and [(n[0] * c + n[2] * s, n[1], n[2] * c - n[0] * s) for n in normals]))
+
+
 def models():
     out = {}
     for name, function in KIT.items():
@@ -71,6 +92,7 @@ def hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper
     grid = []
     for i in range(rings + 1):
         a = math.pi * (i / rings - 0.5)
+        up = math.sin(a) if i else 0.6 * math.sin(math.pi * (1 / rings - 0.5)) - 0.4          # flatter below than above
         row = []
         turn = r.uniform(0, 0.4)
         for k in range(sides):
@@ -78,7 +100,9 @@ def hull(m, centre, radii, colour, seed, sides, rings, rough, dark, light, taper
             q = 1 + r.uniform(-rough, rough)
             t = i / rings
             width = math.cos(a) ** 0.8 * (1 - taper * t) * q if 0 < i < rings else 0.0
-            y = cy + math.sin(a) * ry * (1 + r.uniform(-rough, rough) * 0.5)
+            y = cy + up * ry * (1 + r.uniform(-rough, rough) * 0.5)
+            if i in (0, rings) and row:
+                y = row[0][0][1]                # the faces meet in one point, or they would stick out below the crown like blades
             p = (cx + math.sin(b) * rx * width, foot if foot is not None and i == 1 else y, cz + math.cos(b) * rz * width)
             n = unit((math.sin(b) * math.cos(a), math.sin(a) * 0.8 + 0.25, math.cos(b) * math.cos(a)))
             row.append((p, n, (dark + (light - dark) * t ** 0.8) * (1 + r.uniform(-0.07, 0.07))))
@@ -115,6 +139,74 @@ def twigs(m, picture, colour, centre, radii, count, size, seed, low=-0.55, out=0
         s = size * r.uniform(0.8, 1.25)
         tip = (up[0] * s, up[1] * s - droop * s, up[2] * s)
         m.card(p, (side[0] * s, side[1] * s, side[2] * s), tip, n, 0.62 + 0.5 * (y + 1) / 2 + r.uniform(-0.08, 0.08))
+
+
+def round_spots(centre, radii, count, seed, low=-0.6, out=0.9):
+    """Places spread evenly over a body, each with the direction away from its middle."""
+    r, spots = random.Random(f'spots{seed}'), []
+    for i in range(count):
+        y = low + (0.98 - low) * (i + 0.5) / count
+        a, flat = i * 2.39996 + r.uniform(-0.3, 0.3), math.sqrt(1 - y * y)
+        n = (math.sin(a) * flat, y, math.cos(a) * flat)
+        spots.append((tuple(c + v * q * out for c, v, q in zip(centre, n, radii)), n))
+    return spots
+
+
+def column_spots(profile, count, seed, out=0.94):
+    """The same for a body with a round plan, whose `profile` lists its height and radius from the ground up."""
+    r, spots = random.Random(f'spots{seed}'), []
+    rings = [((y0 + y1) / 2, (r0 + r1) / 2, (r0 + r1) * (y1 - y0), y1 - y0, r0 - r1) for (y0, r0), (y1, r1) in zip(profile, profile[1:])]
+    whole = sum(q[2] for q in rings)
+    for i in range(count):
+        want = (i + r.random()) / count * whole
+        for y, wide, area, high, fall in rings:
+            if want <= area:
+                break
+            want -= area
+        t, a = want / area - 0.5, i * 2.39996 + r.uniform(-0.3, 0.3)
+        wide = (wide - fall * t) * out
+        spots.append(((math.sin(a) * wide, y + high * t, math.cos(a) * wide), unit((math.sin(a) * high, fall, math.cos(a) * high))))
+    return spots
+
+
+def feathers(m, spots, size, seed, colours, rise=0.6, dark=0.55, light=1.1):
+    """Feathery conifer shoots that grow from `spots` outwards and upwards; `colours` are the two between which they vary."""
+    r = random.Random(f'feathers{seed}')
+    low, high = min(p[1] for p, _ in spots), max(p[1] for p, _ in spots)
+    for p, n in spots:
+        grow = unit((n[0] * (1 - rise) + r.uniform(-0.22, 0.22), n[1] * (1 - rise) + rise, n[2] * (1 - rise) + r.uniform(-0.22, 0.22)))
+        a = math.atan2(n[0], n[2])
+        flat = (math.cos(a), 0.0, -math.sin(a))
+        along = sum(f * g for f, g in zip(flat, grow))
+        side = unit(tuple(f - g * along for f, g in zip(flat, grow)))
+        s = size * r.uniform(0.75, 1.3)
+        m.paint('Spray', mix(*colours, r.random()))
+        shade = dark + (light - dark) * ((p[1] - low) / max(high - low, 0.01)) ** 0.8
+        m.card(tuple(c + g * s * 0.55 for c, g in zip(p, grow)), tuple(c * s for c in side), tuple(c * s for c in grow), unit((n[0], n[1] * 0.8 + 0.3, n[2])), shade * r.uniform(0.9, 1.1))
+
+
+def spire(m, profile, colour, seed, sides=10, rough=0.08, dark=0.5, light=1.05):
+    """A dense body of leaves with a round plan, open below. `profile` lists its height and radius from the ground up."""
+    r = random.Random(f'spire{seed}')
+    m.paint('Foliage', colour)
+    low, high = profile[0][0], profile[-1][0]
+    around = max(1, round(2 * math.pi * max(w for _, w in profile) / m.tile))
+    rows = []
+    for y, wide in profile:
+        t, turn, row = (y - low) / (high - low), r.uniform(0, 0.5), []
+        for k in range(sides):
+            b, q = (k + turn) / sides * 2 * math.pi, wide * (1 + r.uniform(-rough, rough))
+            row.append(((math.sin(b) * q, y, math.cos(b) * q), unit((math.sin(b), 0.3 + 0.5 * t, math.cos(b))), (dark + (light - dark) * t ** 0.7) * r.uniform(0.94, 1.06)))
+        rows.append(row)
+    for i, (a, b) in enumerate(zip(rows, rows[1:])):
+        v0, v1 = (high - profile[i][0]) / m.tile, (high - profile[i + 1][0]) / m.tile
+        for k in range(sides):
+            q = (k + 1) % sides
+            u0, u1 = k / sides * around, (k + 1) / sides * around
+            corners = [(a[k], u0, v0), (a[q], u1, v0), (b[q], u1, v1), (b[k], u0, v1)]
+            if profile[i + 1][1] < 0.01:
+                corners = corners[:3]
+            m.face([c[0][0] for c in corners], [(c[1], c[2]) for c in corners], [c[0][2] for c in corners], [c[0][1] for c in corners])
 
 
 def trunk(m, height, r, colour='5e4c3c', lean=0.0, boughs=0, seed=0, r2=None, picture='Bark', sides=5):

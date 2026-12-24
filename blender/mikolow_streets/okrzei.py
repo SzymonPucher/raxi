@@ -8,6 +8,8 @@ import random
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
+import okrzei_35
+import okrzei_35_garden
 from fences import bar, pieces
 from houses import awning, bay, dots, ivy, lettering, panes, patch, round_balconies, section, side_fins, side_steps, windows
 from land import Street
@@ -103,9 +105,8 @@ LOOKS = {
     'bd21cf1c': dict(OLD_WALLS, name='Podleska 1', floors=4, storey=3.0, wall='Brick:a0583f', win='W', edge='4a4442', over=0.25, front='.hH.w.w.w/.bb.w.w.w/.bb.w.w.w/.ww.w.w.w', left='', right='w.w/w.w/w.w/w.w', back='www/www/www/www', rail_look='Railing:26282a', flowers='8fa468', face=141,
                      extras=[patch('front', 'Plaster:e4e0d6', 0, 0.42, -0.6, 11.6)]),
     # Between Podleska and the blocks of os. Kochanowskiego
-    'ef108ff4': dict(name='Okrzei 35', floors=3, storey=2.7, wall='f0eade', win='B', front='gdw/bww/bww', side='w.w/w.w/w.w', back='www/www/www', edge='4a3a30', over=0.15, rail_look='Boards:6a4632', garage='6a4636', fence=CLARET_WAVES, fence_side=CLARET_BOARDS, open=0,
-                     drive='Pavers:9d988e', plants='spruce@0.7 shrub*4 bush@1.4*5'),
-    'ee93e819': dict(name='Okrzei 37', push=3.0, floors=2, storey=2.85, plinth=1.7, wall='efefec', win='B', front='w.d.bw/w.z.bw', side='w.w/w.w', back='wwww/wwww', edge='4a3a30', over=0.7, soffit='5a4636', plinth_look='Plaster:d9d7d1',
+    'okrzei-35': dict(okrzei_35.HOUSE, ground=okrzei_35_garden.PLOT), 'okrzei-35-annex': okrzei_35.ANNEX,
+    'ee93e819': dict(name='Okrzei 37', ground=okrzei_35_garden.NEXT_PLOT, push=3.0, floors=2, storey=2.85, plinth=1.7, wall='efefec', win='B', front='w.d.bw/w.z.bw', side='w.w/w.w', back='wwww/wwww', edge='4a3a30', over=0.7, soffit='5a4636', plinth_look='Plaster:d9d7d1',
                      extras=[patch('front', 'Plaster:a99f8c', 0.5, 1.0, -1.9), round_balconies(479.6, 106.9, (0, 1), 1.8, 'd9dad6')], rail_look='Plaster:b5ab99', door_low=True, fence=WORN_PICKETS, drive='Pavers:9d988e',
                      plants='spruce@0.8 fruit*2 shrub*4 bush*2', chimneys=2),
     'bdb3dfc5': dict(name='Okrzei 40', floors=1, storey=3.0, plinth=1.5, wall='e9e0d2', plinth_look='Brick:9a6352', roof='gable', pitch=20, over=0.75, roof_look='RoofTile:3f3b3a', edge='34302e', win='B', front='.d.', side='w.w', back='wwww', steps='none', canopy=None,
@@ -191,6 +192,7 @@ HALL = [(221.7, 37.6), (223.8, 37.2), (225.6, 38.4), (227.5, 37.4), (228.3, 37.4
 MISSING = [
     dict(id='okrzei14', poly=TOWER, floors=3, cls='school'), dict(id='okrzei14h', poly=HALL, floors=2, cls='school'),          # the parish house, whose towers are higher than its hall
     dict(id='okrzei64b', poly=[(736.8, 217), (736.8, 226.2), (726, 226.2), (726, 217)], floors=2, cls='house'),
+    *okrzei_35.HOUSES,
 ]
 
 
@@ -341,18 +343,20 @@ def build(scene):
         ([(606.6, 175), (607.7, 172.4), (611.1, 161.6), (621.5, 146.3), (630.5, 132.2), (639.7, 118.1)], 1.8, 'Pavers:a49f95'), ([(612.6, 174.6), (617.5, 169.7), (627.0, 160.4), (630.5, 150.1)], 2.8, SETTS),
         ([(687, 174), (687.8, 164.6), (690.2, 158.3), (695.4, 143.8), (690.5, 134.2)], 1.6, 'Pavers:a49f95'),
     ]
-    quarter = Quarter(scene, 'Okrzei', streets, LOOKS, area=area, lanes=lanes, forecourts=forecourts, verge=1.3, without=('e9201dea', '6cf38a2f', 'ff2e4d30'), extra=MISSING)
+    quarter = Quarter(scene, 'Okrzei', streets, LOOKS, area=area, lanes=lanes, forecourts=forecourts, verge=1.3, without=('e9201dea', '6cf38a2f', 'ff2e4d30', 'ef108ff4'), extra=MISSING)
     quarter.raise_houses(look_of)
     quarter.lay_out(defaults=lambda h: 'none', reach=20)
+    okrzei_35_garden.open_up(quarter)
     quarter.edge_strips(scene.model('Okrzei verges', 'ground'), [(middle.strip(0, 330, 0, 7), 'Pavers:a19c92')])
     quarter.kerbs()
+    okrzei_35_garden.garden(scene, quarter)
     parish_front(scene)
     by_the_garden(scene, quarter, west)
 
     # Cast-iron lamps with flower baskets in the old town, plain ones further out.
     quarter.lamps('lamp_iron', west, (8, 36, 64, 92, 120, 148, 204, 232), -6.6)
     quarter.lamps('lamp_iron', west, (22, 48.4, 78, 106, 162, 190, 218, 246), 6.7)
-    quarter.lamps('lamp_arm', middle, (24, 58, 92, 126, 160, 194, 228, 262, 296, 322), -6.0)
+    quarter.lamps('lamp_arm', middle, (58, 92, 126, 160, 194, 228, 262, 296, 322), -6.0)
     quarter.lamps('lamp_arm', branch, (30, 64, 98), -6.0)
     quarter.lamps('lamp_arm', eastern, (34, 66, 98, 130), -4.9)
     quarter.poles(('pole_concrete', 'pole_wood'), middle, (14, 48, 82, 116, 150, 186, 220, 254, 288, 318), 6.0)
@@ -464,7 +468,7 @@ def greenery(scene, quarter, west, middle, eastern, branch):
         ('oak@1.15', 255.5, 14), ('oak@1.15', 248.5, 13), ('oak@1.15', 261, 12.5), ('column@0.6', 254.6, 22.3), ('bush@0.8', 252.5, 20.5), ('bush@0.7', 257.2, 23.6), ('oak@1.1', 237, -8), ('ash@1.1', 246, -22), ('oak', 285, -12), ('maple@1.1', 292, -4),
         ('oak@1.05', 395.5, 47.4), ('oak@1.1', 403.2, 49.2), ('maple', 412, 38), ('birch', 416, 46), ('oak@0.9', 384, 22), ('maple', 368, 24), ('spruce@0.8', 420.6, 63.5), ('fruit', 425, 100), ('spruce@1.1', 421, 96),
         # Between Podleska and the blocks
-        ('willow@0.9', 475.5, 97.7), ('spruce@0.85', 463.5, 88), ('bush@2', 456.6, 88.2), ('thicket@1.3', 459.4, 90.4), ('bush@2.1', 462, 93), ('thicket@1.2', 455.8, 85.4), ('spruce@0.75', 485.6, 117), ('fruit', 460, 125), ('fruit', 477, 136), ('birch@0.9', 500.5, 119.5), ('acacia@0.75', 495.5, 116.5),
+        ('spruce@0.75', 485.6, 117), ('fruit', 460, 125), ('fruit', 477, 136), ('birch@0.9', 500.5, 119.5), ('acacia@0.75', 495.5, 116.5),
         ('birch@0.8', 505.5, 123.5), ('oak', 548, 124), ('birch', 545, 140), ('birch', 554, 110), ('acacia@1.1', 590, 120), ('maple', 584, 148), ('acacia@1.1', 578, 157), ('birch@1.1', 586.5, 160.5), ('ash@1.15', 590.5, 183.5), ('birch', 588, 137),
         # The lawns between the blocks
         ('pine@1.1', 622, 160), ('birch@1.1', 620, 148), ('birch', 634, 167), ('birch@1.1', 672, 157), ('pine', 678, 163), ('pine', 697, 150), ('maple', 648, 118), ('birch', 634, 108), ('ash', 662, 126),

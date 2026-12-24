@@ -8,6 +8,7 @@ import shapely
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
+import dabrowskiego_16_3 as white_house
 from houses import awning, front_gable, garage_frame, ivy, outer_stairs, vents, windows
 from land import Street
 from quarter import Quarter
@@ -76,9 +77,9 @@ LOOKS = {
                      fence='none', sides='none', yard=GREY_PAVERS, reach=26, border=0, plants='fruit bush'),
     # Terrace 16
     '1ab70fbe': unit('16/1', 'e9eaec', BLACK_BARS, win='A', tiled='3f3b3c', skirt_height=0.6, plants='ball*2 shrub*2 bush'),
-    '69a6ca09': unit('16/2', 'd08a78', WHITE_BRICK_PICKETS + ' green=8a4a34', tiled='4e382e', win='W', garage='5a4a44', plants='tall_thuja@1.55 spruce@0.95 shrub*2 bush'),
-    '7e59d04d': unit('16/3', 'eef0f2', 'none', fronts=ROOM, win='A', drive='Asphalt:8b8a88', plants='thicket@0.8 shrub*3 fruit bush'),
-    '4814cf0c': unit('16/4', 'Pebble:b9b09a', 'none', garage='4a3a32', garage_boards=True, drive=RED_PAVERS, plants='shrub*2 fruit bush'),
+    '69a6ca09': unit('16/2', 'd08a78', WHITE_BRICK_PICKETS + ' green=8a4a34', tiled='4e382e', win='W', garage='5a4a44', plants='shrub*2 bush', flush=('right',)),
+    'dabrowskiego-16-3': white_house.description(unit),
+    '4814cf0c': unit('16/4', 'Pebble:c8c4b6', 'none', garage='4a3a32', garage_boards=True, drive='none', path='none', canopy=None, plants='shrub*2 fruit bush', raised=None, knee=0.5, edge_height=0.14),
     # Terrace 18
     'f6750bfb': unit('18/1', 'cfa88f', DARK_BRICK_IRON, behind='hedge=8aa04a:1.4', tiled='4a3830', garage='6a4636', carport='8a5a3a'),
     'cd121176': unit('18/2', 'b5a988', STONE_PICKETS, behind=PICKETS_AND_THUJAS, door='white', plants='ball@2.2 shrub*3 fruit bush'),
@@ -143,10 +144,14 @@ def build(scene):
     lanes = [([(851.0, 268.0), (849.0, 285.0), (848.4, 315.0)], 1.8, 'Pavers:a39d93')]
     last = next(b for b in scene.land.osm['buildings'] if b['id'] == 'f6506907')
     missing = {**last, 'id': 'terrace-20-5', 'poly': [[x + 8.75, z + 0.62] for x, z in last['poly']]}
-    quarter = Quarter(scene, 'Dąbrowskiego', streets, LOOKS, area=area, lanes=lanes, forecourts=forecourts, verge=1.2, extra=[missing])
+    white = next(b for b in scene.land.osm['buildings'] if b['id'] == '7e59d04d')
+    white = {**white, 'id': 'dabrowskiego-16-3', 'poly': [list(p) for p in white_house.OUTLINE]}
+    quarter = Quarter(scene, 'Dąbrowskiego', streets, LOOKS, area=area, lanes=lanes, forecourts=forecourts, verge=1.2, extra=[missing, white], without={'7e59d04d'})
     quarter.raise_houses()
+    white_house.reserve(scene)
     quarter.lay_out(defaults=lambda h: 'none', reach=20)
     quarter.edge_strips(scene.model('Dąbrowskiego verges', 'ground'), [])
+    white_house.garden(scene, quarter)
     quarter.kerbs()
 
     # Wooden poles with four wires along the lanes; a lamp hangs on every other one.
@@ -192,7 +197,7 @@ def build(scene):
     rng = random.Random('dabrowskiego')
     quarter.on_drive('fd454de0', rng, 'car_van', 'e6e8e8', 0.66)
     for house, kind, tint in (('07ac73ed', 'car_hatch', '2f5fa8'), ('006762b9', 'car_hatch', '26282b'), ('df78e715', 'car_suv', 'e2e4e4'), ('42b9a707', 'car_estate', '1f2226'), ('edb3e939', 'car_hatch', '24262a'),
-                              ('7e59d04d', 'car_suv', 'c07a4a'), ('4814cf0c', 'car_suv', 'b4b8bb'), ('1024a1b2', 'car_suv', 'dfe1e1'), ('026280e0', 'car_saloon', '4a1f22'), ('5f525bcf', 'car_hatch', '2a1f1c'), ('e736d55f', 'car_estate', '8f9497')):
+                              ('1024a1b2', 'car_suv', 'dfe1e1'), ('026280e0', 'car_saloon', '4a1f22'), ('5f525bcf', 'car_hatch', '2a1f1c'), ('e736d55f', 'car_estate', '8f9497')):
         quarter.on_drive(house, rng, kind, tint)
     for street, s, off in ((east, 34, -5.9), (east, 52, -5.9), (link, 34, 5.5)):
         x, z, ux, uz = street.at(s, off)

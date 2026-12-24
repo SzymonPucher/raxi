@@ -21,7 +21,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from pictures import CUTOUT_LAYER, CUTOUTS, FENCES, LAYER, OUT, PAVINGS, SINGLE_LEAVES, SURFACES  # noqa: E402
+from pictures import CUTOUT_LAYER, CUTOUTS, FENCES, GLOSSY, LAYER, OUT, PAVINGS, SINGLE_LEAVES, SURFACES  # noqa: E402
 
 BLEND = os.path.join(HERE, 'mikolow_streets.blend')
 STEPS = 200           # positions are whole 5 mm steps from the middle of the tile
@@ -29,6 +29,8 @@ KIT_STEPS = 1000
 UV_STEPS = 256
 # Walls, hedges and guard rails among the things that are left out far away. Posts and plinths are too thin for the shadow map.
 SHADY = ('Foliage', 'Brick', 'SplitStone', 'Boards', 'Slats', 'Plaster', 'Panel', 'Guardrail')
+# Seen from as far away as a fence, because hardly anything stands behind them that could take their place.
+FAR_LEAVES = ('Creeper', 'Corn', 'Graffiti', 'Strands', 'Fringes')
 TILE = {'solid': 128, 'near': 128, 'mid': 128, 'far': 128, 'paint': 256, 'fence': 256, 'leaf': 64}          # edge of the map squares by kind
 
 
@@ -59,7 +61,7 @@ def read(obj):
     for name in names:
         picture, *flags = name.split('.')
         if picture in CUTOUTS:
-            far = CUTOUT_LAYER[picture] < FENCES or picture in ('Creeper', 'Corn', 'Graffiti')          # seen from as far away as a fence
+            far = CUTOUT_LAYER[picture] < FENCES or picture in FAR_LEAVES
             kinds.append(('fence' if far else 'leaf', CUTOUT_LAYER[picture], 'tint' in flags, False))
         else:
             kinds.append((next((f for f in flags if f != 'tint'), 'solid'), LAYER[picture], 'tint' in flags, picture in SHADY))
@@ -198,7 +200,7 @@ def write_layers():
     """The numbers that the game has to know about the texture sheets."""
     first_shown = next(i for i, size in enumerate(SURFACES.values()) if size == 0)
     with open(os.path.join(OUT, 'streetLayers.json'), 'w', encoding='utf-8') as file:
-        json.dump(dict(surfaces=len(SURFACES), cutouts=len(CUTOUTS), firstShown=first_shown, fences=FENCES, twigs=SINGLE_LEAVES,
+        json.dump(dict(surfaces=len(SURFACES), cutouts=len(CUTOUTS), firstShown=first_shown, glossy=min(GLOSSY.values()), fences=FENCES, twigs=SINGLE_LEAVES,
                        pavings=[LAYER[name] for name in PAVINGS]), file)
         file.write('\n')
 

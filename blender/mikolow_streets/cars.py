@@ -13,8 +13,8 @@ from shapely.geometry import Polygon
 from kit import kit
 from mesh import cross, minus, unit
 
-PAINT = ('Plain', 'ffffff', True)
-GLASS = ('Plain', '3a4852')
+PAINT = ('Paint', 'ffffff', True)
+GLASS = ('Pane', '3a4852')
 BLACK = ('Plain', '16181a')
 CREASE = math.cos(math.radians(47))          # sharper edges stay sharp, all others are shaded round
 

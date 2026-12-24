@@ -5,7 +5,7 @@ Every letter is drawn with a pen of even width inside a box one unit high.
 import math
 
 import shapely
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
 
@@ -38,6 +38,10 @@ STROKES = {
     'Ł': (0.5, [[(0, 1), (0, 0), (0.5, 0)], [(-0.12, 0.36), (0.3, 0.64)]]),
     'Ó': (0.74, [_arc(0.37, 0.5, 0.37, 0.5, 0, 360, 14), [(0.34, 1.1), (0.5, 1.28)]]),
     '+': (0.5, [[(0.25, 0.22), (0.25, 0.78)], [(-0.03, 0.5), (0.53, 0.5)]]),
+    '1': (0.3, [[(0.16, 0), (0.16, 1), (0, 0.86)], [(0, 0), (0.32, 0)]]),
+    '3': (0.54, [[*_arc(0.26, 0.75, 0.24, 0.25, 150, -75, 8), *_arc(0.26, 0.26, 0.28, 0.26, 75, -150, 8)]]),
+    '5': (0.54, [[(0.5, 1), (0.06, 1), (0.02, 0.52), *_arc(0.25, 0.31, 0.29, 0.31, 118, -150, 9)]]),
+    '6': (0.54, [_arc(0.27, 0.3, 0.27, 0.3, 0, 360, 12), [*_arc(0.46, 0.34, 0.46, 0.66, 88, 172, 6)]]),
 }
 
 
@@ -65,9 +69,9 @@ def triangles(shape):
             for t in shapely.get_parts(shapely.constrained_delaunay_triangles(part.simplify(0.006)))]
 
 
-def put(m, text, high, origin, right, up, pen=0.17, middle=False):
+def put(m, text, high, origin, right, up, pen=0.17, middle=False, gap=0.2):
     """Lays a word on a plane: `origin` is its lower left corner, or with `middle` the middle of its foot."""
-    shape, long = word(text, pen)
+    shape, long = word(text, pen, gap)
     start = -long / 2 if middle else 0.0
     n = (right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0])
     for corners in triangles(shape):

@@ -8,7 +8,7 @@ import random
 
 from shapely.geometry import Point
 
-from houses import awning, lettering, main_wall, patch, side_steps
+from houses import lettering, main_wall, patch, side_steps
 from mesh import mix
 from quarter import typical
 from roadside import HALL
