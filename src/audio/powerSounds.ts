@@ -13,8 +13,8 @@ const SEMITONE = 2 ** (1 / 12);
 function siren({ tone }: SoundTools): void {
   for (let i = 0; i < 12; i++) {
     const f = i % 2 ? 588 : 441;
-    tone(f, f, 0.5, 'square', 0.05, i * 0.5);
-    tone(f * 1.005, f * 1.005, 0.5, 'sawtooth', 0.035, i * 0.5);
+    tone(f, f, 0.5, 'square', 0.075, i * 0.5);
+    tone(f * 1.005, f * 1.005, 0.5, 'sawtooth', 0.05, i * 0.5);
   }
 }
 
@@ -49,9 +49,9 @@ export const POWER_SOUNDS: Record<PowerSound, (tools: SoundTools) => void> = {
   },
   bell: ({ tone }) => {
     for (const delay of [0, 0.32, 0.64]) {
-      tone(932, 930, 0.9, 'sine', 0.2, delay);
-      tone(932 * 2.41, 932 * 2.4, 0.5, 'sine', 0.09, delay);
-      tone(932 * 3.9, 932 * 3.88, 0.22, 'triangle', 0.05, delay);
+      tone(932, 930, 0.9, 'sine', 0.14, delay);
+      tone(932 * 2.41, 932 * 2.4, 0.5, 'sine', 0.065, delay);
+      tone(932 * 3.9, 932 * 3.88, 0.22, 'triangle', 0.035, delay);
     }
   },
   lever: ({ tone, noise }) => {
@@ -90,7 +90,7 @@ export const POWER_SOUNDS: Record<PowerSound, (tools: SoundTools) => void> = {
     tone(4180, 4170, 0.12, 'triangle', 0.05);
   },
   whoosh: ({ noise }) => {
-    [500, 900, 1500, 2300, 1400].forEach((f, i) => noise(0.2, f, 0.17, 'bandpass', i * 0.055, 1.4));
+    [500, 900, 1500, 2300, 1400].forEach((f, i) => noise(0.2, f, 0.42, 'bandpass', i * 0.055, 1.4));
   },
   tape: ({ noise }) => {
     for (let i = 0; i < 6; i++) noise(0.07, 1700 + i * 330, 0.16, 'highpass', i * 0.045);
@@ -107,10 +107,10 @@ export const POWER_SOUNDS: Record<PowerSound, (tools: SoundTools) => void> = {
     }
   },
   boom: ({ tone, noise }) => {
-    tone(135, 26, 0.7, 'sine', 0.55);
-    tone(90, 30, 0.4, 'sawtooth', 0.2);
-    noise(0.55, 260, 0.45, 'lowpass');
-    noise(0.16, 1800, 0.18);
+    tone(135, 26, 0.7, 'sine', 0.34);
+    tone(90, 30, 0.4, 'sawtooth', 0.13);
+    noise(0.55, 260, 0.3, 'lowpass');
+    noise(0.16, 1800, 0.14);
   },
   freeze: ({ tone, noise }) => {
     noise(0.5, 5200, 0.12, 'highpass');
@@ -118,7 +118,7 @@ export const POWER_SOUNDS: Record<PowerSound, (tools: SoundTools) => void> = {
     noise(0.07, 2400, 0.22, 'bandpass', 0.02);
   },
   alarm: ({ tone }) => {
-    for (const delay of [0, 0.09, 0.18, 0.42, 0.51, 0.6]) tone(1960, 1960, 0.055, 'square', 0.09, delay);
+    for (const delay of [0, 0.09, 0.18, 0.42, 0.51, 0.6]) tone(1960, 1960, 0.055, 'square', 0.16, delay);
   },
   hydraulics: ({ tone, noise }) => {
     noise(0.3, 4200, 0.2, 'highpass');
