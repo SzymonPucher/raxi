@@ -3,7 +3,7 @@
  * the physics pushes the car with one force curve and has no gears.
  *
  * Modelled on the 2020 Mazda 6 the taxi is shaped like: a 2.5 l four-cylinder with a torque converter and
- * six gears. The final drive is a little shorter, so that the game's top speed is reached in fourth.
+ * six gears. The game's top speed is reached in fourth, and boosts have the other two.
  */
 
 export const IDLE_RPM = 760;
@@ -11,7 +11,7 @@ export const LIMITER_RPM = 6750;
 
 const FORWARD_RATIOS = [3.552, 2.022, 1.452, 1.0, 0.708, 0.599];
 const REVERSE_RATIO = 3.893;
-const FINAL_DRIVE = 4.4;
+const FINAL_DRIVE = 3.8;
 const WHEEL_RADIUS = 0.36; // m, as in the vehicle config
 const RPM_PER_MS = 60 / (2 * Math.PI * WHEEL_RADIUS);
 
@@ -97,7 +97,10 @@ export class Drivetrain {
 
     // No engine idles perfectly evenly
     const idle = IDLE_RPM + 9 * Math.sin(this.clock * 1.7) + 6 * Math.sin(this.clock * 4.3);
-    const wheelRpm = this.rpmInGear(this.gear, input.speed) * (input.drifting ? 1.1 + 0.08 * input.throttle : 1);
+    // Faster than top gear can go only happens on a rocket, and that should not sound like a stuttering limiter
+    const topGear = this.gear === FORWARD_RATIOS.length && !input.neutral;
+    const geared = Math.min(this.rpmInGear(this.gear, input.speed), topGear ? LIMITER_RPM - 150 : Infinity);
+    const wheelRpm = geared * (input.drifting ? 1.1 + 0.08 * input.throttle : 1);
     let target: number;
     let rise = 15000; // rpm per second
     let fall = 13000;

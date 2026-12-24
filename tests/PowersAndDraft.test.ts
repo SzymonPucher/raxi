@@ -26,14 +26,14 @@ describe('Powers, PowerManager & Draft (§10)', () => {
 
     // Acquire Glass Cannon -> speed up +25%, damageTaken +50% + crash loses 2s
     pm.acquire('glass_cannon', ctx);
-    expect(stats.get('car.topSpeed')).toBeCloseTo(45 * 1.25, 3);
+    expect(stats.get('car.topSpeed')).toBeCloseTo(stats.getBase('car.topSpeed') * 1.25, 3);
     expect(stats.get('car.damageTaken')).toBeCloseTo(1.5, 3);
     pm.dispatch('safety:collision', { kind: 'traffic', impulse: 3000, penalty: 0.1 }, ctx);
     expect(ctx.subtractTime).toHaveBeenCalledWith(2);
 
     // Cleanse Glass Cannon -> upside remains (+25% speed), downside removed (damageTaken back to 1.0, crash hook gone)
     expect(pm.cleanseCurse('glass_cannon')).toBe(true);
-    expect(stats.get('car.topSpeed')).toBeCloseTo(45 * 1.25, 3);
+    expect(stats.get('car.topSpeed')).toBeCloseTo(stats.getBase('car.topSpeed') * 1.25, 3);
     expect(stats.get('car.damageTaken')).toBeCloseTo(1.0, 3);
     (ctx.subtractTime as ReturnType<typeof vi.fn>).mockClear();
     pm.dispatch('safety:collision', { kind: 'traffic', impulse: 3000, penalty: 0.1 }, ctx);

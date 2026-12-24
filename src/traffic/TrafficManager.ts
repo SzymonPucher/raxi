@@ -378,12 +378,15 @@ export class TrafficManager {
       if (c.active) activeCount++;
     }
 
+    // How much further out than usual traffic appears, because the taxi gets there so soon
+    const lead = Math.max(0, player.speed * BALANCE.trafficSpawnLeadSeconds - BALANCE.trafficSpawnMin);
+
     // Spawn motor vehicles up to targetCount
     this.spawnCooldown -= dt;
     if (activeCount < clampedTarget && this.spawnCooldown <= 0) {
       const toSpawn = Math.min(3, clampedTarget - activeCount);
       for (let s = 0; s < toSpawn; s++) {
-        this.trySpawnCar(px, pz, rng);
+        this.trySpawnCar(px, pz, lead, rng);
       }
       this.spawnCooldown = 0.25;
     }
@@ -404,12 +407,12 @@ export class TrafficManager {
     if (activeCyclistCount < targetCyclists && this.cyclistSpawnCooldown <= 0) {
       const toSpawn = Math.min(2, targetCyclists - activeCyclistCount);
       for (let s = 0; s < toSpawn; s++) {
-        this.trySpawnCyclist(px, pz, rng);
+        this.trySpawnCyclist(px, pz, lead, rng);
       }
       this.cyclistSpawnCooldown = 0.35;
     }
 
-    const despawnSq = BALANCE.trafficDespawnDist * BALANCE.trafficDespawnDist;
+    const despawnSq = (BALANCE.trafficDespawnDist + lead) ** 2;
 
     for (let i = 0; i < this.allTraffic.length; i++) {
       const c = this.allTraffic[i];
@@ -943,7 +946,7 @@ export class TrafficManager {
     };
   }
 
-  private trySpawnCar(px: number, pz: number, rng: Rng): void {
+  private trySpawnCar(px: number, pz: number, lead: number, rng: Rng): void {
     const inactive = this.cars.filter((c) => !c.active);
     if (inactive.length === 0) return;
     const slot = rng.pick(inactive);
@@ -956,7 +959,7 @@ export class TrafficManager {
       const mx = (a.x + b.x) * 0.5;
       const mz = (a.z + b.z) * 0.5;
       const d = Math.hypot(mx - px, mz - pz);
-      if (d < BALANCE.trafficSpawnMin || d > BALANCE.trafficSpawnMax) continue;
+      if (d < BALANCE.trafficSpawnMin + lead || d > BALANCE.trafficSpawnMax + lead) continue;
 
       const forward = edge.isOneWay ? true : rng.chance(0.5);
       const fromN = forward ? a : b;
@@ -974,6 +977,8 @@ export class TrafficManager {
       const dirZ = dz / len;
       const sx = fromN.x + dx * t - dirZ * laneOffset;
       const sz = fromN.z + dz * t + dirX * laneOffset;
+      // A long street can reach much closer than its middle
+      if (Math.hypot(sx - px, sz - pz) < BALANCE.trafficSpawnMin + lead) continue;
       const sy = this.map.heightMap.sample(sx, sz) + slot.spec.h * 0.5 + RIDE_CLEARANCE;
 
       if (
@@ -989,7 +994,7 @@ export class TrafficManager {
     }
   }
 
-  private trySpawnCyclist(px: number, pz: number, rng: Rng): void {
+  private trySpawnCyclist(px: number, pz: number, lead: number, rng: Rng): void {
     const inactive = this.cyclists.filter((c) => !c.active);
     if (inactive.length === 0) return;
     const slot = rng.pick(inactive);
@@ -1002,7 +1007,7 @@ export class TrafficManager {
       const mx = (a.x + b.x) * 0.5;
       const mz = (a.z + b.z) * 0.5;
       const d = Math.hypot(mx - px, mz - pz);
-      if (d < BALANCE.trafficSpawnMin || d > BALANCE.trafficSpawnMax) continue;
+      if (d < BALANCE.trafficSpawnMin + lead || d > BALANCE.trafficSpawnMax + lead) continue;
 
       const forward = edge.isOneWay ? true : rng.chance(0.5);
       const fromN = forward ? a : b;
@@ -1019,6 +1024,8 @@ export class TrafficManager {
       const dirZ = dz / len;
       const sx = fromN.x + dx * t - dirZ * laneOffset;
       const sz = fromN.z + dz * t + dirX * laneOffset;
+      // A long street can reach much closer than its middle
+      if (Math.hypot(sx - px, sz - pz) < BALANCE.trafficSpawnMin + lead) continue;
       const sy = this.map.heightMap.sample(sx, sz) + slot.spec.h * 0.5 + RIDE_CLEARANCE;
 
       if (this.allTraffic.some((o) => o.active && Math.hypot(o.x - sx, o.z - sz) < 9)) {

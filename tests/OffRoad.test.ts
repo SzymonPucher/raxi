@@ -36,7 +36,7 @@ function drive(seconds: number, { isPavedAt, speed = 0, brake = false, boost = f
   const input = { ...createEmptyInputState(), throttle: brake ? 0 : 1, brake: brake ? 1 : 0 };
   const speeds: number[] = [];
   for (let i = 0; i < seconds / DT; i++) {
-    taxi.step(DT, input, { allowControl: true, boostActive: boost });
+    taxi.step(DT, input, { allowControl: true, boost: boost ? 'nitro' : null });
     taxi.capturePreStepVelocity();
     physics.step(DT);
     taxi.clampPostStepVelocity();
@@ -80,7 +80,7 @@ describe('Driving off-road', () => {
     const { speeds } = drive(14, { speed: 40, isPavedAt: (_, z) => z > -40 || z < -240 });
     const drops = speeds.slice(1).map((v, i) => speeds[i] - v);
     expect(Math.max(...drops)).toBeLessThan(0.4);
-    expect(Math.min(...speeds)).toBeLessThan(29);
+    expect(Math.min(...speeds)).toBeLessThan(30);
     expect(last(speeds)).toBeGreaterThan(35);
   });
 

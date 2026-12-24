@@ -155,6 +155,7 @@ export const BALANCE = {
   trafficSpawnMin: 110,
   trafficSpawnMax: 240,
   trafficDespawnDist: 300,
+  trafficSpawnLeadSeconds: 2.5, // new traffic is at least this far ahead of a fast taxi, so it never pops up in front of it
   trafficKnockImpulseThreshold: 1200,
   trafficKnockedDespawnTime: 10,
   trafficStuckTimeout: 14,

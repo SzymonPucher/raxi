@@ -22,7 +22,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
     id: 'nitro_tank',
     name: 'Nitro Tank',
     description:
-      'Active: Nitro boost (+40% accel, +15% top speed) — usually lasts 3 s, or sometimes randomly 1–5 s. 12 s cooldown.',
+      'Active: Nitro boost (+63 km/h top speed, 3× the standard acceleration) — usually lasts 3 s, or sometimes randomly 1–5 s. 12 s cooldown.',
     rarity: 'uncommon',
     tags: ['speed'],
     maxStacks: 1,
@@ -259,18 +259,11 @@ export const ACTIVE_POWERS: PowerDef[] = [
   {
     id: 'rocket_booster',
     name: 'Rocket Booster',
-    description: 'Active: 2.5 s of rocket. Everything flies out of the way and nothing hurts. 26 s cooldown.',
+    description: 'Active: 2.5 s of rocket, +190 km/h top speed and 5× the standard acceleration. Everything flies out of the way and nothing hurts. 26 s cooldown.',
     rarity: 'legendary',
     tags: ['speed', 'chaos'],
     maxStacks: 1,
     icon: '🧨',
-    liveMods: (_sense, _stacks, burning) =>
-      burning
-        ? [
-            { stat: 'car.topSpeed', mul: 0.45 },
-            { stat: 'car.accel', mul: 1.2 },
-          ]
-        : null,
     softenCrash: (ctx) =>
       ctx.counter('rocket_booster') ? { damage: 0, penalty: 0, shrugOff: true } : null,
     active: {

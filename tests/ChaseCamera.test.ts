@@ -39,7 +39,7 @@ function carDistances(frameMs: number[]): number[] {
     time += dt;
     accumulator += dt;
     while (accumulator >= STEP) {
-      vehicle.step(STEP, input, { allowControl: true, boostActive: false });
+      vehicle.step(STEP, input, { allowControl: true, boost: null });
       physics.step(STEP);
       vehicle.syncFromBody();
       accumulator -= STEP;

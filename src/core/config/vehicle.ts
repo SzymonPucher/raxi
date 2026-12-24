@@ -1,3 +1,18 @@
+/**
+ * What pushes the taxi harder than its engine alone. Only one counts at a time: `surge` is the short push that
+ * Flint Tires, the Windsock and Time Gates give.
+ */
+export type Boost = 'surge' | 'nitro' | 'rocket';
+
+/**
+ * What a boost adds, as shares of the top speed and engine force of the taxi without any powers. Other bonuses do
+ * not multiply it, so a boost is worth the same on every taxi.
+ */
+export interface BoostStrength {
+  topSpeed: number;
+  force: number;
+}
+
 export interface VehicleConfig {
   name: string;
   // Chassis dimensions (m)
@@ -22,9 +37,14 @@ export interface VehicleConfig {
   maxSuspensionForce: number;
 
   // Longitudinal
-  topSpeed: number; // m/s (45 ≈ 162 km/h)
+  topSpeed: number; // m/s
+  speedLimit: number; // m/s, never exceeded by the top speed, however many bonuses add up
   reverseTopSpeed: number; // m/s
-  engineForce: number; // N
+  engineForce: number; // N, when pulling away
+  engineFade: number; // share of the top speed's pull that is lost on the way there, before the power below
+  engineFadePower: number; // the smaller, the longer the engine pulls evenly before it gives in
+  reverseForce: number; // N, when pulling away backwards
+  slideForce: number; // N, keeps the car going while it slides sideways in Drift Mode
   brakeForce: number; // N
   coastDrag: number;
   offRoadMult: number; // share of top speed and engine force that is left with all wheels off the paved ground
@@ -34,7 +54,8 @@ export interface VehicleConfig {
   baseGrip: number; // 0..1 lateral velocity cancel factor
   handbrakeRearGrip: number; // 0..1 rear grip scale in drift mode
   maxSteerDegLow: number; // at 0 km/h
-  maxSteerDegHigh: number; // at top speed
+  maxSteerDegHigh: number; // at steerFadeSpeed; even less the faster it goes beyond that
+  steerFadeSpeed: number; // m/s
   steerSpeed: number; // rad/s smoothing
 
   // Drift mode (Space) tuning
@@ -52,6 +73,7 @@ export interface VehicleConfig {
 
   // Arcade assists
   downforceCoeff: number;
+  downforceMaxSpeed: number; // m/s from which it no longer grows, or it would press the body onto the road
   antiRollStrength: number;
   selfRightingAngleDeg: number;
   selfRightingTorque: number;
@@ -63,8 +85,7 @@ export interface VehicleConfig {
   maxCollisionAngVel: number;
 
   // Boost
-  boostForceMult: number; // +40%
-  boostTopSpeedMult: number; // +15%
+  boosts: Record<Boost, BoostStrength>;
 }
 
 export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
@@ -88,9 +109,15 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   suspensionDamping: 2700,
   maxSuspensionForce: 28000,
 
-  topSpeed: 45,
+  topSpeed: 210 / 3.6,
+  speedLimit: 600 / 3.6,
   reverseTopSpeed: 12,
-  engineForce: 15500,
+  // 0 to 100 km/h in 5 s and to 200 km/h in 15 s
+  engineForce: 8400,
+  engineFade: 0.85,
+  engineFadePower: 0.1,
+  reverseForce: 9600,
+  slideForce: 3400,
   brakeForce: 21000,
   coastDrag: 0.14,
   offRoadMult: 0.5,
@@ -100,6 +127,7 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   handbrakeRearGrip: 0.35,
   maxSteerDegLow: 33,
   maxSteerDegHigh: 7.5,
+  steerFadeSpeed: 45,
   steerSpeed: 8.5,
 
   driftMaxSteerDegLow: 26,
@@ -114,6 +142,7 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   normalMaxRollDeg: 7.5,
 
   downforceCoeff: 3.6,
+  downforceMaxSpeed: 45,
   antiRollStrength: 2400,
   selfRightingAngleDeg: 24,
   selfRightingTorque: 7500,
@@ -124,6 +153,9 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   driftThrottleBoost: 1.22,
   maxCollisionAngVel: 2.8,
 
-  boostForceMult: 1.4,
-  boostTopSpeedMult: 1.15,
+  boosts: {
+    surge: { topSpeed: 0.15, force: 0.4 },
+    nitro: { topSpeed: 0.3, force: 2 },
+    rocket: { topSpeed: 190 / 210, force: 4 },
+  },
 };

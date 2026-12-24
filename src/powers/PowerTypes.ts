@@ -93,7 +93,7 @@ export interface PowerCtx {
   setNitroActive(enabled: boolean): void;
   playNitroGrunt?(): void;
   hopCar(heightMeters: number): void;
-  /** A short push from behind, as strong as nitro */
+  /** A short push from behind, much weaker than nitro */
   surge(seconds: number): void;
   /** Throw the car back the way it came from after a crash */
   bounceOff(): void;

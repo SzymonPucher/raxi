@@ -217,10 +217,10 @@ Per wheel (4 wheels), each physics step:
 1. **Suspension:** raycast down from the wheel mount (rest length 0.5 m). Spring force `k·compression − c·compressionVelocity`, applied at the mount point.
 2. **Longitudinal:** apply engine force at the driven wheels (RWD or AWD, depending on the cab). The force follows a curve that fades out near top speed. Apply brake force against velocity. Below about 1 m/s with the brake held, switch to reverse (top speed 12 m/s).
 3. **Lateral grip:** compute the lateral velocity at the contact point. Apply an impulse cancelling `grip × lateralVel` (grip 0..1 per step). With the **handbrake**, cut rear grip to about 35%. The rear slides out and the player drifts.
-4. **Steering:** the max steer angle depends on speed, from 35° at 0 km/h down to 8° at top speed. Steering eases toward the target angle.
+4. **Steering:** the max steer angle depends on speed, from 35° at 0 km/h down to 8° at 160 km/h, and beyond that it shrinks with the square of the speed. Steering eases toward the target angle.
 
 Arcade assists (all tunable):
-- **Downforce** proportional to v², which keeps the car planted at high speed.
+- **Downforce** proportional to v² up to 160 km/h and constant beyond, which keeps the car planted at high speed.
 - **Anti-roll torque** and a strong **self-righting torque** when roll exceeds 50°. If the car stays upside down for more than 2 s, auto-reset it (with a safety penalty).
 - **Air control:** while airborne, small pitch and yaw torque from steer/throttle. Gravity × 1.6 while airborne for snappy jumps.
 - **Drift assist:** while drifting, add a small yaw stabilization so drifts are controllable and long (Crazy Taxi / GTA feel). Throttle during a drift keeps it going.
@@ -229,14 +229,17 @@ Arcade assists (all tunable):
 ### 5.2 Base stats (starting cab: "Yellow Classic")
 | Stat | Value |
 |---|---|
-| Top speed | 45 m/s (≈160 km/h) |
-| 0–100 km/h | ~3.5 s |
+| Top speed | 210 km/h; never above 600 km/h with all bonuses |
+| 0–100 km/h | 5 s |
+| 0–200 km/h | 15 s |
 | Braking 100→0 | ~2.5 s |
 | Grip | 0.85 |
 | Handbrake rear grip | 0.35 |
-| Boost (when owned) | +40% engine force, top speed +15% |
+| Nitro | +200% engine force, +63 km/h top speed |
+| Rocket | +400% engine force, +190 km/h top speed |
+| Short boosts (Flint Tires, Windsock, Time Gates) | +40% engine force, +31.5 km/h top speed |
 
-These stats go through `StatSystem`, so powers can modify them.
+These stats go through `StatSystem`, so powers can modify them. Boosts are shares of the base taxi that are added after all other bonuses (`boosts` in `src/core/config/vehicle.ts`), so they are worth the same on every taxi. Only the strongest one counts at a time.
 
 ### 5.3 Feel acceptance criteria (M1)
 - Car never feels "floaty". It lands from a 3 m ramp without bouncing more than once.
@@ -528,7 +531,7 @@ interface PowerDef {
 ```
 - `StatSystem`: `final = (base + Σadd) × Π(1 + mul)`. Recompute when powers change. Every system reads stats from here (vehicle, timer, scoring, spawner, draft).
 - `PowerCtx` exposes a safe API: `addTime(s)`, `addCash(n)` (wallet + score), `repairCar(pct)`, `addStyle(n)`, `showPopup(text)`, `pushTrafficAround(radius, force)`, `setGhost(bool)`, `setTimeScale(x)`, `counter(key)`, `playSound(name)`, `rng`. `sense` tells a power how the taxi is being driven, and `world` lets it act on the street (`layCoins(n)`, `freezeTraffic(radius, s)`, `wormhole(m)`).
-- `StatKey` (initial set): `car.topSpeed, car.accel, car.grip, car.handbrakeGrip, car.steer, car.mass, car.boostForce, timer.pickupMult, timer.deliveryMult, timer.drainRate, score.cashMult, score.tipMult, style.mult, safety.penaltyMult, passenger.patienceMult, pickup.maxSpeed, pickup.radius, draft.choices, draft.rerolls, ability.cooldownMult, traffic.density, car.damageTaken, shop.priceMult, shop.repairMult`.
+- `StatKey` (initial set): `car.topSpeed, car.accel, car.grip, car.handbrakeGrip, car.steer, car.mass, timer.pickupMult, timer.deliveryMult, timer.drainRate, score.cashMult, score.tipMult, style.mult, safety.penaltyMult, passenger.patienceMult, pickup.maxSpeed, pickup.radius, draft.choices, draft.rerolls, ability.cooldownMult, traffic.density, car.damageTaken, shop.priceMult, shop.repairMult`.
 
 ### 10.2 Draft rules (`Draft.ts`)
 - Triggered after deliveries 3, 6, 9… The game is paused and the HUD hidden. Show 3 cards with rarity frames, tags, a description and the current stack count if already owned.
@@ -544,7 +547,7 @@ interface PowerDef {
 **Common**
 | # | Name | Effect | Tags |
 |---|---|---|---|
-| 1 | Turbocharger | +8% top speed & accel (stack 3) | speed |
+| 1 | Turbocharger | +30 km/h top speed & +30% accel (stack 3) | speed |
 | 2 | Sticky Tires | +12% grip (stack 3) | handling |
 | 3 | Generous Meter | +12% pickup time bonus (stack 3) | time |
 | 4 | Smooth Operator | Safety penalties −20% (stack 3) | safety |
@@ -558,7 +561,7 @@ interface PowerDef {
 **Uncommon**
 | # | Name | Effect | Tags |
 |---|---|---|---|
-| 11 | Nitro Tank *(active)* | 3 s boost, 12 s cooldown | speed |
+| 11 | Nitro Tank *(active)* | 3 s boost: +63 km/h top speed, 3× the standard acceleration. 12 s cooldown | speed |
 | 12 | Drift King | Drifting cuts ability cooldowns 2× and gives +0.25 s timer per drift second | style, time |
 | 13 | Hydraulics *(active)* | Car hops 4 m up (jump anywhere), 6 s cooldown | style |
 | 14 | Bulldozer Bumper | +60% mass. Traffic flies away and hits don't slow you. Traffic hits give −50% safety penalty | chaos |
@@ -660,7 +663,7 @@ interface PowerDef {
 | # | Name | Effect | Tags |
 |---|---|---|---|
 | 82 | Mini Raxi | A tiny taxi follows you with fares of its own: every delivery pays 35% again | cash |
-| 83 | Rocket Booster *(active)* | 2.5 s of rocket. Everything flies out of the way and nothing hurts. 26 s cooldown | speed, chaos |
+| 83 | Rocket Booster *(active)* | 2.5 s of rocket: +190 km/h top speed, 5× the standard acceleration. Everything flies out of the way and nothing hurts. 26 s cooldown | speed, chaos |
 | 84 | Wormhole *(active)* | Jump 150 m ahead along your route. 22 s cooldown | speed, time |
 | 85 | Monster Raxi *(active)* | 8 s on giant wheels. Flatten cars for $3 and style each. 28 s cooldown | chaos, style |
 

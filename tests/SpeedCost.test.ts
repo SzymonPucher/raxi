@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GRAPHICS_PRESETS, reachAtSpeed } from '../src/core/config/graphics';
+import { YELLOW_CLASSIC_CONFIG } from '../src/core/config/vehicle';
 import { createEmptyInputState } from '../src/input/Actions';
 import { CG } from '../src/physics/collisionGroups';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
@@ -25,7 +26,7 @@ function ram(speed: number, yaw: number, gap: number): number {
   taxi.body.setLinvel({ x: 0, y: 0, z: -speed }, true);
   let past = -Infinity;
   for (let i = 0; i < 40; i++) {
-    taxi.step(DT, createEmptyInputState(), { allowControl: true, boostActive: false });
+    taxi.step(DT, createEmptyInputState(), { allowControl: true, boost: null });
     taxi.capturePreStepVelocity();
     physics.step(DT);
     taxi.clampPostStepVelocity();
@@ -41,7 +42,7 @@ describe('What driving fast costs', () => {
     await PhysicsWorld.initRapier();
   });
 
-  it.each([36, 45, SWEEP_SPEED - 0.5, SWEEP_SPEED + 1, 65, 85])('never drives through a thin wall at %d m/s', (speed) => {
+  it.each([36, 45, SWEEP_SPEED - 0.5, SWEEP_SPEED + 1, 85, 111, 140, YELLOW_CLASSIC_CONFIG.speedLimit])('never drives through a thin wall at %d m/s', (speed) => {
     for (const yaw of [0, 0.4, 0.8, 1.2, Math.PI / 2]) {
       for (const gap of [0, 0.2, 0.4, 0.6, 0.8]) expect(ram(speed, yaw, gap)).toBeLessThan(0);
     }

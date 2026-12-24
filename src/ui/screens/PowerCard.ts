@@ -10,7 +10,6 @@ const STAT_NAMES: Record<StatKey, string> = {
   'car.handbrakeGrip': 'Handbrake grip',
   'car.steer': 'Steering',
   'car.mass': 'Weight',
-  'car.boostForce': 'Boost force',
   'car.brake': 'Brakes',
   'car.airGravity': 'Gravity in the air',
   'car.damageTaken': 'Damage taken',
@@ -37,6 +36,7 @@ const STAT_NAMES: Record<StatKey, string> = {
 
 function formatStat(key: StatKey, value: number): string {
   switch (key) {
+    case 'car.topSpeed':
     case 'pickup.maxSpeed':
       return `${Math.round(value * 3.6)} km/h`;
     case 'pickup.radius':

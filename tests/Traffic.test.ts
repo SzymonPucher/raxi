@@ -19,6 +19,7 @@ import {
   computeCyclistLaneOffset,
 } from '../src/traffic/TrafficManager';
 import { ArcadeVehicle } from '../src/vehicle/ArcadeVehicle';
+import { createMapById } from '../src/world/MapRegistry';
 import { createMapDefinition } from '../src/world/mapData';
 
 function createMockPlayer(x = 0, y = 0.7, z = 0, vx = 0, vz = 0): ArcadeVehicle {
@@ -29,6 +30,29 @@ function createMockPlayer(x = 0, y = 0.7, z = 0, vx = 0, vz = 0): ArcadeVehicle 
     isGhost: false,
   } as unknown as ArcadeVehicle;
 }
+
+describe('Traffic around a fast taxi', () => {
+  it.each([0, 210, 400])('never appears right in front of it at %d km/h', async (kmh) => {
+    await PhysicsWorld.initRapier();
+    const physics = new PhysicsWorld();
+    const map = createMapById('mikolow');
+    const traffic = new TrafficManager(map, physics, new TrafficLights(map));
+    const player = createMockPlayer(map.spawn!.x, 0.7, map.spawn!.z, kmh / 3.6);
+    const rng = new Rng(7);
+    const seen = new Set<number>();
+    for (let i = 0; i < 900; i++) {
+      traffic.update(1 / 60, player, 40, rng, false);
+      for (const c of [...traffic.cars, ...traffic.cyclists]) {
+        if (!c.active || seen.has(c.id)) continue;
+        seen.add(c.id);
+        const distance = Math.hypot(c.x - player.currPosition.x, c.z - player.currPosition.z);
+        expect(distance).toBeGreaterThan(Math.max(BALANCE.trafficSpawnMin, (kmh / 3.6) * 2.5) - 2);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(20);
+    physics.dispose();
+  });
+});
 
 describe('Traffic distribution (bus & truck 80% reduction)', () => {
   it('reduces bus and truck pool shares by 80% (~3.3% each) and replaces them with regular cars', () => {

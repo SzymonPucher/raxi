@@ -21,8 +21,8 @@ function run(drivetrain: Drivetrain, seconds: number, input: (t: number) => Part
   return frames;
 }
 
-/** About how the taxi accelerates: 0-100 km/h in three seconds, 150 km/h in ten. */
-const fullThrottle = (t: number) => ({ speed: 44 * (1 - Math.exp(-t / 3.2)), throttle: 1 });
+/** About how the taxi accelerates: 0-100 km/h in five seconds, 200 km/h in fifteen. */
+const fullThrottle = (t: number) => ({ speed: 63 * (1 - Math.exp(-t / 8.6)), throttle: 1 });
 
 describe('Drivetrain', () => {
   it('cranks, catches, flares up and settles to idle', () => {
@@ -39,7 +39,7 @@ describe('Drivetrain', () => {
   });
 
   it('goes up through the gears at full throttle, and the revs drop with every change', () => {
-    const frames = run(new Drivetrain(), 10, fullThrottle);
+    const frames = run(new Drivetrain(), 15, fullThrottle);
     const gears = [...new Set(frames.map((f) => f.gear))];
     expect(gears).toEqual([1, 2, 3, 4]);
     for (const gear of [2, 3, 4]) {
@@ -82,6 +82,17 @@ describe('Drivetrain', () => {
     expect(frames.at(-1)!.gear).toBeLessThan(cruising);
     expect(new Set(frames.map((f) => f.gear)).size).toBe(1);
     expect(frames.at(-1)!.rpm).toBeGreaterThan(3500);
+  });
+
+  it('pulls evenly at the speed of a rocket, instead of stuttering at the limiter in top gear', () => {
+    const drivetrain = new Drivetrain();
+    run(drivetrain, 8, (t) => ({ speed: 14 * t, throttle: 1 }));
+    const frames = run(drivetrain, 2, () => ({ speed: 150, throttle: 1 }));
+    expect(frames.at(-1)!.gear).toBe(6);
+    for (const f of frames) {
+      expect(f.rpm).toBeLessThan(LIMITER_RPM);
+      expect(f.load).toBeGreaterThan(0.95);
+    }
   });
 
   it('revs into the limiter with nothing to push against, and falls back to idle', () => {

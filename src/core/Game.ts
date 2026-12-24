@@ -937,7 +937,7 @@ export class Game {
     // ShiftIntro (3-2-1): keep suspension active with controls locked so car sits planted
     if (this.state === 'ShiftIntro') {
       this.stateTimer -= realDt;
-      this.vehicle.step(dt, input, { allowControl: false, boostActive: false });
+      this.vehicle.step(dt, input, { allowControl: false, boost: null });
       this.peds.beforeStep(this.vehicle, dt);
       this.physics.step(dt);
       this.vehicle.syncFromBody();
@@ -956,7 +956,7 @@ export class Game {
 
     // BreakEnding (1s Back to work countdown)
     if (this.state === 'BreakEnding') {
-      this.vehicle.step(dt, input, { allowControl: false, boostActive: false });
+      this.vehicle.step(dt, input, { allowControl: false, boost: null });
       this.peds.beforeStep(this.vehicle, dt);
       this.physics.step(dt);
       this.vehicle.syncFromBody();
@@ -974,7 +974,7 @@ export class Game {
     // ShiftEnding (2s car coasts to stop before Shift Over)
     if (this.state === 'ShiftEnding') {
       this.stateTimer -= realDt;
-      this.vehicle.step(dt, input, { allowControl: false, boostActive: false });
+      this.vehicle.step(dt, input, { allowControl: false, boost: null });
       this.peds.beforeStep(this.vehicle, dt);
       this.physics.step(dt);
       this.vehicle.syncFromBody();
@@ -1077,7 +1077,7 @@ export class Game {
     const pedals = stuckThrottle ? { ...input, throttle: 1 } : input;
     const { driftOut, autoReset, manualReset } = this.vehicle.step(dt, pedals, {
       allowControl: true,
-      boostActive: this.nitroActive || this.surgeTimer > 0 || this.powerWorld.rocketOn,
+      boost: this.powerWorld.rocketOn ? 'rocket' : this.nitroActive ? 'nitro' : this.surgeTimer > 0 ? 'surge' : null,
     });
 
     if (autoReset || manualReset) {

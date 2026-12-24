@@ -56,7 +56,7 @@ class Road {
 
   step(count: number, eachStep?: () => void): void {
     for (let i = 0; i < count; i++) {
-      this.vehicle.step(DT, createEmptyInputState(), { allowControl: false, boostActive: false });
+      this.vehicle.step(DT, createEmptyInputState(), { allowControl: false, boost: null });
       this.casualties.beforeStep(this.vehicle, DT);
       this.physics.step(DT);
       this.vehicle.syncFromBody();

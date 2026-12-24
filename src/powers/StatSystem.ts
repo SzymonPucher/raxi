@@ -1,3 +1,5 @@
+import { YELLOW_CLASSIC_CONFIG } from '../core/config/vehicle';
+
 export type StatKey =
   | 'car.topSpeed'
   | 'car.accel'
@@ -5,7 +7,6 @@ export type StatKey =
   | 'car.handbrakeGrip'
   | 'car.steer'
   | 'car.mass'
-  | 'car.boostForce'
   | 'car.brake'
   | 'car.airGravity'
   | 'car.damageTaken'
@@ -38,13 +39,12 @@ export interface StatMod {
 }
 
 export const DEFAULT_BASE_STATS: Record<StatKey, number> = {
-  'car.topSpeed': 45,
+  'car.topSpeed': YELLOW_CLASSIC_CONFIG.topSpeed,
   'car.accel': 1.0,
   'car.grip': 0.85,
   'car.handbrakeGrip': 0.35,
   'car.steer': 1.0,
   'car.mass': 1200,
-  'car.boostForce': 1.4,
   'car.brake': 1.0,
   'car.airGravity': 1.0, // pull while all four wheels are off the ground
   'car.damageTaken': 1.0,

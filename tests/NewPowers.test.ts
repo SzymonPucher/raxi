@@ -414,13 +414,18 @@ describe('Abilities', () => {
 
   it('an ability that is swapped out while it runs ends properly and leaves nothing behind', () => {
     const { powers, ctx, stats, drive } = taxiWith(['rocket_booster', 'monster_raxi']);
-    powers.tryActivateSlot(0, ctx);
+    powers.tryActivateSlot(1, ctx);
     drive(0.1);
-    expect(stats.get('car.accel')).toBeGreaterThan(2);
-    powers.acquire('deep_freeze', ctx, 0);
-    expect(ctx.world.setRocket).toHaveBeenLastCalledWith(false);
+    expect(stats.get('car.accel')).toBeGreaterThan(1);
+    powers.acquire('deep_freeze', ctx, 1);
+    expect(ctx.world.setMonster).toHaveBeenLastCalledWith(false);
     drive(0.1);
     expect(stats.get('car.accel')).toBe(1);
+    expect(powers.has('monster_raxi')).toBe(false);
+
+    powers.tryActivateSlot(0, ctx);
+    powers.acquire('barrel_roll', ctx, 0);
+    expect(ctx.world.setRocket).toHaveBeenLastCalledWith(false);
     expect(powers.has('rocket_booster')).toBe(false);
   });
 });

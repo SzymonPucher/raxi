@@ -1,18 +1,18 @@
-import { YELLOW_CLASSIC_CONFIG, VehicleConfig } from '../core/config/vehicle';
+import { Boost, YELLOW_CLASSIC_CONFIG, VehicleConfig } from '../core/config/vehicle';
 import { StatSystem } from '../powers/StatSystem';
 
 export interface EffectiveVehicleStats {
   topSpeed: number;
   reverseTopSpeed: number;
   engineForce: number;
+  reverseForce: number;
+  slideForce: number;
   brakeForce: number;
   grip: number;
   handbrakeGrip: number;
   steerMult: number;
   mass: number;
   airGravityMult: number;
-  boostForceMult: number;
-  boostTopSpeedMult: number;
 }
 
 export class VehicleStats {
@@ -22,27 +22,25 @@ export class VehicleStats {
 
   constructor(private readonly stats: StatSystem) {}
 
-  getEffective(boosting: boolean): EffectiveVehicleStats {
+  getEffective(boost: Boost | null): EffectiveVehicleStats {
     // Duct Tape takes away part of the power a damaged car loses
     const perfMult = 1 - (1 - this.perfMult) * Math.min(1, this.stats.get('car.damageSlowdown'));
-    const topSpeedBase = this.stats.get('car.topSpeed') * perfMult;
-    const accelMult = this.stats.get('car.accel') * perfMult;
-    const boostForce = this.stats.get('car.boostForce');
-    const boostTopMult = boosting ? this.config.boostTopSpeedMult : 1.0;
-    const boostAccMult = boosting ? boostForce : 1.0;
+    const extra = boost ? this.config.boosts[boost] : { topSpeed: 0, force: 0 };
+    const topSpeed = (this.stats.get('car.topSpeed') + this.config.topSpeed * extra.topSpeed) * perfMult;
+    const pull = (this.stats.get('car.accel') + extra.force) * perfMult;
 
     return {
-      topSpeed: topSpeedBase * boostTopMult,
+      topSpeed: Math.min(this.config.speedLimit, topSpeed),
       reverseTopSpeed: this.config.reverseTopSpeed * Math.max(0.7, perfMult),
-      engineForce: this.config.engineForce * accelMult * boostAccMult,
+      engineForce: this.config.engineForce * pull,
+      reverseForce: this.config.reverseForce * pull,
+      slideForce: this.config.slideForce * pull,
       brakeForce: this.config.brakeForce * this.stats.get('car.brake'),
       grip: Math.min(0.98, this.stats.get('car.grip') * this.rainGripMult),
       handbrakeGrip: Math.min(0.95, this.stats.get('car.handbrakeGrip') * this.rainGripMult),
       steerMult: this.stats.get('car.steer'),
       mass: this.stats.get('car.mass'),
       airGravityMult: this.config.airGravityMult * this.stats.get('car.airGravity'),
-      boostForceMult: boostForce,
-      boostTopSpeedMult: this.config.boostTopSpeedMult,
     };
   }
 }

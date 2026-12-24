@@ -12,6 +12,7 @@ describe('StatSystem', () => {
 
   it('removes sources cleanly and previews additions accurately', () => {
     const stats = new StatSystem();
+    stats.setBase('car.topSpeed', 45);
     const preview = stats.previewWith([{ stat: 'car.topSpeed', mul: 0.08 }]);
     expect(preview['car.topSpeed']?.before).toBe(45);
     expect(preview['car.topSpeed']?.after).toBeCloseTo(48.6, 5);

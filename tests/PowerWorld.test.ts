@@ -102,7 +102,7 @@ describe('What powers do to the town', () => {
   const rollOn = (seconds: number, throttle = 0) => {
     const input = { ...createEmptyInputState(), throttle };
     for (let i = 0; i < Math.round(seconds / STEP); i++) {
-      vehicle.step(STEP, input, { allowControl: true, boostActive: false });
+      vehicle.step(STEP, input, { allowControl: true, boost: null });
       for (const car of traffic.cars) if (car.active && car.knocked) car.updateWreck(STEP);
       world.update(STEP, ctx);
       traffic.preparePlayerCollisions(vehicle);
@@ -251,10 +251,10 @@ describe('What powers do to the town', () => {
     expect(car.body.collider(0).collisionGroups() & 0xffff & 1).toBe(0);
   });
 
-  it('Rocket Booster races through a queue as fast as down an empty street', () => {
+  it.each([45, 111, 140])('Rocket Booster races through a queue at %d m/s as fast as down an empty street', (speed) => {
     const race = () => {
-      drive(10, undefined, 45);
-      rollOn(1.6);
+      drive(10, undefined, speed);
+      rollOn(72 / speed);
       return vehicle.velocity.length();
     };
     world.setRocket(true);
@@ -510,7 +510,7 @@ describe('Stunts', () => {
     const input = createEmptyInputState();
     const step = (seconds: number) => {
       for (let i = 0; i < Math.round(seconds / STEP); i++) {
-        vehicle.step(STEP, input, { allowControl: false, boostActive: false });
+        vehicle.step(STEP, input, { allowControl: false, boost: null });
         physics.step(STEP);
         vehicle.syncFromBody();
       }

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { YELLOW_CLASSIC_CONFIG } from '../src/core/config/vehicle';
 import { createEmptyInputState } from '../src/input/Actions';
 import { PhysicsWorld, RAPIER } from '../src/physics/PhysicsWorld';
+import { STAT_POWERS } from '../src/powers/powers/stats';
 import { StatSystem } from '../src/powers/StatSystem';
 import { ArcadeVehicle } from '../src/vehicle/ArcadeVehicle';
 import { VehicleStats } from '../src/vehicle/VehicleStats';
@@ -36,14 +37,7 @@ function createSettledVehicle(options?: {
     stats.setSource('bulldozer_bumper', [{ stat: 'car.mass', mul: 0.6 }], 1);
   }
   if (options?.turboStacks) {
-    stats.setSource(
-      'turbocharger',
-      [
-        { stat: 'car.topSpeed', mul: 0.08 },
-        { stat: 'car.accel', mul: 0.08 },
-      ],
-      options.turboStacks
-    );
+    stats.setSource('turbocharger', STAT_POWERS.find((p) => p.id === 'turbocharger')!.statMods!, options.turboStacks);
   }
   const vehicleStats = new VehicleStats(stats);
   if (options?.rain) {
@@ -54,7 +48,7 @@ function createSettledVehicle(options?: {
   const dt = 1 / 60;
   const idle = createEmptyInputState();
   for (let i = 0; i < 48; i++) {
-    vehicle.step(dt, idle, { allowControl: false, boostActive: false });
+    vehicle.step(dt, idle, { allowControl: false, boost: null });
     physics.step(dt);
     vehicle.syncFromBody();
   }
@@ -111,7 +105,7 @@ function simulateManeuver(
 
     const { driftOut } = vehicle.step(dt, inp, {
       allowControl: true,
-      boostActive: Boolean(ctrl.boost),
+      boost: ctrl.boost ? 'nitro' : null,
     });
     physics.step(dt);
     vehicle.syncFromBody();
@@ -346,7 +340,7 @@ describe('Taxi body length vs handling', () => {
     const taxi = new ArcadeVehicle(physics, new VehicleStats(new StatSystem()), heightMap, new THREE.Vector3(0, 6, 0), 0);
     const run = (throttle: number, steps: number) => {
       for (let i = 0; i < steps; i++) {
-        taxi.step(1 / 60, { ...createEmptyInputState(), throttle }, { allowControl: true, boostActive: false });
+        taxi.step(1 / 60, { ...createEmptyInputState(), throttle }, { allowControl: true, boost: null });
         physics.step(1 / 60);
         taxi.syncFromBody();
       }

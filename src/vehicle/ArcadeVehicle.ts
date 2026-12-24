@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BALANCE } from '../core/config/balance';
-import { VehicleConfig } from '../core/config/vehicle';
+import { Boost, VehicleConfig } from '../core/config/vehicle';
 import { InputState } from '../input/Actions';
 import {
   CG,
@@ -71,6 +71,7 @@ const _v3 = new THREE.Vector3();
 const _rMount = new THREE.Vector3();
 const _omega = new THREE.Vector3();
 const _mountVel = new THREE.Vector3();
+const _groundRight = new THREE.Vector3();
 const _wheelFwd = new THREE.Vector3();
 const _wheelRight = new THREE.Vector3();
 const _rVec = new THREE.Vector3();
@@ -105,9 +106,10 @@ const HALF_TYRE = 0.09;
 
 /**
  * Above this speed (m/s) Rapier checks the way between two steps for walls (CCD), which doubles the cost of a
- * step. Below it the taxi moves less than half its width per step, so it cannot get past even a thin wall.
+ * step. Below it the taxi moves about half its width per step, so it cannot get past even a thin wall. Just above
+ * the top speed without powers, so that ordinary driving never pays for it.
  */
-export const SWEEP_SPEED = 50;
+export const SWEEP_SPEED = 62;
 
 /**
  * Custom raycast-wheel arcade vehicle controller (§5).
@@ -140,7 +142,7 @@ export class ArcadeVehicle {
   public driftBlend = 0;
   public driftSlipRad = 0;
   public driftExitBoostTimer = 0;
-  public isBoosting = false;
+  public boost: Boost | null = null;
   public isGhost = false;
   /** On giant wheels: rolls over cars instead of into them */
   public isMonster = false;
@@ -253,6 +255,10 @@ export class ArcadeVehicle {
       slipAmount: 0,
       offRoad: false,
     };
+  }
+
+  get isBoosting(): boolean {
+    return this.boost !== null;
   }
 
   setGhost(ghost: boolean): void {
@@ -494,7 +500,7 @@ export class ArcadeVehicle {
    */
   clampPostStepVelocity(hitTraffic = false): void {
     const v = this.body.linvel();
-    const eff = this.vehicleStats.getEffective(this.isBoosting);
+    const eff = this.vehicleStats.getEffective(this.boost);
 
     const preHoriz = Math.hypot(this.preStepVel.x, this.preStepVel.z);
     let vx = v.x;
@@ -613,15 +619,15 @@ export class ArcadeVehicle {
   step(
     dt: number,
     input: InputState,
-    options: { allowControl: boolean; boostActive: boolean }
+    options: { allowControl: boolean; boost: Boost | null }
   ): { driftOut: DriftEventsOut; autoReset: boolean; manualReset: boolean } {
     this.prevPosition.copy(this.currPosition);
     this.prevQuaternion.copy(this.currQuaternion);
     this.syncFromBody();
 
     const cfg = this.vehicleStats.config;
-    const eff = this.vehicleStats.getEffective(options.boostActive);
-    this.isBoosting = options.boostActive;
+    const eff = this.vehicleStats.getEffective(options.boost);
+    this.boost = options.boost;
 
     // Update dynamic mass if changed by powers (e.g. Bulldozer Bumper)
     if (Math.abs(eff.mass - this.currentMass) > 1) {
@@ -729,9 +735,12 @@ export class ArcadeVehicle {
     }
 
     // Speed-dependent steering (generous lock in Drift Mode for tighter cornering)
-    const speedFrac = Math.min(1, this.speed / Math.max(15, eff.topSpeed));
+    const speedFrac = Math.min(1, this.speed / cfg.steerFadeSpeed);
+    // Beyond that speed the tires hold less and less steering, and too much of it would throw the car over
+    const beyond = Math.min(1, cfg.steerFadeSpeed / Math.max(1, this.speed)) ** 2;
     const normalMaxSteerDeg =
       THREE.MathUtils.lerp(cfg.maxSteerDegLow, cfg.maxSteerDegHigh, Math.pow(speedFrac, 0.72)) *
+      beyond *
       eff.steerMult;
     const driftMaxSteerDeg =
       THREE.MathUtils.lerp(cfg.driftMaxSteerDegLow, cfg.driftMaxSteerDegHigh, Math.pow(speedFrac, 0.62)) *
@@ -847,7 +856,9 @@ export class ArcadeVehicle {
         _mountVel.copy(_omega).cross(_rMount).add(this.velocity);
 
         // 1. Suspension spring + progressive bump stop + velocity damper force
-        const compVel = -_mountVel.dot(this.upDir);
+        // Sliding sideways over the ground does not move the spring, although the body leans while it slides
+        const alongGround = _groundRight.copy(this.rightDir).addScaledVector(w.contactNormal, -this.rightDir.dot(w.contactNormal)).normalize();
+        const compVel = _mountVel.dot(alongGround) * alongGround.dot(this.upDir) - _mountVel.dot(this.upDir);
         const compRatio = compression / cfg.suspensionRestLength;
         let springK = cfg.suspensionStiffness * massScale;
         if (compRatio > 0.72) {
@@ -931,7 +942,7 @@ export class ArcadeVehicle {
         if (this.isReversing && brake > 0.05) {
           if (this.forwardSpeed > -reverseTopSpeed) {
             const revFade = Math.max(0, 1 - Math.abs(this.forwardSpeed) / reverseTopSpeed);
-            longForce -= engineForce * 0.62 * brake * drivenShare * (0.35 + 0.65 * revFade);
+            longForce -= eff.reverseForce * pull * brake * drivenShare * (0.35 + 0.65 * revFade);
           }
         } else {
           if (isDriven && throttle > 0.01) {
@@ -939,8 +950,7 @@ export class ArcadeVehicle {
             const effectiveTop = exitBoostActive ? topSpeed * 1.05 : topSpeed;
             const speedRatio = Math.max(0, this.forwardSpeed / effectiveTop);
             if (speedRatio < 1.0) {
-              // Strong arcade punch off the line, smooth fade near top speed (~3.5s 0-100 km/h)
-              const curve = Math.pow(Math.max(0, 1 - speedRatio * 0.92), 0.65);
+              const curve = Math.pow(1 - speedRatio * cfg.engineFade, cfg.engineFadePower);
               let driveExtra = 1.0;
               if (this.isDriftMode || this.drift.isDrifting) {
                 driveExtra *= cfg.driftThrottleBoost;
@@ -1046,7 +1056,8 @@ export class ArcadeVehicle {
     // Downforce proportional to v^2 (§5.1) + extra flat-stance drift grip downforce
     if (groundedCount > 0) {
       const driftDownforceExtra = this.driftBlend * 1.8;
-      const downforce = (cfg.downforceCoeff + driftDownforceExtra) * this.speed * this.speed;
+      const downforceSpeed = Math.min(this.speed, cfg.downforceMaxSpeed);
+      const downforce = (cfg.downforceCoeff + driftDownforceExtra) * downforceSpeed * downforceSpeed;
       this.body.applyImpulse({ x: 0, y: -downforce * dt, z: 0 }, true);
     } else {
       // Airborne: extra gravity (x1.6) + air pitch/yaw control (§5.1)
@@ -1130,7 +1141,7 @@ export class ArcadeVehicle {
           const slipRatio = Math.min(1, absSlipDeg / 28);
           const throttleFactor = throttle > 0.1 ? throttle : 0.22;
           const momentumBoost =
-            engineForce * 0.22 * throttleFactor * slipRatio * this.driftBlend;
+            eff.slideForce * pull * throttleFactor * slipRatio * this.driftBlend;
           const vxN = this.velocity.x / horizSpeed;
           const vzN = this.velocity.z / horizSpeed;
           this.body.applyImpulse(

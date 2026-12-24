@@ -4,14 +4,14 @@ export const STAT_POWERS: PowerDef[] = [
   {
     id: 'turbocharger',
     name: 'Turbocharger',
-    description: '+8% top speed & acceleration per stack.',
+    description: '+30 km/h top speed & +30% acceleration per stack.',
     rarity: 'common',
     tags: ['speed'],
     maxStacks: 3,
     icon: '🚀',
     statMods: [
-      { stat: 'car.topSpeed', mul: 0.08 },
-      { stat: 'car.accel', mul: 0.08 },
+      { stat: 'car.topSpeed', add: 30 / 3.6 },
+      { stat: 'car.accel', mul: 0.3 },
     ],
   },
   {
