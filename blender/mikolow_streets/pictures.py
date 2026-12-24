@@ -1,4 +1,4 @@
-"""Draws the textures of the seven modelled Mikołów streets.
+"""Draws the textures of the modelled Mikołów streets.
 
     python blender/mikolow_streets/pictures.py
 
@@ -31,21 +31,23 @@ SURFACES = {
     'Plain': 1.0, 'Plaster': 3.0, 'Pebble': 1.6, 'Brick': 1.5, 'RoofTile': 1.8, 'RoofSheet': 2.1, 'Felt': 4.0,
     'Corrugated': 1.2, 'Concrete': 3.0, 'Boards': 1.4, 'Slats': 1.0, 'Pavers': 1.6, 'Setts': 1.6, 'GridPavers': 1.6,
     'Slabs': 2.0, 'Asphalt': 6.0, 'Gravel': 3.0, 'Grass': 3.2, 'DryGrass': 3.0, 'Litter': 2.6, 'Soil': 4.0, 'Foliage': 1.8,
-    'Bark': 1.2, 'SplitStone': 2.0, 'Panel': 2.0, 'Guardrail': 4.0, 'Cushions': 2.5, 'Ribs': 1.0,
+    'Bark': 1.2, 'SplitStone': 2.0, 'Panel': 2.0, 'Guardrail': 4.0, 'Cushions': 2.5, 'Ribs': 1.0, 'Solar': 2.0, 'Fields': 5.0,
     'WinW2': 0, 'WinW2b': 0, 'WinW1': 0, 'WinW3': 0, 'WinWd': 0, 'WinB2': 0, 'WinB2b': 0, 'WinB1': 0, 'WinB3': 0,
     'WinBd': 0, 'WinA2': 0, 'WinA3': 0, 'WinAd': 0, 'WinT': 0, 'WinTb': 0, 'Shop': 0, 'ShopDoor': 0, 'Strip': 0,
     'DoorWood': 0, 'DoorWhite': 0, 'DoorDark': 0, 'DoorBlock': 0, 'Garage': 0, 'GarageBoards': 0, 'Steel': 0,
     'SignWest': 0, 'SignEast': 0, 'SignTown': 0, 'SignLanes': 0, 'SignTrade': 0, 'SignSmall': 0, 'Poster': 0, 'PosterB': 0,
     'Letters': 0, 'LettersB': 0, 'Pylon': 0, 'LettersC': 0, 'Tower': 0,
+    'Departures': 0, 'Timetable': 0, 'CityLight': 0, 'GableMural': 0, 'Wheel': 0,
 }
 # name: metres covered by one repeat sideways.
 CUTOUTS = {
     'Pickets': 1.0, 'PicketsArch': 2.4, 'Bars': 1.0, 'BarsSpear': 1.2, 'BarsOrnate': 2.4, 'Slatted': 1.0, 'Mesh': 1.0,
     'Diamond': 0.6, 'Openwork': 1.2, 'Lattice': 1.0, 'Railing': 1.2, 'RailingOrnate': 1.2, 'Tubes': 1.5, 'Truss': 1.6,
-    'Screen': 1.667,
+    'Screen': 1.667, 'Hoops': 2.0, 'BentBars': 0.54,
     'Thicket': 1.0, 'Creeper': 4.0, 'Corn': 1.5, 'Graffiti': 4.0,
     'OakLeaves': 1.0, 'BirchLeaves': 1.0, 'WillowLeaves': 1.0, 'FruitLeaves': 1.0, 'Thuja': 1.0, 'Skirt': 1.0,
-    'PineTuft': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0,
+    'PineTuft': 1.0, 'GrassTuft': 1.0, 'Blossoms': 1.0, 'VineLeaves': 1.0, 'Spray': 1.0, 'Strands': 1.2,
+    'Fringes': 1.2, 'ShrubLeaves': 1.0, 'VineGreen': 1.0,
 }
 # Shop signs, one below the other in their picture: word, background and letters.
 WORDS = {
@@ -53,12 +55,14 @@ WORDS = {
     'LettersB': (('BARBER', (34, 36, 40), (244, 244, 240)), ('FRYZJER', (52, 60, 72), (240, 236, 224)), ('MARKET', (24, 60, 110), (246, 246, 244)), ('APARATY SŁUCHOWE', (188, 36, 40), (250, 250, 248))),
     'LettersC': (('USŁUGI POGRZEBOWE', (240, 204, 40), (30, 30, 30)), ('HURTOWNIA', (236, 238, 238), (176, 32, 36)), ('PALIWA', (22, 110, 66), (250, 240, 120)), ('BUDOWA', (238, 180, 40), (40, 40, 44))),
 }
-LAYER = {name: i for i, name in enumerate(SURFACES)}
+# Car paint and car windows. They have no picture: the game draws plain colour that mirrors the sky.
+GLOSSY = {'Paint': 250, 'Pane': 251}
+LAYER = {**{name: i for i, name in enumerate(SURFACES)}, **GLOSSY}
 # Surfaces to drive or walk on. On the others, such as grass and soil, the taxi is slower.
-PAVINGS = ('Concrete', 'Pavers', 'Setts', 'GridPavers', 'Slabs', 'Asphalt', 'Gravel')
+PAVINGS = ('Concrete', 'Pavers', 'Setts', 'GridPavers', 'Slabs', 'Asphalt', 'Gravel', 'Fields')
 CUTOUT_LAYER = {name: i for i, name in enumerate(CUTOUTS)}
-FENCES = 15          # the first cut-outs are fences and rails, which the game thins out differently from leaves
-SINGLE_LEAVES = 19   # from here on they are twigs around a crown, which the game hides when it sees them edge on
+FENCES = 17          # the first cut-outs are fences and rails, which the game thins out differently from leaves
+SINGLE_LEAVES = 21   # from here on they are twigs around a crown, which the game hides when it sees them edge on
 
 rng = np.random.default_rng(43190)
 yy, xx = np.mgrid[0:SIZE, 0:SIZE] / SIZE
@@ -95,6 +99,13 @@ def surfaces():
     s['Cushions'] = np.where(np.abs(yy - 0.47) < 0.013, 2.6, np.where(np.abs(yy - 0.49) < 0.01, 0.35, np.where(grid, 1.1, mat))) + grain(0.04)
     fy = (yy * 6) % 1
     s['Ribs'] = np.interp(fy, [0, 0.08, 0.45, 0.55, 0.9, 1], [0.5, 1.2, 1.12, 0.8, 0.78, 0.5]) + noise(0.3) * 0.05
+    # Two solar panels side by side: dark cells between fine lines, each panel in a bright frame.
+    fx, fy = (xx * 2) % 1, yy
+    cell = np.where((np.abs((fx * 6) % 1 - 0.5) > 0.46) | (np.abs((fy * 10) % 1 - 0.5) > 0.46), 1.25, 0.82)
+    s['Solar'] = np.where((np.abs(fx - 0.5) > 0.472) | (np.abs(fy - 0.5) > 0.485), 3.4, cell * (1 + 0.25 * (fx - fy))) + grain(0.02)
+    # One field of the promenade around the bus station: pale paving stones in a frame of darker ones. It runs from left to right.
+    stone = np.where((np.abs((xx * 25 + np.floor(yy * 14) * 0.5) % 1 - 0.5) > 0.45) | (np.abs((yy * 14) % 1 - 0.5) > 0.44), 0.86, 1.04) + noise(0.12) * 0.05 + grain(0.03)
+    s['Fields'] = np.where((np.abs(xx - 0.5) > 0.465) | (np.abs(yy - 0.5) > 0.42), 0.42, 1.0) * stone
     return s
 
 
@@ -372,6 +383,160 @@ def signs():
     return {name: np.asarray(im.resize((BIG, BIG), Image.LANCZOS)).astype(float) for name, im in s.items()}
 
 
+def wheel():
+    """An alloy wheel with its tyre, seen from the side. The tyre reaches the edges of the picture."""
+    img = Image.new('RGB', (BIG, BIG), (30, 31, 33))
+    d = ImageDraw.Draw(img)
+
+    def disc(radius, fill, x=0.5, y=0.5):
+        d.ellipse([(x - radius) * BIG, (y - radius) * BIG, (x + radius) * BIG, (y + radius) * BIG], fill=fill)
+
+    for radius, grey in ((0.47, 38), (0.42, 30), (0.365, 120), (0.355, 196), (0.33, 150), (0.318, 24)):
+        disc(radius, (grey, grey + 2, grey + 5))
+    disc(0.19, (72, 74, 78))          # the brake
+    disc(0.12, (40, 41, 44))
+    for k in range(5):
+        a = math.radians(k * 72 - 90)
+        ux, uy = math.cos(a), math.sin(a)
+        for s in (-1, 1):          # two blades, which spread towards the rim
+            for grow, fill in ((0.007, (104, 108, 112)), (0.0, (204, 208, 211))):
+                blade = [(0.05, 0.012 - grow), (0.05, 0.05 + grow), (0.325, 0.098 + grow), (0.325, 0.052 - grow)]
+                d.polygon([((0.5 + r * ux - s * o * uy) * BIG, (0.5 + r * uy + s * o * ux) * BIG) for r, o in blade], fill=fill)
+    disc(0.078, (186, 190, 194))
+    for k in range(5):
+        a = math.radians(k * 72 - 54)
+        disc(0.011, (58, 60, 64), 0.5 + math.cos(a) * 0.056, 0.5 + math.sin(a) * 0.056)
+    disc(0.034, (52, 54, 58))
+    return np.asarray(img).astype(float)
+
+
+def climber():
+    """The gable of the block of flats beside the roundabout: a mountaineer in a red down suit on a slope of snow.
+    An own drawing after the subject of the mural, without the name that is written on it."""
+    big, k = BIG * 2, BIG * 2 / 1000
+    img = Image.fromarray(np.vstack([vertical((38, 104, 126), (214, 224, 226), big, big // 2), vertical((214, 224, 226), (236, 240, 240), big, big // 2)]).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    ink, red, deep, lit = (38, 36, 48), (178, 40, 44), (124, 24, 36), (208, 72, 62)
+    at = lambda points: [(x * k, y * k) for x, y in points]
+
+    def shape(points, fill, edge=ink, wide=7):
+        d.polygon(at(points), fill=fill)
+        if edge:
+            d.line(at([*points, points[0], points[1]]), fill=edge, width=round(wide * k), joint='curve')
+
+    def stroke(points, colour, wide):
+        d.line(at(points), fill=colour, width=round(wide * k), joint='curve')
+
+    # The mountains, each with its shaded side.
+    shape([(0, 500), (120, 400), (210, 440), (330, 300), (420, 390), (640, 170), (800, 330), (880, 290), (1000, 400), (1000, 1000), (0, 1000)], (228, 234, 238), (150, 164, 178), 4)
+    for points in ([(640, 170), (800, 330), (840, 520), (720, 470), (680, 330)], [(330, 300), (420, 390), (430, 520), (360, 460)], [(880, 290), (1000, 400), (1000, 540), (920, 440)], [(120, 400), (210, 440), (220, 560), (150, 500)]):
+        shape(points, (186, 200, 212), None)
+    shape([(0, 690), (150, 610), (330, 640), (560, 560), (800, 600), (1000, 520), (1000, 1000), (0, 1000)], (246, 248, 248), (168, 180, 192), 4)
+    for points in ([(0, 770), (120, 720), (260, 760), (180, 790), (60, 800)], [(700, 690), (860, 640), (1000, 660), (1000, 700), (850, 690)], [(420, 900), (600, 870), (820, 900), (1000, 850), (1000, 920), (760, 950), (520, 930)], [(0, 900), (140, 880), (300, 930), (120, 950)]):
+        shape(points, (206, 216, 226), None)
+    # The pole, behind the arm that leans on it.
+    stroke([(318, 470), (246, 884)], ink, 15)
+    stroke([(318, 470), (246, 884)], (150, 158, 170), 6)
+    d.ellipse([v * k for v in (224, 822, 292, 846)], fill=ink)
+    # The leg in the back, then the one in front, with yellow boots.
+    shape([(536, 520), (650, 505), (716, 600), (706, 690), (650, 742), (566, 716), (548, 620)], red)
+    shape([(650, 505), (716, 600), (706, 690), (664, 730), (668, 610)], deep, None)
+    shape([(566, 706), (668, 730), (656, 800), (722, 852), (724, 882), (562, 882), (566, 800)], (236, 184, 42))
+    shape([(562, 866), (724, 866), (732, 896), (556, 896)], (40, 38, 46))
+    stroke([(580, 760), (650, 776)], ink, 12)
+    stroke([(576, 806), (654, 820)], ink, 12)
+    shape([(408, 520), (556, 520), (560, 610), (512, 730), (404, 722), (384, 640)], red)
+    shape([(384, 640), (408, 520), (440, 522), (424, 640), (440, 726), (404, 722)], lit, None)
+    stroke([(470, 560), (490, 640), (470, 712)], deep, 9)
+    shape([(398, 708), (506, 722), (488, 800), (500, 890), (318, 890), (326, 852), (392, 806)], (240, 192, 50))
+    shape([(312, 874), (506, 874), (510, 904), (306, 904)], (40, 38, 46))
+    stroke([(400, 762), (492, 772)], ink, 12)
+    stroke([(388, 812), (486, 820)], ink, 12)
+    # The body with its harness.
+    shape([(410, 300), (470, 262), (612, 262), (668, 330), (664, 470), (650, 548), (404, 548), (388, 440)], red)
+    shape([(668, 330), (664, 470), (650, 548), (590, 548), (620, 420), (612, 262)], deep, None)
+    shape([(410, 300), (470, 262), (480, 300), (430, 420), (420, 548), (404, 548), (388, 440)], lit, None)
+    for points in ([(440, 390), (500, 402), (560, 396)], [(430, 460), (510, 476), (600, 462)]):
+        stroke(points, deep, 8)
+    stroke([(478, 268), (500, 420), (486, 520)], ink, 20)
+    stroke([(600, 268), (584, 420), (600, 520)], ink, 20)
+    stroke([(400, 520), (656, 520)], ink, 26)
+    stroke([(520, 524), (548, 640), (640, 560), (660, 524)], (236, 200, 70), 9)
+    # The arm on the pole, and the other one with an ice axe.
+    shape([(414, 296), (452, 340), (424, 420), (372, 500), (300, 470), (332, 386), (372, 316)], red)
+    shape([(414, 296), (372, 316), (332, 386), (300, 470), (326, 480), (368, 392)], lit, None)
+    shape([(296, 452), (378, 486), (366, 552), (318, 566), (276, 530), (278, 486)], (44, 42, 54))
+    stroke([(742, 380), (640, 836)], ink, 22)
+    stroke([(742, 380), (640, 836)], (196, 214, 232), 11)
+    shape([(640, 372), (738, 356), (838, 404), (836, 420), (742, 396), (654, 392)], (170, 190, 210))
+    shape([(640, 300), (700, 340), (764, 430), (742, 520), (678, 510), (668, 440), (630, 390)], red)
+    shape([(700, 340), (764, 430), (742, 520), (712, 516), (716, 430)], deep, None)
+    shape([(672, 494), (756, 500), (754, 562), (700, 582), (664, 548)], (44, 42, 54))
+    # The hood, with goggles that hide the face.
+    shape([(452, 226), (478, 160), (536, 134), (600, 156), (628, 220), (612, 286), (540, 306), (470, 286)], red)
+    shape([(536, 134), (600, 156), (628, 220), (612, 286), (570, 298), (588, 220)], deep, None)
+    shape([(474, 214), (500, 176), (556, 172), (588, 206), (582, 258), (536, 282), (490, 262)], (52, 50, 62))
+    shape([(476, 200), (584, 196), (590, 236), (548, 246), (528, 236), (508, 248), (478, 240)], (232, 128, 40))
+    shape([(484, 206), (530, 204), (504, 234), (484, 232)], (250, 200, 120), None)
+    return img.resize((BIG, BIG), Image.LANCZOS)
+
+
+def station():
+    """What can be read and looked at around the bus station, and the mural beside it."""
+    s, write, r = {}, village.write, np.random.default_rng(800)
+
+    # Departure board: the name of the stop above four lines of orange lights.
+    img = Image.new('RGB', (BIG, BIG), (18, 19, 21))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, BIG, 330), fill=(66, 72, 80))
+    write(d, (250, 16, BIG - 250, 168), 'MIKOŁÓW', (236, 238, 238))
+    write(d, (250, 160, BIG - 250, 314), 'DWORZEC', (236, 238, 238))
+    d.ellipse((60, 90, 210, 240), outline=(236, 238, 238), width=16)
+    d.polygon([(BIG - 200, 100), (BIG - 70, 165), (BIG - 200, 230)], fill=(238, 142, 36))
+    for k, (line, to, wait) in enumerate((('37', 'Katowice', '2'), ('45', 'Tychy', '6'), ('653', 'Orzesze', '11'), ('41', 'Ruda Śl.', '14'))):
+        y = 356 + k * 160
+        for x0, x1, word in ((30, 230, line), (250, 780, to), (800, 1000, wait + "'")):
+            write(d, (x0, y, x1, y + 140), word, (255, 138, 30), margin=0.12)
+    a = np.asarray(img).astype(float)
+    lights = (np.mgrid[0:BIG, 0:BIG] // 8 % 2).min(0)          # the lamps that make up the letters
+    a[340:] *= (0.55 + 0.6 * lights)[340:, :, None]
+    s['Departures'] = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+    # Timetables behind glass.
+    img = Image.new('RGB', (BIG, BIG), (92, 98, 104))
+    d = ImageDraw.Draw(img)
+    d.rectangle((44, 30, BIG - 44, BIG - 30), fill=(236, 240, 238))
+    d.rectangle((44, 30, BIG - 44, 150), fill=(96, 148, 74))
+    write(d, (80, 44, BIG - 80, 136), 'ROZKŁAD JAZDY', (250, 250, 246))
+    for k in range(3):
+        x0 = 84 + k * 292
+        d.rectangle((x0, 180, x0 + 268, 236), fill=((38, 92, 160), (206, 160, 30), (38, 92, 160))[k])
+        for j in range(24):
+            y = 256 + j * 29
+            d.rectangle((x0, y, x0 + 30, y + 15), fill=(60, 64, 70))
+            d.rectangle((x0 + 46, y, x0 + 46 + r.uniform(60, 215), y + 15), fill=(150, 154, 158))
+    s['Timetable'] = img
+
+    # A lit poster at the end of a shelter: an autumn day in town.
+    img = Image.fromarray(vertical((250, 214, 150), (236, 122, 60), BIG, BIG).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    d.ellipse((610, 140, 900, 430), fill=(255, 244, 206))
+    for k, (x, w_, h_) in enumerate(((0, 210, 330), (190, 170, 430), (350, 220, 300), (560, 190, 390), (740, 300, 310))):
+        tone = ((134, 52, 60), (98, 40, 66), (160, 66, 56), (110, 46, 72), (142, 56, 60))[k]
+        d.polygon([(x, 800), (x, 800 - h_), (x + w_ / 2, 700 - h_), (x + w_, 800 - h_), (x + w_, 800)], fill=tone)
+        for i in range(2):
+            for j in range(3):
+                d.rectangle((x + w_ * (0.2 + 0.38 * i), 830 - h_ + j * 90, x + w_ * (0.2 + 0.38 * i) + 36, 880 - h_ + j * 90), fill=(255, 220, 140))
+    d.rectangle((0, 790, BIG, BIG), fill=(44, 34, 54))
+    write(d, (50, 60, 590, 250), 'JESIEŃ', (120, 40, 50))
+    write(d, (60, 830, BIG - 60, 990), 'W MIKOŁOWIE', (255, 236, 200))
+    s['CityLight'] = img
+
+    s['GableMural'] = climber()
+    s['Wheel'] = wheel()
+    return {name: np.asarray(im).astype(float) for name, im in s.items()}
+
+
 def pictures():
     p = {}
     two, three = rows_of(2, 1.5, 1.45), rows_of(3, 2.3, 1.45)
@@ -396,7 +561,7 @@ def pictures():
     p['DoorBlock'] = door(1.5, 2.2, (120, 124, 128), 'block', 6)
     p['Garage'], p['GarageBoards'] = garage(False), garage(True)
     p['Steel'] = door(1.6, 2.1, (134, 140, 142), 'steel', 7)
-    return {**p, **signs()}
+    return {**p, **signs(), **station()}
 
 
 # -- cut-outs --------------------------------------------------------------------------------------
@@ -551,6 +716,29 @@ def fences():
     for box in ((0, 0, BIG, 42), (0, BIG - 46, BIG, BIG), (0, 0, 34, BIG)):
         d.rectangle(box, fill=(212, 216, 216, 255))
     c['Screen'] = img
+    # One field of the black railing beside ul. Prusa: a tube bent into a wide hoop, with thin bars inside.
+    img, d, kx, ky = field(2.0, 1.1)
+    d.rounded_rectangle((0.03 * kx, 0.0, 1.97 * kx, 1.6 * ky), 0.17 * kx, outline=grey(1.05), width=round(0.055 * kx))
+    d.rectangle((0.05 * kx, 0.93 * ky, 1.95 * kx, 0.97 * ky), fill=grey(1.0))
+    for k in range(1, 12):
+        x = (0.03 + 1.94 * k / 12) * kx
+        d.rectangle((x - 0.009 * kx, 0.04 * ky, x + 0.009 * kx, 0.95 * ky), fill=grey(0.95))
+    c['Hoops'] = img
+    # Steel bars in groups of four: a straight pair joined by small plates, and two that step aside at different heights.
+    img, d, kx, ky = field(0.54, 1.3)
+    for y, high in ((0.075, 0.055), (1.215, 0.035)):
+        d.rectangle((0, y * ky, BIG, (y + high) * ky), fill=grey(0.92))
+    for k in range(2):
+        x0 = k * 0.27
+        bars = [(0.028, 0), (0.028, 1.3)], [(0.084, 0), (0.084, 1.3)], [(0.164, 0), (0.164, 0.57), (0.124, 0.68), (0.124, 1.3)], [(0.24, 0), (0.24, 0.16), (0.202, 0.26), (0.202, 0.97), (0.168, 1.08), (0.168, 1.3)]
+        for bar in bars:
+            for (ax, ay), (bx, by) in zip(bar, bar[1:]):
+                a, b, w = ((x0 + ax) * kx, ay * ky), ((x0 + bx) * kx, by * ky), 0.0075 * kx
+                d.polygon([(a[0] - w, a[1] - 2), (a[0] + w, a[1] - 2), (b[0] + w, b[1] + 2), (b[0] - w, b[1] + 2)], fill=grey(1.0))
+                d.polygon([(a[0] + w * 0.3, a[1] - 2), (a[0] + w, a[1] - 2), (b[0] + w, b[1] + 2), (b[0] + w * 0.3, b[1] + 2)], fill=grey(0.72))
+        for left, right, y in ((0.028, 0.084, 0.285), (0.028, 0.084, 0.78), (0.164, 0.202, 0.525), (0.084, 0.124, 1.01)):
+            d.rectangle(((x0 + left) * kx, (y - 0.021) * ky, (x0 + right) * kx, (y + 0.021) * ky), fill=grey(1.08))
+    c['BentBars'] = img
     return c
 
 
@@ -582,6 +770,131 @@ def creeper():
     order = r.permutation(len(leaves))
     for n, k in enumerate(order):
         leaf(*leaves[k], 0.55 + 0.6 * n / len(order) + r.uniform(-0.1, 0.1))
+    return img
+
+
+def vine(red=True):
+    """A bunch of Virginia creeper as it hangs from a fence in September: leaves of five pointed fingers, a few already red.
+    Without red ones they hang closer, one over the other like shingles."""
+    r = np.random.default_rng(52)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    places, count, apart = [], 34 if red else 58, 0.085 if red else 0.066
+    while len(places) < count:          # spread evenly, or the middle would be one lump
+        x, y = r.uniform(0.13, 0.87, 2)
+        if math.hypot(x - 0.5, y - 0.5) < 0.37 and all(math.hypot(x - u, y - v) > apart for u, v in places):
+            places.append((x, y))
+    if not red:
+        places.sort(key=lambda p: -p[1])
+    for n, (x, y) in enumerate(places):
+        size, turn = BIG * (r.uniform(0.105, 0.15) if red else r.uniform(0.095, 0.135)), math.pi / 2 + r.normal(0, 0.55 if red else 0.4)          # the middle finger hangs down
+        light = 0.62 + 0.5 * (n / len(places) if red else r.random())
+        hue = (1.4, 0.68, 0.55) if red and n % 12 == 5 else (r.uniform(0.78, 0.98), r.uniform(1.0, 1.1), r.uniform(0.6, 0.8))
+        for k in (-2, 2, -1, 1, 0):
+            a, long, wide = turn + k * (0.66 if red else 0.55), size * (1 - 0.14 * abs(k)), size * 0.21
+            ux, uy, tone = math.cos(a), math.sin(a), light * (1 - 0.07 * abs(k)) * r.uniform(0.94, 1.06)
+            outline = [(t, side * wide * math.sin(math.pi * t ** 0.8)) for side in (1, -1) for t in (np.linspace(0, 1, 9) if side > 0 else np.linspace(1, 0, 9))]
+            fill = [int(np.clip(150 * tone * h, 0, 255)) for h in hue]
+            d.polygon([(x * BIG + ux * long * t - uy * v, y * BIG + uy * long * t + ux * v) for t, v in outline], fill=(*fill, 255))
+            d.line([(x * BIG, y * BIG), (x * BIG + ux * long * 0.8, y * BIG + uy * long * 0.8)], fill=(*[int(min(255, f * 1.22)) for f in fill], 255), width=7)
+    return img
+
+
+def spray():
+    """A fan of feathery shoots that point upwards, for the outside of thujas, yews and junipers."""
+    r = np.random.default_rng(61)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    shoots = 21
+    for n in range(shoots):          # the long ones in the middle of the fan come last, in front of the others
+        lean = (1 if n % 2 else -1) * 0.95 * (1 - n / (shoots - 1)) + r.uniform(-0.1, 0.1)
+        long, light = BIG * (0.80 - 0.34 * abs(lean)) * r.uniform(0.72, 1.1), 0.58 + 0.42 * n / shoots
+        x0, y0, bend, steps = BIG * (0.5 + lean * 0.2), BIG * r.uniform(0.86, 0.99), r.uniform(-0.25, 0.25), 30
+        for j in range(1, steps + 1):
+            t = j / steps
+            a = lean * 0.8 + bend * t
+            px, py = x0 + math.sin(a) * long * t, y0 - math.cos(a) * long * t
+            for side in (-1, 1):
+                b, reach = a + side * r.uniform(0.4, 0.75), BIG * (0.07 * (1 - t) ** 0.6 + 0.02) * r.uniform(0.7, 1.3)
+                ux, uy, wide = math.sin(b), -math.cos(b), BIG * 0.0075
+                tone = int(np.clip(172 * (light + 0.3 * t + r.uniform(-0.12, 0.12)), 0, 255))
+                points = [(0, -1), (0.6, -1), (1, 0), (0.6, 1), (0, 1)]
+                d.polygon([(px + ux * reach * u - uy * v * wide, py + uy * reach * u + ux * v * wide) for u, v in points], fill=(tone, tone, int(tone * 0.96), 255))
+    return img
+
+
+def strands():
+    """Hanging twigs of a weeping willow with their narrow leaves, 1.2 metres wide and 2.4 long."""
+    r = np.random.default_rng(83)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    kx, ky = BIG / 1.2, BIG / 2.4
+    count = 21
+    for n in r.permutation(count):
+        x, edge = 1.2 * (n + 0.5 + r.uniform(-0.35, 0.35)) / count, 1 - abs(2 * (n + 0.5) / count - 1)          # the outer ones start lower and end higher
+        y, end = 0.6 * (1 - edge) * r.uniform(0.3, 1.0), 2.38 * (0.5 + 0.5 * edge ** 0.7) * r.uniform(0.72, 1.0)
+        light, sway, phase = r.uniform(0.62, 1.12), r.uniform(0.01, 0.035), r.uniform(0, 6.28)
+        path = [(x + sway * math.sin(phase + t * 5) * t, t) for t in np.arange(y, end, 0.045)]
+        for (ax, ay), (bx, by) in zip(path, path[1:]):
+            d.line((ax * kx, ay * ky, bx * kx, by * ky), fill=(*[int(150 * light * c) for c in (1.0, 0.92, 0.6)], 255), width=5)
+        for k, (ax, ay) in enumerate(path):
+            for side in (-1, 1):
+                a, long, wide = side * r.uniform(0.18, 0.8), r.uniform(0.09, 0.15), r.uniform(0.0085, 0.0125)          # `a` is how far it stands off from hanging straight down
+                ux, uy, tone = math.sin(a), math.cos(a), 175 * light * r.uniform(0.8, 1.25)
+                fill = [int(np.clip(tone * c, 0, 255)) for c in (r.uniform(0.94, 1.04), 1.0, r.uniform(0.7, 0.9))]
+                outline = [(0, 0), (0.3, 1), (0.65, 0.8), (1, 0), (0.65, -0.8), (0.3, -1)]
+                d.polygon([((ax + ux * long * t - uy * v * wide) * kx, (ay + uy * long * t + ux * v * wide) * ky) for t, v in outline], fill=(*fill, 255))
+    return img
+
+
+def fringes():
+    """A bough of a weeping cypress as one sees it from its tip, 1.2 metres wide and 1.5 long: an arched back with long fringes."""
+    r = np.random.default_rng(97)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    kx, ky = BIG / 1.2, BIG / 1.5
+    count = 30
+    for n, k in enumerate(r.permutation(count)):
+        x = 0.05 + 1.1 * (k + 0.5 + r.uniform(-0.4, 0.4)) / count
+        side = x / 0.6 - 1          # -1 at the left end of the arch, 1 at the right one
+        top, long = 0.05 + 0.5 * abs(side) ** 2.4 + r.uniform(0, 0.05), (0.32 + 0.98 * (1 - abs(side)) ** 0.6) * r.uniform(0.62, 1.04)
+        light, sway, phase = 0.56 + 0.52 * n / count, r.uniform(0.004, 0.018), r.uniform(0, 6.28)
+        steps = np.arange(0, 1.0001, 0.022 / long)
+        for t in steps:
+            px, py = x + side * 0.07 * t * long + sway * math.sin(phase + t * 7), top + long * t
+            if py > 1.49:
+                break
+            for hand in (-1, 1):
+                a, reach, wide = hand * r.uniform(0.16, 0.62), (0.085 - 0.045 * t) * r.uniform(0.7, 1.25), 0.0058
+                ux, uy = math.sin(a), math.cos(a)
+                tone = 172 * light * (1.12 - 0.2 * t) * r.uniform(0.84, 1.18)
+                fill = [int(np.clip(tone * c, 0, 255)) for c in (r.uniform(0.92, 1.04), 1.0, r.uniform(0.68, 0.86))]
+                outline = [(0, -1), (0.6, -1), (1, 0), (0.6, 1), (0, 1)]
+                d.polygon([((px + ux * reach * u - uy * v * wide) * kx, (py + uy * reach * u + ux * v * wide) * ky) for u, v in outline], fill=(*fill, 255))
+    return img
+
+
+def shrub_leaves():
+    """Twigs of a broad garden shrub: pointed oval leaves, folded along their light middle rib, with gaps between them."""
+    r = np.random.default_rng(101)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    places = []
+    for k in range(19):          # twigs from the middle outwards, with leaves left and right
+        a, long, bend = k / 19 * 2 * math.pi + r.uniform(-0.15, 0.15), r.uniform(0.3, 0.43), r.uniform(-0.6, 0.6)
+        for j in range(9):
+            t = (j + 0.6) / 9
+            b = a + bend * t
+            places.append((0.5 + math.cos(b) * long * t, 0.5 + math.sin(b) * long * t, b + (1 if j % 2 else -1) * r.uniform(0.5, 1.0) * (1 - 0.6 * t)))
+    for n, k in enumerate(r.permutation(len(places))):
+        x, y, a = places[k]
+        size, light = r.uniform(0.072, 0.108), 0.5 + 0.62 * n / len(places)
+        ux, uy, hue = math.cos(a), math.sin(a), (r.uniform(0.86, 1.08), 1.0, r.uniform(0.6, 0.8))
+        for half, shade in ((-1, 0.82), (1, 1.12)):
+            outline = [(0.0, 0.0), *((t, half * 0.27 * math.sin(math.pi * t ** 0.82)) for t in np.linspace(0.08, 0.96, 8)), (1.0, 0.0)]
+            fill = [int(np.clip(158 * light * shade * c, 0, 255)) for c in hue]
+            d.polygon([((x + (ux * t - uy * v) * size) * BIG, (y + (uy * t + ux * v) * size) * BIG) for t, v in outline], fill=(*fill, 255))
+        d.line([(x * BIG, y * BIG), ((x + ux * size * 0.9) * BIG, (y + uy * size * 0.9) * BIG)], fill=(*[int(np.clip(200 * light * c, 0, 255)) for c in hue], 255), width=5)
     return img
 
 
@@ -633,7 +946,7 @@ def settle(img, size=SIZE):
 
 def cutouts():
     leaves = village.cutouts()
-    c = {**fences(), 'Creeper': creeper(), 'Graffiti': graffiti()}
+    c = {**fences(), 'Creeper': creeper(), 'Graffiti': graffiti(), 'VineLeaves': vine(), 'Spray': spray(), 'Strands': strands(), 'Fringes': fringes(), 'ShrubLeaves': shrub_leaves(), 'VineGreen': vine(False)}
     c.update({name: leaves[name] for name in CUTOUTS if name not in c})
     return c
 

@@ -579,8 +579,9 @@ function pushUpTri(
  * outward-facing curb fillets, smooth 2-arm bend bridges, shortcut paths, and railway tracks
  * subdivided so every vertex sits flush on `map.heightMap.sample(x, z)`.
  * Adds ZERO physics colliders — the single Terrain HeightMap collider remains the sole ground surface.
+ * Roads, sidewalks and roundabout islands that lie where `isRepaved` says so are left out: the modelled streets bring them along.
  */
-export function buildVectorRoads(map: MapDefinition): THREE.Group {
+export function buildVectorRoads(map: MapDefinition, isRepaved: (x: number, z: number) => boolean = () => false): THREE.Group {
   const group = new THREE.Group();
   group.name = 'roads';
   const hm = map.heightMap;
@@ -590,8 +591,26 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const rynekX = townhall ? townhall.x + 22 : 0;
   const rynekZ = townhall ? townhall.z - 25 : 0;
 
+  const edges = map.graph.edges.filter((e) => {
+    const [a, b] = [map.graph.getNode(e.from), map.graph.getNode(e.to)];
+    return !a || !b || !isRepaved((a.x + b.x) / 2, (a.z + b.z) / 2);
+  });
+  /** Leaves out the triangles that lie entirely where the ground is paved already: sidewalks beside roads that stay. */
+  const withoutRepaved = (indices: number[], positions: number[]): number[] => {
+    const kept: number[] = [];
+    for (let i = 0; i < indices.length; i += 3) {
+      const corners = [indices[i], indices[i + 1], indices[i + 2]];
+      const x = corners.reduce((sum, c) => sum + positions[c * 3], 0) / 3;
+      const z = corners.reduce((sum, c) => sum + positions[c * 3 + 2], 0) / 3;
+      // The corners themselves often lie right on the edge of the paving, so the test looks a little further inside.
+      const isCovered = isRepaved(x, z) && corners.every((c) => isRepaved(x + (positions[c * 3] - x) * 0.85, z + (positions[c * 3 + 2] - z) * 0.85));
+      if (!isCovered) kept.push(...corners);
+    }
+    return kept;
+  };
+
   const isWorn = (edge: (typeof map.graph.edges)[number]): boolean => isMikolow && WORN_STREETS.has(edge.name ?? '');
-  const onMainRoad = new Set(isMikolow ? map.graph.edges.filter(isTwoLaneCarriageway).flatMap((e) => [e.from, e.to]) : []);
+  const onMainRoad = new Set(isMikolow ? edges.filter(isTwoLaneCarriageway).flatMap((e) => [e.from, e.to]) : []);
   /** A few metres of a side road between the carriageways of a main road, in the middle of a large junction */
   const isInJunction = (edge: (typeof map.graph.edges)[number]): boolean => {
     if (isTwoLaneCarriageway(edge) || !onMainRoad.has(edge.from) || !onMainRoad.has(edge.to)) return false;
@@ -792,13 +811,13 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     };
   };
 
-  for (const e of map.graph.edges) {
+  for (const e of edges) {
     edgeTrims.set(e.id, { startTrim: 0, endTrim: 0 });
   }
 
   // Group roundabout edges and precompute roundabout geometry BEFORE computing node/approach trims
   const roundabouts = new Map<string, Array<(typeof map.graph.edges)[number]>>();
-  for (const e of map.graph.edges) {
+  for (const e of edges) {
     if (e.isRoundabout && e.roundaboutId) {
       let list = roundabouts.get(e.roundaboutId);
       if (!list) {
@@ -898,7 +917,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   }
   const parallelSegs: ParallelSeg[] = [];
   if (isMikolow) {
-    for (const e of map.graph.edges) {
+    for (const e of edges) {
       if (e.isShortcut || e.isRoundabout) continue;
       const a = map.graph.getNode(e.from);
       const b = map.graph.getNode(e.to);
@@ -976,7 +995,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const seenEdges = new Set<string>();
     const arms: NodeArm[] = [];
 
-    for (const e of map.graph.edges) {
+    for (const e of edges) {
       if (e.isShortcut || e.isRoundabout) continue;
       if (e.from !== node.id && e.to !== node.id) continue;
       if (seenEdges.has(e.id)) continue;
@@ -1159,7 +1178,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   }
 
   // Global Edge-Length Sync Pass: keep roundabout trims intact first, then scale startTrim+endTrim <= 0.90*len
-  for (const e of map.graph.edges) {
+  for (const e of edges) {
     if (e.isShortcut || e.isRoundabout) continue;
     const a = map.graph.getNode(e.from);
     const b = map.graph.getNode(e.to);
@@ -1206,7 +1225,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const roadStyle: number[] = [];
   const indices: number[] = [];
 
-  for (const e of map.graph.edges) {
+  for (const e of edges) {
     if (e.isShortcut || e.isRoundabout) continue;
     const a = map.graph.getNode(e.from)!;
     const b = map.graph.getNode(e.to)!;
@@ -1517,7 +1536,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
       }
     }
 
-    if (worn) continue;
+    if (worn || isRepaved(cx, cz)) continue;
 
     // Central island: outer granite curb + brick/cobble apron + lush green lawn center
     const islandCenterIdx = islandPos.length / 3;
@@ -2234,7 +2253,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   roadGeo.setAttribute('aRoadData', new THREE.Float32BufferAttribute(roadData, 4));
   roadGeo.setAttribute('aRoadFlags', new THREE.Float32BufferAttribute(roadFlags, 3));
   roadGeo.setAttribute('aRoadStyle', new THREE.Float32BufferAttribute(roadStyle, 4));
-  roadGeo.setIndex(indices);
+  roadGeo.setIndex(withoutRepaved(indices, positions));
   roadGeo.computeVertexNormals();
 
   const roadMesh = new THREE.Mesh(roadGeo, createVectorRoadMaterial());
@@ -2278,7 +2297,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const filletGeo = new THREE.BufferGeometry();
     filletGeo.setAttribute('position', new THREE.Float32BufferAttribute(filletPos, 3));
     filletGeo.setAttribute('aFilletStyle', new THREE.Float32BufferAttribute(filletStyle, 4));
-    filletGeo.setIndex(filletIdx);
+    filletGeo.setIndex(withoutRepaved(filletIdx, filletPos));
     filletGeo.computeVertexNormals();
     const filletMesh = new THREE.Mesh(filletGeo, createSidewalkFilletMaterial());
     filletMesh.name = 'intersectionFillets';
@@ -2291,7 +2310,7 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
   const pathLat: number[] = [];
   const pathIdx: number[] = [];
 
-  for (const e of map.graph.edges) {
+  for (const e of edges) {
     if (!e.isShortcut) continue;
     const a = map.graph.getNode(e.from)!;
     const b = map.graph.getNode(e.to)!;
@@ -2347,22 +2366,24 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
     const railIdx: number[] = [];
     const halfBallast = 2.6;
     const railLift = visualLift - 0.01;
-    const bridges = map.railwayBridges ?? [];
-    const insideBridge = (wx: number, wz: number): boolean =>
-      bridges.some((b) => Math.hypot(wx - b.x, wz - b.z) < b.spanLength * 0.52);
-    /** The ground, or the embankment where the line lies on one */
+    /** The ground, or the embankment or bridge where the line lies on one: that of the nearest raised stretch */
     const railbed = (x: number, z: number): number => {
-      let y = hm.sample(x, z);
+      let nearest = 5;
+      let y = -Infinity;
       for (const stretch of map.raisedRails ?? []) {
         for (let i = 1; i < stretch.length; i++) {
           const [ax, ay, az] = stretch[i - 1];
           const [bx, by, bz] = stretch[i];
-          const t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2);
-          const isBeside = t >= 0 && t <= 1 && Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z) < 5;
-          if (isBeside) y = Math.max(y, ay + (by - ay) * t);
+          const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2);
+          const t = Math.min(1, Math.max(0, along));
+          const away = Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z);
+          if (away < nearest) {
+            nearest = away;
+            y = ay + (by - ay) * t;
+          }
         }
       }
-      return y;
+      return Math.max(hm.sample(x, z), y);
     };
 
     for (const line of map.railLines) {
@@ -2385,10 +2406,6 @@ export function buildVectorRoads(map: MapDefinition): THREE.Group {
         for (let s = 0; s < steps; s++) {
           const t0 = s / steps;
           const t1 = (s + 1) / steps;
-          const mx = x0 + dx * ((t0 + t1) * 0.5);
-          const mz = z0 + dz * ((t0 + t1) * 0.5);
-          if (insideBridge(mx, mz)) continue;
-
           const baseV = railPos.length / 3;
           for (const t of [t0, t1]) {
             const cx = x0 + dx * t;

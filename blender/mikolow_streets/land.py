@@ -1,4 +1,4 @@
-"""The ground, the roads and the map data around the seven streets.
+"""The ground, the roads and the map data around the modelled streets.
 
 Heights come from the game itself (game_map.json, see export_game_map.ts), so everything stands exactly
 on the ground the taxi drives on. Buildings, addresses and paths come from OpenStreetMap (map_data.json).
@@ -82,7 +82,7 @@ class Ground:
             tris = tris[shapely.intersects(part, tris)]
             inside = shapely.contains_properly(part, tris) if len(tris) else []
             for t, whole in zip(tris, inside):
-                cut = t if whole else t.intersection(part)
+                cut = t if whole else shapely.set_precision(t.intersection(part), 0.001)          # corners closer than that would fall together
                 for g in shapely.get_parts(cut):
                     if g.geom_type != 'Polygon' or g.area < 0.01:
                         continue
@@ -218,8 +218,9 @@ class Land:
         """The height of the ground, with the banks that the streets have added to it."""
         return self.ground.height(x, z) + max((bank.rise(x, z) for bank in self.banks), default=0.0)
 
-    def turf(self, x, z):
-        """The colour the game gives its own grass at a point, for lawns that have to blend with it. Follows Terrain.ts."""
+    def turf(self, x, z, paved=True):
+        """The colour the game gives its own grass at a point, for lawns that have to blend with it. Follows Terrain.ts.
+        Without `paved` it stays green in the few places where the game's bare ground is grey."""
         organic = math.sin(x * 0.032 + z * 0.017) * math.cos(z * 0.029 - x * 0.013) * 0.028
         kind = next((k for (k, outline), (x0, z0, x1, z1) in zip(self.zones, self.zone_bounds)
                      if x0 <= x <= x1 and z0 <= z <= z1 and shapely.contains_xy(outline, x, z)), None)
@@ -228,7 +229,7 @@ class Land:
             base, share, turn = ZONES[kind], {'forest': 0.85, 'cemetery': 0.6, 'lawn': 0.7, 'meadow': 1.1}.get(kind, 1.0), (0.01, -0.02) if kind == 'meadow' else (0, 0)
         elif away <= 190:
             base, share, turn = 'b8ad9c' if away <= 68 else '9e988e', 0.4, (0, 0)
-        elif any(abs(x - px) < w and abs(z - pz) < d for px, pz, w, d in self.game['paved']):
+        elif paved and any(abs(x - px) < w and abs(z - pz) < d for px, pz, w, d in self.game['paved']):
             base, share, turn = '8e8d88', 0.4, (0, 0)
         elif away <= 680:
             base, share, turn = '78a958', 0.9, (0, 0)

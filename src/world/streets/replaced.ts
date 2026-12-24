@@ -2,8 +2,8 @@ import type { FenceDef, MapDefinition } from '../mapData';
 
 type Point = [number, number];
 
-/** Tells whether a place lies in a street that was modelled, where the generated scenery has to go. */
-export function createReplacedTest(areas: Point[][]): (x: number, z: number) => boolean {
+/** Tells whether a place lies in one of the areas of the modelled streets, such as where the generated scenery has to go. */
+export function createAreaTest(areas: Point[][]): (x: number, z: number) => boolean {
   const boxed = areas.map((ring) => {
     const xs = ring.map(([x]) => x);
     const zs = ring.map(([, z]) => z);

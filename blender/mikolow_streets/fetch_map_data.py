@@ -1,4 +1,4 @@
-"""Downloads the open map data along the seven streets again and writes it as map_data.json.
+"""Downloads the open map data along the modelled streets and around the station again and writes it as map_data.json.
 
 Source: Overture Maps (OpenStreetMap contributors, ODbL). The download itself is done by the script for Czernica; this one tells it
 where Mikołów is and keeps what lies near the streets, whose courses come from game_map.json.
@@ -18,6 +18,7 @@ from shapely.ops import unary_union
 HERE = Path(__file__).parent
 STREETS = ('Stolarska', 'Dąbrowskiego', 'Okrzei', 'Krótka', 'Kwietna', 'Cieszyńska', 'Beskidzka')
 REACH = 130          # metres on both sides of a street
+STATION = box(-430, -430, -140, -95)          # the railway station, the bus station and what surrounds them
 ORIGIN = (50.1704, 18.9039)          # the zero point of the game map, on the Rynek
 THEMES = (('transportation', 'segment'), ('buildings', 'building'), ('addresses', 'address'),
           ('base', 'land_use'), ('base', 'land'), ('base', 'water'), ('base', 'infrastructure'))
@@ -38,7 +39,7 @@ def downloader():
 
 def main():
     roads = json.loads((HERE / 'game_map.json').read_text())['roads']
-    near = unary_union([LineString([r['a'], r['b']]) for r in roads if any(name in r['name'] for name in STREETS)]).buffer(REACH)
+    near = unary_union([LineString([r['a'], r['b']]) for r in roads if any(name in r['name'] for name in STREETS)]).buffer(REACH).union(STATION)
     shapely.prepare(near)
 
     def picked(rows, *keys, shape=lambda row: row['shape'], points='pts'):

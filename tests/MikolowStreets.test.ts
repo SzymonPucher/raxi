@@ -2,14 +2,16 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { SUN_OFFSET } from '../src/core/config/graphics';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
+import { CG } from '../src/physics/collisionGroups';
 import { createMapById } from '../src/world/MapRegistry';
 import type { HeightMap } from '../src/world/HeightMap';
 import { BREAKABLE_CENTRE } from '../src/world/Props';
 import type { FenceDef } from '../src/world/mapData';
 import { buildStreets } from '../src/world/streets/buildStreets';
-import { createReplacedTest, withoutReplaced } from '../src/world/streets/replaced';
+import { createAreaTest, withoutReplaced } from '../src/world/streets/replaced';
 import type { StreetAssets } from '../src/world/streets/streetAssets';
 import { PackedMesh, StreetMeshKind, StreetPack, readStreetPack } from '../src/world/streets/streetPack';
+import { buildVectorRoads } from '../src/world/VectorRoads';
 
 const { readFileSync } = await vi.importActual<{ readFileSync(path: URL): Uint8Array }>('node:fs');
 const { gunzipSync } = await vi.importActual<{ gunzipSync(data: Uint8Array): Uint8Array }>('node:zlib');
@@ -78,7 +80,7 @@ describe('Modelled streets of Mikołów', () => {
     const houses = pack.solids.flatMap((solid) => {
       if ('line' in solid) return [];
       const { outline } = solid;
-      const isInside = createReplacedTest([outline]);
+      const isInside = createAreaTest([outline]);
       const walls = outline.map(([x, z], i): Line => [x, z, ...outline[(i + 1) % outline.length]]);
       return [(x: number, z: number) => isInside(x, z) && walls.every((wall) => distanceToLine(x, z, wall) > 0.3)];
     });
@@ -106,14 +108,14 @@ describe('Modelled streets of Mikołów', () => {
   });
 
   it('stand beside the landmarks that the game had before, not on them', () => {
-    const parts = map.landmarks.flatMap((landmark) => (landmark.footprintParts ?? []).map((part) => ({ id: landmark.id, isInside: createReplacedTest([part.polygon]) })));
+    const parts = map.landmarks.flatMap((landmark) => (landmark.footprintParts ?? []).map((part) => ({ id: landmark.id, isInside: createAreaTest([part.polygon]) })));
     const inside = parts.flatMap(({ id, isInside }) => pack.copies.filter(({ x, z }) => isInside(x, z)).map(({ name }) => `${name} in ${id}`));
     expect(inside).toEqual([]);
     for (const solid of pack.solids) {
       if ('line' in solid) continue;
       const xs = solid.outline.map(([x]) => x);
       const zs = solid.outline.map(([, z]) => z);
-      const isInHouse = createReplacedTest([solid.outline]);
+      const isInHouse = createAreaTest([solid.outline]);
       let [all, taken] = [0, 0];
       for (let x = Math.min(...xs) + 0.5; x < Math.max(...xs); x++) {
         for (let z = Math.min(...zs) + 0.5; z < Math.max(...zs); z++) {
@@ -127,7 +129,7 @@ describe('Modelled streets of Mikołów', () => {
   });
 
   it('take the place of the generated houses and fences there, and of nothing else', () => {
-    const isReplaced = createReplacedTest(pack.replaced);
+    const isReplaced = createAreaTest(pack.replaced);
     const left = withoutReplaced(map, isReplaced);
     expect(left.customBuildings!.length).toBeLessThan(map.customBuildings!.length - 400);
     expect(left.customBuildings!.some((b) => isReplaced(b.x, b.z))).toBe(false);
@@ -135,9 +137,46 @@ describe('Modelled streets of Mikołów', () => {
   });
 });
 
+describe('The surroundings of the station', () => {
+  it('carry the taxi along the railway embankment and over its viaduct, high above the road', async () => {
+    await PhysicsWorld.initRapier();
+    const physics = new PhysicsWorld();
+    const texture = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1);
+    buildStreets({ pack: { ...pack, meshes: [], copies: [], wires: [], solids: [] }, surfaces: texture, cutouts: texture }, map.heightMap, physics);
+    const bridge = map.railwayBridges![0];
+    const [ux, uz] = [Math.sin(bridge.yaw), Math.cos(bridge.yaw)];
+    const heights = Array.from({ length: 41 }, (_, i) => {
+      const [x, z] = [bridge.x + ux * (i - 20) * 2, bridge.z + uz * (i - 20) * 2];
+      const from = map.heightMap.sample(bridge.x, bridge.z) + 30;
+      physics.setStreamingFocus(() => ({ x, z }));
+      physics.step(1 / 60);
+      const hit = physics.castRay({ x, y: from, z }, { x: 0, y: -1, z: 0 }, 60, CG.STATIC_WORLD);
+      return hit ? from - hit.toi : -Infinity;
+    });
+    const steps = heights.slice(1).map((y, i) => Math.abs(y - heights[i]));
+    expect(Math.max(...steps)).toBeLessThan(0.4);
+    expect(heights[20] - map.heightMap.sample(bridge.x, bridge.z)).toBeGreaterThan(bridge.clearance);
+    physics.dispose();
+  });
+
+  it('bring their ground along, so that the game leaves out its own there', () => {
+    const isRepaved = createAreaTest(pack.repaved);
+    expect(isRepaved(map.spawn!.x, map.spawn!.z)).toBe(true);
+    const own = buildVectorRoads(map, isRepaved);
+    const whole = buildVectorRoads(map);
+    const size = (group: THREE.Object3D) => {
+      let triangles = 0;
+      group.traverse((o) => { if (o instanceof THREE.Mesh) triangles += (o.geometry.index?.count ?? o.geometry.getAttribute('position').count) / 3; });
+      return triangles;
+    };
+    expect(size(own)).toBeLessThan(size(whole));
+    expect(pack.landmarks.every((id) => map.landmarks.some((landmark) => landmark.id === id))).toBe(true);
+  });
+});
+
 describe('Fences at the edge of a modelled street', () => {
   const square: Array<[number, number]> = [[0, 0], [10, 0], [10, 10], [0, 10]];
-  const isReplaced = createReplacedTest([square]);
+  const isReplaced = createAreaTest([square]);
   const rest = (points: Array<[number, number]>) => withoutReplaced({ ...map, fences: [{ points } as FenceDef] }, isReplaced).fences!.map((f) => f.points);
 
   it('are cut where the street begins', () => {
@@ -183,6 +222,9 @@ describe('Map squares of the modelled streets', () => {
     wires: [],
     solids: [],
     replaced: [],
+    repaved: [],
+    landmarks: [],
+    banks: [],
     parts: new Map([
       ['car_test', [{ ...panel('paint', 'west', false), tinted: new Uint8Array(4) }]],
       ['loose_bin', [{ ...panel('solid', 'west', true), tinted: new Uint8Array([1, 1, 0, 0]) }]],

@@ -411,11 +411,13 @@ function buildParkingLots(map: MapDefinition): THREE.Group | null {
  * Generates ONE single terrain mesh + ONE single Rapier terrain collider directly from
  * `map.heightMap`, overlaid with resolution-independent analytic GLSL vector roads
  * whose vertices conform strictly to `map.heightMap.sample(x, z)` (zero separate road colliders).
- * `paved` holds only the parts of the terrain itself that are coloured as stone or concrete.
+ * `isRepaved` tells where the modelled streets bring roads, sidewalks and parking bays along themselves.
+ * The returned `paved` holds only the parts of the terrain itself that are coloured as stone or concrete.
  */
 export function buildTerrain(
   map: MapDefinition,
-  physics: PhysicsWorld
+  physics: PhysicsWorld,
+  isRepaved?: (x: number, z: number) => boolean
 ): { group: THREE.Group; groundColliderHandle: number; paved: PavedGround } {
   const group = new THREE.Group();
   const hm = map.heightMap;
@@ -579,13 +581,13 @@ export function buildTerrain(
     group.add(parkingLots);
   }
 
-  const streetParking = buildStreetParking(map);
+  const streetParking = buildStreetParking(map, isRepaved);
   if (streetParking) {
     group.add(streetParking);
   }
 
   // Drape infinite-resolution analytic GLSL vector roads onto the exact same heightmap!
-  const vectorRoads = buildVectorRoads(map);
+  const vectorRoads = buildVectorRoads(map, isRepaved);
   group.add(vectorRoads);
 
   // Single authoritative Rapier terrain collider — zero separate road colliders!

@@ -95,17 +95,20 @@ blender -b blender/main_square.blend -P blender/export_main_square.py  # export 
 The outline of the car-free zone and the lines people walk along are in `src/world/maps/mikolowPedestrianZone.json`; the streets left out of the road network are listed in `mikolowPedestrianZone.ts`. Rebuild the model after changing the outline.
 
 ### Modelled streets (Mikołów)
-Seven streets are modelled house by house after Google Street View: ul. Stolarska, Dąbrowskiego, Okrzei, Krótka, Kwietna, Cieszyńska and Beskidzka, with their pavements, fences, gardens, trees and car parks. The Python scripts in `blender/mikolow_streets/` build them (`pip install bpy numpy shapely pillow`):
+Seven streets are modelled house by house after Google Street View: ul. Stolarska, Dąbrowskiego, Okrzei, Krótka, Kwietna, Cieszyńska and Beskidzka, with their pavements, fences, gardens, trees and car parks. So is the place where every shift starts: the railway station, the bus station at Plac 800-lecia, ul. Kolejowa with its car parks, the railway with its viaduct, and ul. Prusa with its three roundabouts. The Python scripts in `blender/mikolow_streets/` build them (`pip install bpy numpy shapely pillow`):
 ```bash
-python blender/mikolow_streets/build.py          # all streets: mikolow_streets.blend and the files in src/assets/mikolow (about 80 s)
-python blender/mikolow_streets/build.py krotka   # only one of them, for a quick look
+python blender/mikolow_streets/build.py          # all streets: mikolow_streets.blend and the files in src/assets/mikolow (about 90 s)
+python blender/mikolow_streets/build.py krotka   # only one of them, for a quick look (dworzec: the surroundings of the station)
 python blender/mikolow_streets/export.py         # the game files again, after editing mikolow_streets.blend by hand
+python blender/mikolow_streets/pictures.py       # the textures, after changing pictures.py; build again afterwards
 ```
 - Each street has its own file with a table of its houses: storeys, walls, roof, windows, fence and plants. ul. Kwietna is in `krotka.py`. What a table leaves open follows what is typical for that street.
-- `houses.py`, `fences.py` and `kit.py` (trees, lamps, parked cars) hold the building blocks, `pictures.py` the textures, `roadside.py` what stands along the two main roads.
+- `houses.py`, `fences.py`, `kit.py` (trees, lamps, signs) and `cars.py` (parked cars) hold the building blocks, `pictures.py` the textures, `roadside.py` what stands along the two main roads.
+- `dworzec.py` lays out the square between the two stations. Its other parts are in the files that begin with `dworzec_`: the houses, the station building (`hall`), the white wall, the yard, the railway (`rail`), the roundabouts (`rondos`) and what lies further out (`around`). `floor.py` lays paving, beds and lawns side by side, `earthwork.py` heaps up embankments, `kit_station.py` holds bus shelters, benches and the like.
+- Two addresses are modelled whole, with the car in the drive, fences, paving and plants: ul. Dąbrowskiego 16/3 (`dabrowskiego_16_3.py`, its car in `car_copper.py`) and ul. Okrzei 35 (`okrzei_35.py`, `okrzei_35_garden.py`). To add another, measure in metres along and in front of the house (`Axes` in `garden.py`), cut its windows with `openings.py`, and leave the old house out of its street (`without`).
 - `map_data.json` holds the outlines of the buildings and their house numbers (`fetch_map_data.py` downloads them again), `game_map.json` the ground and the roads of the game. After changing the Mikołów map, run `npx tsx blender/mikolow_streets/export_game_map.ts` and build again.
 - The wheeled bins that `loose_bins()` puts beside the pavements can be knocked over. They take the place of the hydrants, cones and boxes that the game scatters elsewhere.
-- In the game, `src/world/streets/` draws the streets. `replaced.ts` takes out the generated houses, fences and trees that they stand in for. The list of what throws shadows is made for the sun's fixed place (`SUN_OFFSET` in `src/core/config/graphics.ts`).
+- In the game, `src/world/streets/` draws the streets. `replaced.ts` takes out the generated houses, fences and trees that they stand in for. Where a place brings its whole ground along (`repaved` in the file), the game leaves out its own roads, pavements and roundabout islands. Where it heaps up earth (`banks`), the taxi drives on it, also over the railway viaduct. The list of what throws shadows is made for the sun's fixed place (`SUN_OFFSET` in `src/core/config/graphics.ts`).
 
 ### Czernica map
 Czernica (powiat wrocławski), with the neighbouring Jeszkowice as far as ul. Truskawkowa, is built from open map data and a street-by-street survey. The Python scripts in `blender/czernica/` place a repeatable Blender kit (windows, doors, fences, trees, lamps, signs, parked cars) and model the landmarks. They need `bpy`, `numpy`, `scipy`, `shapely` and `pillow`:

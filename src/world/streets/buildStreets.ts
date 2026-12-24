@@ -1,3 +1,4 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { SUN_OFFSET } from '../../core/config/graphics';
 import { CG } from '../../physics/collisionGroups';
@@ -54,6 +55,12 @@ export function buildStreets(assets: StreetAssets, heightMap: HeightMap, physics
   const points = assets.pack.wires.flatMap((wire) => wire.slice(1).flatMap((end, i) => [...wire[i], ...end]));
   if (points.length > 0) group.add(buildWires(new Float32Array(points)));
   addColliders(assets.pack.solids, heightMap, physics);
+  for (const { points, faces } of assets.pack.banks) {
+    const bank = physics.createStaticTrimesh(new Float32Array(points.flat()), new Uint32Array(faces.flat()), { kind: 'ground' }, CG.STATIC_WORLD);
+    // The wheels have their own grip. A taxi whose floor touches the edge of a platform would come to a halt otherwise.
+    bank.setFriction(0);
+    bank.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+  }
 
   const sight = new Sight();
   return {
@@ -80,7 +87,7 @@ export function buildStreets(assets: StreetAssets, heightMap: HeightMap, physics
 }
 
 /** Lays the verges, lawns, drives and yards of the modelled streets over the paving that is already there. */
-export function addStreetGround({ meshes, steps }: Pick<StreetPack, 'meshes' | 'steps'>, paved: PavedGround): void {
+export function addStreetGround({ meshes, steps, banks }: Pick<StreetPack, 'meshes' | 'steps' | 'banks'>, paved: PavedGround): void {
   const pavings = new Set(layers.pavings);
   // Lawns first, because drives and paths lie on them
   for (const wanted of [false, true]) {
@@ -91,6 +98,11 @@ export function addStreetGround({ meshes, steps }: Pick<StreetPack, 'meshes' | '
       for (let i = split; i < indices; i += 3) {
         if (pavings.has(colour[3][index[i]]) !== wanted) continue;
         paved.addTriangle(x(i), z(i), x(i + 1), z(i + 1), x(i + 2), z(i + 2), wanted);
+      }
+    }
+    for (const { points, faces, paved: last } of banks) {
+      for (const [a, b, c] of wanted ? faces.slice(faces.length - last) : faces.slice(0, faces.length - last)) {
+        paved.addTriangle(points[a][0], points[a][2], points[b][0], points[b][2], points[c][0], points[c][2], wanted);
       }
     }
   }
