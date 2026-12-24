@@ -17,6 +17,7 @@ PALE, LANE, SAND, WORN = 'Pavers:c6c2b9', 'Asphalt:66686a', 'DryGrass:cdc3a4', '
 MEADOW, PATH = 'Grass:8ba455', 'Pavers:c3bdb1'
 CYCLE_WAY = [(-390, -192), (-382.5, -185), (-372.5, -180), (-360, -174), (-348.7, -173.4), (-342.5, -174.4)]
 APRON = [(-344.6, -171.9), (-344.6, -176.5), (-343.4, -179.2), (-340.2, -183.1), (-336.9, -185.6), (-333.2, -186.4), (-329.0, -182.2), (-331.6, -179.4), (-335.4, -175.9), (-340.6, -171.2)]
+STATION_LAWN = box(-336, -200.5, -304, -170)          # the part of the lawn on the map that is mown
 REAR_PATH = [(-335.4, -208.5), (-355.8, -223.4)]          # from the rear door to platform 1
 FOOTWAY = [(-312.6, -216.4), (-316.0, -211.0), (-319.4, -205.8), (-322.8, -200.9), (-326.0, -196.6), (-328.4, -193.0), (-331.2, -189.4), (-333.6, -186.6)]
 
@@ -41,18 +42,18 @@ def lay_station(q):
     f.runner(FOOTWAY, 1.7, 1.7, 'cbc7be', 0.081)
     f.lay(Polygon(APRON), LANE, 0.074)
     f.lay(way(CYCLE_WAY, 2.5), LANE, 0.067)
-    f.lay(Polygon([(-358, -172.6), (-344.6, -172.4), (-344.8, -168.4), (-346.6, -167.4), (-358, -166)]), PALE, 0.05)          # where it comes down to the pavement of ul. Prusa. The taxi needs this gap to reach the station
+    f.lay(Polygon([(-358, -172.6), (-344.6, -172.4), (-344.8, -168.4), (-346.6, -167.4), (-358, -166)]), PALE, 0.06)          # where it comes down to the pavement of ul. Prusa. The taxi needs this gap to reach the station
     f.lay(way([at(-13.2, -3.0), at(-12.2, 2.6), at(-12.6, 6.4)], 1.5), PALE, 0.074)          # to the door below the canopies
     # Beds along the front. The shrubs hide where the building stands in the slope.
     beds = (((9.8, 1.05), (16.4, 1.05), (16.4, 3.4), (9.8, 3.4), '8f9a52', 0.45), ((5.4, 1.5), (9.3, 1.5), (9.3, 3.2), (5.4, 3.2), '62793c', 0.7), ((0.1, 0.25), (3.4, 0.25), (3.4, 2.2), (0.1, 2.2), '6f8840', 0.75),
             ((-10.8, 0.45), (-4.2, 0.45), (-4.2, 2.5), (-10.8, 2.5), '5d773a', 0.95))
     for *ring, colour, high in beds:
         f.cushion(outline(*ring), colour, high, 1.0)
-    f.lay(outline((-13.6, -3.3), (-13.6, 5), (28, 5), (28, -3.4), (24.5, -3.4), (24.5, 0)), 'Litter:8f8166', 0.05)
+    f.lay(outline((-13.6, -3.3), (-13.6, 5), (28, 5), (28, -3.4), (24.5, -3.4), (24.5, 0)), 'Litter:8f8166', 0.076)
     # The green cover at the foot of the wall, the ivy at its upper end, and the lawn beside it.
     f.cushion(offset_line(LineString(WALL), 1.35).buffer(1.15, cap_style='flat'), '7f9440', 0.26, 1.0, tufts=0.35)
     f.cushion(LineString([(-327.6, -181.6), (-323.4, -183.4), (-319.6, -184.8)]).buffer(1.5), '6b8a3a', 1.25, 1.1, 'OakLeaves', 0.8)
-    f.lay(q.bed(-309.6, -203.6).intersection(box(-336, -200.5, -304, -170)), MEADOW, 0.046)
+    f.lay(q.bed(-309.6, -203.6).intersection(STATION_LAWN).difference(q.mouth), MEADOW, 0.053)
     # The worn ground where cars park beside the wing.
     f.lay(Polygon([(-387, -193.5), (-374, -191.6), (-357.6, -193.8), (-345.6, -192.4), (-341.2, -187.6), (-338.4, -184.9), (-342.6, -180.6), (-347.4, -177.0), (-356.8, -176.6), (-371.4, -183.6), (-381.6, -188.0)]), SAND, 0.0445)
     f.lay(q.bed(-363.3, -197.3), MEADOW, 0.0385)
@@ -60,7 +61,7 @@ def lay_station(q):
     yard = Polygon([(-333.4, -232.4), (-327.4, -231.0), (-322.4, -234.4), (-317.6, -231.2), (-316.0, -228.4), (-319.9, -226.4), at(27.4, -11.4), at(9.6, -11.4), at(9.6, -13.4), (-337.0, -216.4), (-339.2, -222.4), (-337.6, -226.0), (-334.8, -229.0)]).buffer(0)
     f.lay(yard, WORN, 0.06)
     q.rail.earth.lay(yard.intersection(q.rail.banks.buffer(-0.3)), WORN, 0.04)
-    f.lay(way(REAR_PATH, 2.7), PATH, 0.053)
+    f.lay(way(REAR_PATH, 2.7), PATH, 0.06)
     q.rail.earth.lay(way(REAR_PATH, 2.7), PATH, 0.05)
 
 

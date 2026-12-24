@@ -82,7 +82,7 @@ class Ground:
             tris = tris[shapely.intersects(part, tris)]
             inside = shapely.contains_properly(part, tris) if len(tris) else []
             for t, whole in zip(tris, inside):
-                cut = t if whole else t.intersection(part)
+                cut = t if whole else shapely.set_precision(t.intersection(part), 0.001)          # corners closer than that would fall together
                 for g in shapely.get_parts(cut):
                     if g.geom_type != 'Polygon' or g.area < 0.01:
                         continue

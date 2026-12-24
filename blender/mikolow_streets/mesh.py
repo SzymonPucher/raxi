@@ -255,14 +255,18 @@ class Model:
         a = np.round(a - middle, 4)
         keys, back = np.unique(a, axis=0, return_inverse=True)
         back = back.ravel()
-        polygons, at = [], 0
+        faces, polygons, at = [], [], 0
         for f in self.faces:
-            polygons.append(back[at:at + len(f[0])].tolist())
+            ring = back[at:at + len(f[0])].tolist()
             at += len(f[0])
-        # A face that folds onto itself would be dropped by Blender and shift all others; leave it out here.
-        keep = [len(set(p)) == len(p) for p in polygons]
-        faces = [f for f, k in zip(self.faces, keep) if k]
-        polygons = [p for p, k in zip(polygons, keep) if k]
+            once = [i for i, p in enumerate(ring) if p != ring[i - 1]]          # corners that fall together count as one
+            if len(once) < len(ring):
+                ring = [ring[i] for i in once]
+                f = (*([values[i] for i in once] for values in f[:3]), f[3], f[4] and [f[4][i] for i in once])
+            # A face that folds onto itself would be dropped by Blender and shift all others; leave it out here.
+            if len(ring) > 2 and len(set(ring)) == len(ring):
+                faces.append(f)
+                polygons.append(ring)
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata([(x, -z, y) for x, y, z in keys.tolist()], [], polygons)
         slots = {}

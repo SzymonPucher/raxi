@@ -20,6 +20,7 @@ from plots import lines_in
 
 WHITE = 'Plain:e4e4e0'
 TUCK = 0.3          # how far a layer reaches under the one above it, so that no gap shows between them, even from far away
+STEP = 0.005          # and how much lower it lies there at least: the smallest difference that the game's file can hold
 
 
 def offset_line(line, off):
@@ -33,6 +34,7 @@ class Floor:
     def __init__(self, scene, name, area):
         self.scene, self.land, self.name = scene, scene.land, name
         self.bare = area
+        self.laid = []          # what has been laid so far, and how high
         self.m = scene.model(name, 'ground')
         self.marks = scene.model(f'{name} markings', 'paint')
         self.rng = random.Random(name)
@@ -47,9 +49,15 @@ class Floor:
         part = self.bare.intersection(shape)
         if part.is_empty:
             return part
-        self.scene.pave(self.m, part, text, lift, self.grass if text == 'Grass:ffffff' and not shade else shade)
+        self.scene.pave(self.m, part, text, self.level(part, lift), self.grass if text == 'Grass:ffffff' and not shade else shade)
         self.bare = self.bare.difference(part.buffer(-TUCK)).buffer(0)
         return part
+
+    def level(self, part, lift):
+        """The height of a new layer: `lift`, or as much less as it takes to stay below everything it reaches under."""
+        lift = min([lift] + [high - STEP for shape, high in self.laid if high - STEP < lift and shape.intersection(part).area > 0.01])
+        self.laid.append((part, lift))
+        return lift
 
     def raised(self, shape, text, high=0.13, rim=0.2, rim_look=WHITE, side='b3b0a8'):
         """A platform with a kerb around it. Its rim has a look of its own."""
@@ -78,16 +86,15 @@ class Floor:
             nx, nz = -(before[1] + after[1]) / 2, (before[0] + after[0]) / 2
             n = max(0.5, nx * nx + nz * nz)
             edge.append(((x + nx / n * wide / 2, z + nz / n * wide / 2), (x - nx / n * wide / 2, z - nz / n * wide / 2)))
-        at, laid = 0.0, []
+        at, quads = 0.0, [Polygon([edge[k][0], edge[k][1], edge[k + 1][1], edge[k + 1][0]]).buffer(0) for k in range(len(dirs))]
+        lift = self.level(unary_union(quads).intersection(self.bare), lift)
         self.m.paint(picture, colour)
-        for k, ((ax, az), (ux, uz)) in enumerate(zip(pts, dirs)):
-            quad = Polygon([edge[k][0], edge[k][1], edge[k + 1][1], edge[k + 1][0]]).buffer(0)
+        for k, ((ax, az), (ux, uz), quad) in enumerate(zip(pts, dirs, quads)):
             for ring in self.land.ground.drape(quad.intersection(self.bare)):
                 uv = [((at + (x - ax) * ux + (z - az) * uz) / long, 0.5 + (-(x - ax) * uz + (z - az) * ux) / wide) for x, z in ring]
                 self.m.towards([(x, self.land.height(x, z) + lift, z) for x, z in ring], (0, 1, 0), uv)
-            laid.append(quad)
             at += math.dist(pts[k], pts[k + 1])
-        self.bare = self.bare.difference(unary_union(laid).buffer(-TUCK)).buffer(0)
+        self.bare = self.bare.difference(unary_union(quads).buffer(-TUCK)).buffer(0)
 
     def cushion(self, shape, colour, high=0.45, every=1.5, leaves='BirchLeaves', tufts=0.45, gentle=0.35, claim=True):
         """Low shrubs that have grown together: an uneven green cushion, with loose leaves on top of it close up."""

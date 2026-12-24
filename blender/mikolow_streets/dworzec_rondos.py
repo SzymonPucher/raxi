@@ -97,7 +97,7 @@ def lay_forecourt(q):
     f.cushion(Polygon(CORNER_BED), '9d8a42', 0.6, 0.85, tufts=0.95)
     for line in HEDGES:
         f.cushion(LineString(line).buffer(0.5, cap_style='flat'), '46682f', 1.15, 0.7, gentle=0.12)
-    f.lay(Polygon(FORECOURT), 'Pavers:bdb9b0', 0.043)
+    f.lay(Polygon(FORECOURT), 'Pavers:bdb9b0', 0.053)
 
 
 def furnish_roundabouts(q):

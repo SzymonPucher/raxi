@@ -17,7 +17,7 @@ from dworzec_hall import station
 from dworzec_houses import LOOKS, WITHOUT, yard_building
 from dworzec_rail import build_railway, furnish_railway, lay_railway
 from dworzec_rondos import furnish_roundabouts, islands, lay_forecourt, roundabout_roads
-from dworzec_yard import furnish_station, lay_station
+from dworzec_yard import STATION_LAWN, furnish_station, lay_station
 from floor import WHITE, Floor, offset_line, polygon_at, scattered
 from kit_station import tone
 from land import Street
@@ -36,6 +36,8 @@ STAND_6 = [(-251.5, -190.4), (-236.5, -205.6), (-233.6, -202.8), (-234.7, -201.2
 BUSES = Polygon([(-302.2, -181.9), (-310, -187.5), (-303.75, -197.5), (-297.2, -205.1), (-280, -222.8), (-278.75, -223.25), (-260.6, -222.8), (-256.9, -223.6), (-253.9, -226.25), (-251.1, -229.4), (-249.8, -233.75), (-250.4, -236.9),
                  (-251.4, -238.1), (-250.5, -241), (-236, -227), (-221, -213), (-210, -204), (-207, -190), (-214.4, -190), (-213.1, -193.75), (-213.75, -198.75), (-216.25, -203.1), (-220, -206.9), (-225, -208.5), (-231.25, -208.1),
                  (-234.4, -207.2), (-238.1, -204.1), (-247.2, -195), (-253.75, -188.1), (-256.25, -186.6), (-260, -185), (-262.5, -184.5), (-300, -184.5)])
+MOUTH = [(-305.7, -185.6), (-313.5, -173.5)]          # its way out to the roundabout
+CYCLE_CROSSING = [(-311.5, -188.6), (-301.6, -181.4)]          # across that way
 ALONG = (0.7124, -0.7018)          # the direction of the islands, towards ul. Kolejowa
 ACROSS = (-0.7018, -0.7124)        # towards the side where people get on
 
@@ -63,7 +65,7 @@ BUS_ASPHALT, CYCLE_ASPHALT, LANE_ASPHALT = 'Asphalt:989894', 'Asphalt:8f8e8a', '
 BAY, AISLE, WALK, YARD = 'Pavers:a9746a', 'Pavers:aeaba3', 'Pavers:c6b387', 'Asphalt:97948d'
 GREY_BAY, BLUE, RED = 'Pavers:918f8a', 'Pavers:2f62b0', 'Plain:a8574c'
 GRASS = 'Grass:ffffff'
-# How high the layers of the ground lie, from the top down. Each reaches a little under the ones above it.
+# How high the layers of the ground lie at most, from the top down. Each reaches a little under the ones above it.
 PATH, PARKING, ROAD, TRACK, BED, LAWN, PAVEMENT, GROUND, BASE = (0.088 - 0.007 * k for k in range(9))
 
 
@@ -96,7 +98,7 @@ class Station(Quarter):
         lanes = unary_union([line.buffer(r['width'] / 2 + 0.2) for r, line in self.roads if '800' in r['name']])
         self.asphalt = unary_union([line.buffer(r['width'] / 2, quad_segs=6) for r, line in self.roads if '800' not in r['name'] and 'ring' not in r] + rings).difference(Polygon(BEND))
         # The game keeps its roads. Its sidewalks stay, too, except along ul. Kolejowa, south of ul. Prusa and across the mouths of the bus station.
-        self.own = unary_union([lanes, path([(-306.5, -184.3), (-313.5, -173.5)], 9.4), self.kolejowa.strip(9, 420, 0, 6.6), self.kolejowa.strip(30, 420, 0, -6.6), Street('', [(-217.8, -214.2), (-206.7, -192.1)]).strip(-2, 17, 0, 6.6),
+        self.own = unary_union([lanes, path(MOUTH, 9.4), self.kolejowa.strip(9, 420, 0, 6.6), self.kolejowa.strip(30, 420, 0, -6.6), Street('', [(-217.8, -214.2), (-206.7, -192.1)]).strip(-2, 17, 0, 6.6),
                                 self.south.strip(13, 92, 0, 6.6), self.miarki.strip(6, 60, 0, -6.8), Polygon([(-292, -286), (-276, -286), (-272, -262), (-282, -257), (-296, -266)])])
         between = Polygon([*self.north.line.coords, *reversed(self.south.line.coords)])          # the median is planted, not paved
         self.walks = walks = land.street_area.intersection(self.area).difference(unary_union([self.asphalt, self.own, between]))
@@ -104,6 +106,7 @@ class Station(Quarter):
         ground = self.area.difference(unary_union([self.asphalt, walks]).buffer(-0.1)).difference(self.built).buffer(0)
         scene.repaved.append(ground)
         self.floor = Floor(scene, 'dworzec ground', ground)
+        self.mouth = path(MOUTH, 8.4)
         self.areas = land.osm['areas']
         self.bays = [Polygon(p['pts']).buffer(0) for p in land.osm['infra'] if p['cls'] == 'parking_space' and len(p['pts']) > 3 and self.area.contains(Point(p['pts'][0]))]
         self.rng = random.Random('dworzec')
@@ -269,7 +272,7 @@ def car_parks(q):
 def greens(q):
     """The bus station's asphalt, cycle paths, beds and lawns."""
     f = q.floor
-    f.lay(unary_union([BUSES, path([(-306.5, -184.3), (-313.5, -173.5)], 8.4)]), BUS_ASPHALT, ROAD)
+    f.lay(unary_union([BUSES, q.mouth]), BUS_ASPHALT, ROAD)
     f.lay(path([(-218, -189.7), (-213.1, -193.1)], 2.2), 'Asphalt:a85a50', TRACK)
     for points, wide in CYCLEWAYS:
         f.lay(path(points, wide), CYCLE_ASPHALT, TRACK)
@@ -297,13 +300,13 @@ def greens(q):
     border = park.difference(park.buffer(-1.9)).difference(path([(-277, -241), (-271, -253)], 4.4))
     f.cushion(border, '8a9648', 0.32, 1.25, tufts=0.6)
     f.lay(park, 'Litter:8d8462', BED)
-    f.lay(unary_union([q.bed(*p) for p in ((-300.1, -234.4), (-309.6, -203.6))]), 'Litter:7f7d57', BED)
+    f.lay(unary_union([q.bed(-300.1, -234.4), q.bed(-309.6, -203.6).difference(STATION_LAWN)]), 'Litter:7f7d57', BED)
     for p in ((-255.3, -254.4), (-270.6, -274.9), (-261.2, -269.8), (-279, -262.7)):
         f.cushion(q.bed(*p), 'a09a52', 0.32, 1.25)
     for p in ((-220.9, -353.9), (-226.6, -377.3), (-249.6, -329.3), (-238.8, -324.3), (-243, -343.6), (-232.4, -337.9)):
         f.cushion(q.bed(*p), '9aa446', 0.5)
     for p in ((-247.7, -179.9), (-229.8, -178), (-224.1, -162.6), (-208.7, -166.8), (-219.3, -184.2), (-214.2, -194), (-219.6, -133.8), (-190.6, -137.5), (-164.4, -187.8), (-176.8, -171.7), (-156.1, -174.4),
-              (-298.8, -174.2), (-251, -281.1), (-235.1, -315.7), (-218.7, -352.1), (-252.9, -392), (-196.8, -294.3), (-316.4, -263.8), (-363.3, -197.3), (-344.5, -221.2), (-334, -175.3), (-335.3, -146.1)):
+              (-298.8, -174.2), (-251, -281.1), (-235.1, -315.7), (-218.7, -352.1), (-252.9, -392), (-196.8, -294.3), (-316.4, -263.8), (-344.5, -221.2), (-334, -175.3), (-335.3, -146.1)):
         f.lay(q.bed(*p), GRASS, LAWN)
 
 
@@ -312,17 +315,18 @@ SQUARE = [(-312, -181), (-318, -199), (-306, -214), (-303, -246), (-302, -252), 
 CORNER = [(-256.5, -262.5), (-255.9, -266.4), (-238.4, -248.6), (-229.0, -242.6), (-231.6, -239.6), (-233.6, -237.6), (-236.2, -235.6), (-240.6, -237.8), (-258.6, -254.6)]          # in front of Kolejowa 2
 GROUNDS = [
     (CORNER, PALE, PAVEMENT),
-    ([(-222.5, -249.0), (-233.0, -239.6), (-237.0, -238.4), (-231.0, -230.6), (-226.5, -235.6), (-216.0, -247.2), (-203.0, -262.2), (-186.0, -281.5), (-190.6, -285.2), (-207.6, -266.0)], 'Asphalt:8f8d88', GROUND + 0.004),          # the lane beside Kolejowa 2
-    ([(-229.6, -231.6), (-228.2, -234.6), (-226.0, -236.4), (-221.4, -231.4), (-225.0, -227.0)], PALE, GROUND + 0.004),          # the corner opposite
-    ([(-226.5, -234.6), (-203.2, -213.0), (-196.5, -206.5), (-199.5, -204.0), (-229.5, -231.6)], GRASS, GROUND + 0.003),          # the strip with the notice boards
-    ([(-203.4, -217.2), (-196.4, -212.6), (-177.0, -199.8), (-172.6, -198.4), (-168.0, -190.6), (-180.0, -194.6), (-190.4, -200.6), (-199.6, -204.2), (-204.4, -209.0)], PALE, GROUND + 0.004),          # in front of Prusa 4
+    ([(-229.6, -231.6), (-228.2, -234.6), (-226.0, -236.4), (-221.4, -231.4), (-225.0, -227.0)], PALE, PAVEMENT),          # the corner opposite
+    ([(-222.5, -249.0), (-233.0, -239.6), (-237.0, -238.4), (-231.0, -230.6), (-226.5, -235.6), (-216.0, -247.2), (-203.0, -262.2), (-186.0, -281.5), (-190.6, -285.2), (-207.6, -266.0)], 'Asphalt:8f8d88', GROUND),          # the lane beside Kolejowa 2
+    ([(-226.5, -234.6), (-203.2, -213.0), (-196.5, -206.5), (-199.5, -204.0), (-229.5, -231.6)], GRASS, GROUND),          # the strip with the notice boards
+    ([(-203.4, -217.2), (-196.4, -212.6), (-177.0, -199.8), (-172.6, -198.4), (-168.0, -190.6), (-180.0, -194.6), (-190.4, -200.6), (-199.6, -204.2), (-204.4, -209.0)], PALE, GROUND),          # in front of Prusa 4
     ([(-231.6, -237.6), (-226.5, -234.6), (-203.2, -213.0), (-199.4, -218), (-175, -221), (-150, -214), (-140, -215), (-160, -262), (-182, -274), (-200, -268), (-222.8, -249.4)], YARD, GROUND),
-    ([(-222.8, -249.4), (-200, -268), (-182, -274), (-160, -262), (-150, -290), (-150, -350), (-186, -392), (-206, -380), (-232, -329), (-252, -290), (-257, -271), (-251, -266)], 'Slabs:b9b2a4', GROUND - 0.004),
+    ([(-222.8, -249.4), (-200, -268), (-182, -274), (-160, -262), (-150, -290), (-150, -350), (-186, -392), (-206, -380), (-232, -329), (-252, -290), (-257, -271), (-251, -266)], 'Slabs:b9b2a4', GROUND),
     # The yards behind ul. Prusa and ul. Miarki.
     ([(-270.6, -145.5), (-256.2, -148.4), (-256.4, -140), (-251.9, -138.1), (-245, -133.7), (-238.1, -139.4), (-231.2, -136.2), (-226.2, -128.7), (-222.5, -121.2), (-212.5, -118.7), (-196.9, -120), (-196.2, -110), (-210, -110), (-220, -112.5),
       (-228.5, -114), (-237.5, -126.2), (-270, -101.2), (-265.6, -116.2), (-275, -132.5), (-268, -135)], 'Pavers:a8a198', GROUND),
     ([(-306, -146), (-298.6, -141.0), (-279, -110), (-266, -96), (-262, -86), (-282, -96), (-300, -128)], PALE, GROUND),
     ([(-306.5, -146.5), (-305, -149.5), (-291, -153.5), (-289, -141), (-297, -138)], PALE, GROUND),          # in front of the bakery
+    ([(-317.0, -180.5), (-314.3, -181.6), (-314.2, -177.8), (-317.0, -177.8)], PALE, PAVEMENT), ([(-308.4, -176.4), (-306.4, -178.2), (-305.4, -177.0), (-307.2, -174.8)], PALE, PAVEMENT),          # both corners of the way out of the bus station
     ([(-352, -148), (-326.4, -141.4), (-321.4, -138.6), (-321.6, -131.4), (-329, -136.6), (-352, -140.8)], PALE, GROUND),          # in front of Prusa 25
 ]
 
@@ -339,7 +343,7 @@ def rest(q):
         f.lay(on(outline), text, lift)
     f.lay(q.area, GRASS, BASE)
     middles = unary_union([lawn.buffer(-0.5) for lawn in q.land.lawns])
-    q.scene.pave(f.m, unary_union([q.asphalt, q.walks]).intersection(q.area).difference(middles), 'Asphalt:6a6e70', 0.02)          # the joints between the roads of the game would let the grass shine through
+    q.scene.pave(f.m, unary_union([q.asphalt, q.walks]).intersection(q.area).difference(middles), 'Asphalt:6a6e70', 0.012)          # the joints between the roads of the game would let the grass shine through
 
 
 def kerbs(q):
@@ -347,12 +351,12 @@ def kerbs(q):
     street = q.kolejowa
     m = q.scene.model('dworzec kerbs', 'ground', 'near')
     whole = sum(START['bays'])
-    gaps = [on(BUSES).buffer(-0.4), path([(-306.5, -184.3), (-313.5, -173.5)], 9.4), q.access.buffer(0.1), q.aisles.buffer(0.1),
+    gaps = [on(BUSES).buffer(-0.4), path(MOUTH, 9.4), q.access.buffer(0.1), q.aisles.buffer(0.1),
             Polygon([in_start(s, d) for s, d in ((-0.1, -1), (whole + 0.1, -1), (whole + 0.1, 3), (-0.1, 3))]), Polygon([(-238.6, -241.4), (-228.0, -231.4), (-222, -238), (-232, -248)])]
     gaps += [street.strip(a, b, side * 3, side * 5) for a, b, side, _ in q.rank]
     for line in lines_in(q.asphalt.boundary.intersection(q.own.buffer(0.2)).difference(unary_union(gaps))):
         q.kerb(m, line, 'c4c1b9', 0.1)
-    edge = unary_union([on(BUSES), path([(-306.5, -184.3), (-313.5, -173.5)], 8.4)]).boundary.difference(q.asphalt.buffer(0.3)).difference(unary_union([on(STAND_5).buffer(0.2), on(STAND_6).buffer(0.2)]))
+    edge = unary_union([on(BUSES), q.mouth]).boundary.difference(unary_union([q.asphalt.buffer(0.3), on(STAND_5).buffer(0.2), on(STAND_6).buffer(0.2), path(CYCLE_CROSSING, 4.2)]))
     for line in lines_in(edge):          # around the bus station
         q.kerb(m, line, 'c4c1b9', 0.12)
     for line in lines_in(q.access.boundary.difference(unary_union([q.asphalt.buffer(0.3), q.aisles.buffer(0.3), *q.stalls, path(STATION_LANE, 5), box(-301.8, -290, -290.8, -278)]).buffer(0.1))):
@@ -374,10 +378,9 @@ def markings(q):
     f.zebra((-260.3, -193.6), (-254.4, -189.2), 3.4, ALONG)
     f.zebra((-294.2, -192.3), (-294.2, -184.9), 4.0, (1, 0))
     # The cycle crossing at the south-west corner.
-    red = path([(-311.5, -188.6), (-301.6, -181.4)], 3.2)
-    f.scene.pave(f.marks, red, 'Plain:a4483f', 0.09)
+    f.scene.pave(f.marks, path(CYCLE_CROSSING, 3.2), 'Plain:a4483f', 0.09)
     for k in (-1, 1):
-        f.line(offset_line(LineString([(-311.5, -188.6), (-301.6, -181.4)]), k * 1.85).coords, 0.45, dash=(0.5, 0.5))
+        f.line(offset_line(LineString(CYCLE_CROSSING), k * 1.85).coords, 0.45, dash=(0.5, 0.5))
     # The car park where the shift starts.
     s = 0.0
     for wide in (*START['bays'], 0):
@@ -397,7 +400,7 @@ def markings(q):
                 x, z, ux, uz = street.at(t + (b - a) / count / 2, side * 4.75)
                 f.word('TAXI', x, z, (-ux * side, -uz * side), 0.75)
     lines = [LineString(b.exterior.coords) for b in q.stalls]
-    f.scene.pave(f.marks, unary_union([g.buffer(0.05, cap_style='flat', join_style='mitre') for g in lines]), 'Plain:cfcac0', 0.07)
+    f.scene.pave(f.marks, unary_union([g.buffer(0.05, cap_style='flat', join_style='mitre') for g in lines]), 'Plain:cfcac0', 0.09)
 
 
 def road_markings(q):
@@ -513,7 +516,7 @@ def park_furniture(q):
     put('slat_bin', x, z)
     x, z, *_ = street.at(q.s(-271.0, -257.4) + 1.6, -7.4)
     put('departures', x, z, facing(0.68, -0.73))
-    put('info_pylon', -302.6, -183.0, facing(-0.3, -0.95))
+    put('info_pylon', -297.3, -180.9, facing(-0.3, -0.95))
 
 
 def street_furniture(q):

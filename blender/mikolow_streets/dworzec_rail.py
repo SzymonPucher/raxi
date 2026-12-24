@@ -298,7 +298,7 @@ def lay_railway(q):
     """The ground below and beside the railway, before grass covers the rest."""
     f, rail = q.floor, q.rail
     f.bare = f.bare.difference(rail.banks.buffer(-1.7)).buffer(0)          # the lowest part of a gentle slope lies below the ground
-    f.lay(rail.a.strip(rail.start - 0.1, rail.end + 0.1, rail.axis - 13.5, rail.axis + 13.5), 'Pavers:bdb8ad', 0.046)
+    f.lay(rail.a.strip(rail.start - 0.1, rail.end + 0.1, rail.axis - 13.5, rail.axis + 13.5), 'Pavers:bdb8ad', 0.088)
     f.lay(q.infra('parking', -293, -389).union(Polygon([(-318, -371.6), (-309.6, -383.4), (-300, -372), (-306, -362)])), 'Gravel:c9c0ad', 0.046)          # the yard west of the tracks
     # The slope below the station: green cover beside the pavement, a railing and the cycle path above it, then dry grass.
     way = LineString([(-390, -192), (-382.5, -185), (-372.5, -180), (-360, -174.4)])          # beyond its end the taxi has to get through to the station
