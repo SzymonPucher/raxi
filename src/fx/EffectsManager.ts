@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
+import { PuffOptions, Smoke } from './Smoke';
 
 interface Particle {
   active: boolean;
@@ -17,29 +18,21 @@ interface Particle {
   color: THREE.Color;
 }
 
-interface ShockwaveRing {
-  mesh: THREE.Mesh;
-  age: number;
-  maxAge: number;
-  maxRadius: number;
-}
-
 const MAX_SOLID_PARTICLES = 240;
 const MAX_SMOKE_PARTICLES = 180;
 const MAX_SKIDS = 420;
 
 /**
  * Pooled particle & skid-mark system (§5.4, §7.2):
- * - Translucent soft tire smoke & engine damage smoke (never blocks the screen)
+ * - Soft tire smoke & engine damage smoke
  * - Crisp wall-scrape sparks
- * - Skid mark decals & expanding shockwave rings
+ * - Skid mark decals
  */
 export class EffectsManager {
   public readonly group = new THREE.Group();
   private readonly solidParticles: Particle[] = [];
-  private readonly smokeParticles: Particle[] = [];
   private readonly solidMesh: THREE.InstancedMesh;
-  private readonly smokeMesh: THREE.InstancedMesh;
+  private readonly smoke = new Smoke(MAX_SMOKE_PARTICLES);
   private readonly dummy = new THREE.Object3D();
   private readonly zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -48,11 +41,11 @@ export class EffectsManager {
   private readonly lastWheelPos: THREE.Vector3[] = [];
   private readonly wheelHadSkid: boolean[] = [false, false, false, false];
 
-  private readonly shockwaves: ShockwaveRing[] = [];
+  /** Gives the smoke of the tires another colour while the taxi drifts */
+  public driftSmoke: (() => number) | null = null;
   private damageSmokeTimer = 0;
   private tireSmokeTimer = 0;
   private maxSolid = MAX_SOLID_PARTICLES;
-  private maxSmoke = MAX_SMOKE_PARTICLES;
 
   constructor() {
     const makePool = (count: number) => {
@@ -91,25 +84,7 @@ export class EffectsManager {
     this.solidMesh.count = 0;
     this.group.add(this.solidMesh);
 
-    // Translucent soft smoke pool (low opacity, no depth write -> never obscures road/view!)
-    const smokeGeo = new THREE.SphereGeometry(0.34, 8, 6);
-    const smokeMat = new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-    });
-    this.smokeMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, MAX_SMOKE_PARTICLES);
-    this.smokeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.smokeMesh.frustumCulled = false;
-    this.smokeMesh.renderOrder = 2;
-    this.smokeParticles = makePool(MAX_SMOKE_PARTICLES);
-    for (let i = 0; i < MAX_SMOKE_PARTICLES; i++) {
-      this.smokeMesh.setMatrixAt(i, this.zeroMatrix);
-      this.smokeMesh.setColorAt(i, new THREE.Color(0xffffff));
-    }
-    this.smokeMesh.count = 0;
-    this.group.add(this.smokeMesh);
+    this.group.add(this.smoke.mesh);
 
     // Skid mark pool
     const skidGeo = new THREE.PlaneGeometry(0.34, 1.0);
@@ -135,7 +110,7 @@ export class EffectsManager {
 
   setMaxParticles(limit: number): void {
     this.maxSolid = Math.max(60, Math.min(MAX_SOLID_PARTICLES, Math.round(limit * 0.65)));
-    this.maxSmoke = Math.max(40, Math.min(MAX_SMOKE_PARTICLES, Math.round(limit * 0.45)));
+    this.smoke.setLimit(Math.max(40, Math.round(limit * 0.45)));
   }
 
   private spawnInPool(
@@ -196,19 +171,9 @@ export class EffectsManager {
     }
   }
 
-  spawnShockwave(x: number, y: number, z: number, maxRadius = 25): void {
-    const geo = new THREE.RingGeometry(0.6, 1.0, 28);
-    geo.rotateX(-Math.PI * 0.5);
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x33eeff,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.85,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, y + 0.35, z);
-    this.group.add(mesh);
-    this.shockwaves.push({ mesh, age: 0, maxAge: 0.55, maxRadius });
+  /** One puff of smoke or steam. */
+  puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, options: PuffOptions): void {
+    this.smoke.puff(x, y, z, vx, vy, vz, options);
   }
 
   clearSkids(): void {
@@ -221,7 +186,7 @@ export class EffectsManager {
     this.wheelHadSkid.fill(false);
   }
 
-  private stepPool(pool: Particle[], mesh: THREE.InstancedMesh, dt: number, fadeScaleOut: boolean): void {
+  private stepPool(pool: Particle[], mesh: THREE.InstancedMesh, dt: number): void {
     let dirty = false;
     // New particles take the first free place, so everything past the last one in use can be left out.
     let used = 0;
@@ -240,10 +205,7 @@ export class EffectsManager {
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       const t = p.age / p.maxAge;
-      // Soft smoke grows then shrinks gently at the end so puffs dissolve smoothly
-      const sc = fadeScaleOut
-        ? THREE.MathUtils.lerp(p.scale0, p.scale1, Math.sin(t * Math.PI))
-        : THREE.MathUtils.lerp(p.scale0, p.scale1, t);
+      const sc = THREE.MathUtils.lerp(p.scale0, p.scale1, t);
       used = i + 1;
       this.dummy.position.set(p.x, p.y, p.z);
       this.dummy.rotation.set(t * 2.1, t * 2.7, 0);
@@ -260,11 +222,11 @@ export class EffectsManager {
   }
 
   update(dt: number, vehicle: ArcadeVehicle, carCondition: number): void {
-    // Translucent wispy tire smoke & skid marks
+    // Tire smoke & skid marks
     this.tireSmokeTimer -= dt;
     const emitSmoke = this.tireSmokeTimer <= 0;
     const activeDrift = vehicle.isDriftMode && vehicle.speed > 5.5;
-    if (emitSmoke) this.tireSmokeTimer = activeDrift ? 0.04 : 0.06;
+    if (emitSmoke) this.tireSmokeTimer = activeDrift ? 0.03 : 0.05;
 
     for (let i = 0; i < vehicle.wheels.length; i++) {
       const w = vehicle.wheels[i];
@@ -274,21 +236,15 @@ export class EffectsManager {
           (activeDrift && !w.isFront && w.slipAmount > 0.25));
       if (slipping) {
         if (emitSmoke) {
-          this.spawnInPool(
-            this.smokeParticles,
-            this.maxSmoke,
-            w.contactPoint.x,
-            w.contactPoint.y + 0.14,
-            w.contactPoint.z,
-            (Math.random() - 0.5) * 1.35,
-            0.55 + Math.random() * 0.5,
-            (Math.random() - 0.5) * 1.35,
-            activeDrift ? 0.55 + Math.random() * 0.25 : 0.48 + Math.random() * 0.22,
-            activeDrift ? 0.42 : 0.35,
-            activeDrift ? 1.2 : 1.05,
-            0.3,
-            activeDrift ? 0xeef2f6 : 0xe4e8ec
-          );
+          const { x, y, z } = w.contactPoint;
+          this.puff(x, y + 0.14, z, (Math.random() - 0.5) * 1.35, 0.55 + Math.random() * 0.5, (Math.random() - 0.5) * 1.35, {
+            life: (activeDrift ? 0.8 : 0.6) + Math.random() * 0.4,
+            from: 0.6,
+            to: activeDrift ? 2.6 : 1.8,
+            color: activeDrift ? (this.driftSmoke?.() ?? 0xeef2f6) : 0xe4e8ec,
+            rise: 0.3,
+            opacity: activeDrift ? 0.7 : 0.45,
+          });
         }
         if (this.wheelHadSkid[i]) {
           const prev = this.lastWheelPos[i];
@@ -319,7 +275,7 @@ export class EffectsManager {
       }
     }
 
-    // Translucent engine damage smoke (§8.6: light smoke < 60%, dark smoke < 30%)
+    // Engine damage smoke (§8.6: light smoke < 60%, dark smoke < 30%)
     if (carCondition < 60) {
       this.damageSmokeTimer -= dt;
       if (this.damageSmokeTimer <= 0) {
@@ -329,41 +285,19 @@ export class EffectsManager {
           .addScaledVector(vehicle.forwardDir, 1.55)
           .addScaledVector(vehicle.rightDir, (Math.random() - 0.5) * 0.55)
           .add(new THREE.Vector3(0, 0.55, 0));
-        this.spawnInPool(
-          this.smokeParticles,
-          this.maxSmoke,
+        this.puff(
           hood.x,
           hood.y,
           hood.z,
           vehicle.velocity.x * 0.25 + (Math.random() - 0.5) * 1.1,
           1.25 + Math.random() * 0.75,
           vehicle.velocity.z * 0.25 + (Math.random() - 0.5) * 1.1,
-          0.62,
-          0.32,
-          0.95,
-          0.4,
-          carCondition < 30 ? 0x2b2b2b : 0xb5bcc4
+          { life: 0.8, from: 0.3, to: 1.2, color: carCondition < 30 ? 0x2b2b2b : 0xb5bcc4, rise: 0.4, opacity: 0.6 }
         );
       }
     }
 
-    this.stepPool(this.solidParticles, this.solidMesh, dt, false);
-    this.stepPool(this.smokeParticles, this.smokeMesh, dt, true);
-
-    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
-      const sw = this.shockwaves[i];
-      sw.age += dt;
-      if (sw.age >= sw.maxAge) {
-        this.group.remove(sw.mesh);
-        sw.mesh.geometry.dispose();
-        (sw.mesh.material as THREE.Material).dispose();
-        this.shockwaves.splice(i, 1);
-        continue;
-      }
-      const t = sw.age / sw.maxAge;
-      const r = 1 + t * sw.maxRadius;
-      sw.mesh.scale.set(r, 1, r);
-      (sw.mesh.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - t);
-    }
+    this.stepPool(this.solidParticles, this.solidMesh, dt);
+    this.smoke.update(dt);
   }
 }

@@ -114,6 +114,72 @@ body {
   to { background-position: -30px 90px; }
 }
 
+/* What a running power does to the view (src/ui/hud/Veils.ts) */
+.fx-veil {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s, visibility 0.35s;
+}
+.fx-veil.on {
+  opacity: 1;
+  visibility: visible;
+}
+.fx-veil.frost {
+  background: radial-gradient(ellipse at center, transparent 56%, rgba(166, 222, 255, 0.3) 78%, rgba(226, 246, 255, 0.78) 108%);
+}
+.fx-veil.frost canvas {
+  width: 100%;
+  height: 100%;
+  transform: scale(1.35);
+  transition: transform 0.7s cubic-bezier(0.1, 0.8, 0.2, 1);
+}
+.fx-veil.frost.on canvas {
+  transform: scale(1);
+}
+.fx-veil.bullet-time {
+  background: radial-gradient(ellipse at center, transparent 46%, rgba(20, 130, 255, 0.26) 76%, rgba(6, 30, 90, 0.62) 112%);
+}
+.fx-veil.bullet-time::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 62%, rgba(255, 170, 60, 0.34) 100%);
+  animation: veilBreathe 0.9s ease-in-out infinite alternate;
+}
+.fx-veil.mist {
+  background: radial-gradient(ellipse at center, transparent 44%, rgba(170, 255, 226, 0.24) 80%, rgba(214, 255, 243, 0.55) 115%);
+}
+.fx-veil.sleep {
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(70, 60, 190, 0.28) 80%, rgba(26, 18, 84, 0.72) 115%);
+}
+.fx-veil.blaze::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 34% 90% at 0% 70%, rgba(255, 96, 12, 0.6), transparent),
+    radial-gradient(ellipse 34% 90% at 100% 70%, rgba(255, 96, 12, 0.6), transparent),
+    radial-gradient(ellipse 80% 30% at 50% 108%, rgba(255, 190, 60, 0.55), transparent);
+  animation: veilFlicker 0.11s linear infinite alternate;
+}
+.fx-veil.fuse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(255, 24, 24, 0.55) 115%);
+  animation: veilBreathe 0.42s ease-in-out infinite alternate;
+}
+@keyframes veilBreathe {
+  from { opacity: 0.25; }
+}
+@keyframes veilFlicker {
+  from { opacity: 0.68; transform: scale(1.03); }
+}
+
 /* HUD */
 .hud-layer {
   position: fixed;
@@ -327,19 +393,65 @@ body {
   background: var(--taxi-yellow);
 }
 
+/* A power's picture, cut out of one big sheet (src/ui/PowerPicture.ts) */
+.power-picture {
+  display: block;
+  aspect-ratio: 1;
+}
+.power-picture.emoji {
+  display: grid;
+  place-items: center;
+}
+.rarity-common { --tint: #90a4ae; --glow: rgba(144, 164, 174, 0.55); }
+.rarity-uncommon { --tint: #2ecc71; --glow: rgba(46, 204, 113, 0.5); }
+.rarity-rare { --tint: #29b6f6; --glow: rgba(41, 182, 246, 0.6); }
+.rarity-legendary { --tint: #ffd600; --glow: rgba(255, 196, 0, 0.62); }
+.rarity-cursed { --tint: #ff1744; --glow: rgba(255, 23, 68, 0.55); }
+
 .hud-owned-powers {
+  --chip: 38px;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 5px;
   max-width: 260px;
 }
+.hud-owned-powers.many {
+  --chip: 30px;
+  gap: 4px;
+}
 .hud-power-chip {
-  background: var(--panel-bg);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 6px;
-  padding: 2px 6px;
-  font-size: 13px;
+  position: relative;
+  width: var(--chip);
+  height: var(--chip);
+  border: 1.5px solid var(--tint);
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 60%, var(--glow), transparent 75%), rgba(14, 18, 25, 0.84);
+}
+.hud-power-chip .power-picture {
+  height: 100%;
+}
+.hud-power-chip i {
+  position: absolute;
+  right: -4px;
+  padding: 0 4px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 13px;
+  white-space: nowrap;
+}
+.hud-power-chip .stacks {
+  top: -4px;
+  background: var(--tint);
+  color: #10141b;
+}
+.hud-power-chip .badge {
+  bottom: -4px;
+  background: #0b0f15;
+  color: #fff;
+  box-shadow: 0 0 0 1px var(--tint);
 }
 
 /* Top Left: Fare Panel */
@@ -576,52 +688,75 @@ body {
 .hud-ability-slot {
   width: 78px;
   height: 68px;
-  background: var(--panel-bg);
   border: 2px solid rgba(255, 255, 255, 0.25);
   border-radius: 10px;
+}
+
+/* An ability's picture (src/ui/hud/AbilityFace.ts), in the HUD and on the touch buttons */
+.ability {
   position: relative;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+  display: grid;
+  place-items: center;
+  background: var(--panel-bg);
 }
-.hud-ability-slot.ready {
+.ability[data-state='ready'] {
   border-color: var(--taxi-yellow);
+  background: radial-gradient(circle at 50% 45%, var(--glow), transparent 78%), var(--panel-bg);
 }
-.hud-ability-slot.active {
+.ability[data-state='running'] {
   border-color: var(--accent-cyan);
+  background: radial-gradient(circle at 50% 45%, rgba(0, 229, 255, 0.55), transparent 80%), var(--panel-bg);
   box-shadow: 0 0 16px rgba(0, 229, 255, 0.7);
 }
-.hud-ability-cd-fill {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: rgba(0, 0, 0, 0.65);
-  pointer-events: none;
+.ability .power-picture {
+  height: 100%;
 }
-.hud-ability-key {
+.ability .power-picture.emoji {
+  font-size: 28px;
+}
+.ability[data-state='waiting'] .power-picture {
+  filter: grayscale(0.85) brightness(0.7);
+}
+/* Runs down like a clock hand while the ability recharges */
+.ability-clock {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(from 0deg, rgba(6, 9, 14, 0.66) var(--wait, 0%), transparent 0);
+  transform: scaleX(-1);
+}
+.ability-key {
   position: absolute;
   top: 3px;
   left: 5px;
   font-size: 10px;
   font-weight: 800;
   color: var(--taxi-yellow);
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
 }
-.hud-ability-icon {
-  font-size: 24px;
-  z-index: 1;
+.ability-key i {
+  font-style: normal;
 }
-.hud-ability-name {
+.ability-name {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 7px 3px 2px;
   font-size: 9px;
-  color: var(--text-muted);
-  z-index: 1;
-  max-width: 72px;
+  text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+  background: linear-gradient(transparent, rgba(8, 11, 17, 0.82) 55%);
+}
+.ability[data-state='empty'] .ability-name {
+  color: var(--text-muted);
+  background: none;
+}
+.ability[data-state='waiting'] .ability-name,
+.ability[data-state='running'] .ability-name {
+  font-size: 13px;
+  font-weight: 900;
 }
 
 .hud-speedo-card {
@@ -935,7 +1070,17 @@ body {
   transform: none;
 }
 
-/* Draft Cards */
+/* Panels with power cards: the draft and the shop */
+.cards-panel h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1.2;
+  color: var(--taxi-yellow);
+}
+.cards-panel.wide {
+  max-width: 1190px;
+}
 .draft-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -946,41 +1091,144 @@ body {
 .power-card {
   background: #1b2230;
   color: var(--text-main);
-  border: 3px solid #607d8b;
+  border: 3px solid var(--tint, #607d8b);
   border-radius: 14px;
-  padding: 16px 14px;
+  padding: 0 14px 14px;
   text-align: left;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   transition: transform 0.14s, box-shadow 0.14s, border-color 0.14s;
   position: relative;
 }
 .power-card:hover,
 .power-card.focused {
   transform: translateY(-6px) scale(1.02);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65), 0 0 18px rgba(255, 204, 0, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65), 0 0 22px var(--glow);
   outline: 2px solid #fff;
 }
-.power-card.rarity-common { border-color: #90a4ae; }
-.power-card.rarity-uncommon { border-color: #2ecc71; }
-.power-card.rarity-rare { border-color: #29b6f6; }
-.power-card.rarity-legendary { border-color: #ffd600; background: linear-gradient(180deg, #2d2614, #1a1812); }
-.power-card.rarity-cursed { border-color: #ff1744; background: linear-gradient(180deg, #2b1218, #160d10); }
+.power-card:disabled {
+  filter: saturate(0.35) brightness(0.72);
+  cursor: not-allowed;
+  transform: none;
+}
+.power-card.rarity-legendary { background: linear-gradient(180deg, #2d2614, #1a1812); }
+.power-card.rarity-cursed { background: linear-gradient(180deg, #2b1218, #160d10); }
+
+.power-card-art {
+  position: relative;
+  height: clamp(96px, 20vh, 164px);
+  margin: 0 -14px 3px;
+  border-radius: 11px 11px 0 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse 58% 74% at 50% 56%, var(--glow), transparent), linear-gradient(180deg, #111826, #222c3f);
+}
+/* Rays behind the good and the evil ones */
+.rarity-legendary > .power-card-art::before,
+.rarity-cursed > .power-card-art::before {
+  content: '';
+  position: absolute;
+  inset: -60%;
+  background: repeating-conic-gradient(var(--glow) 0deg 9deg, transparent 9deg 24deg);
+  mask-image: radial-gradient(circle, black 12%, transparent 52%);
+  -webkit-mask-image: radial-gradient(circle, black 12%, transparent 52%);
+  animation: cardRays 40s linear infinite;
+}
+@keyframes cardRays {
+  to { transform: rotate(360deg); }
+}
+.power-card-art .power-picture {
+  position: relative;
+  height: 100%;
+  margin: 0 auto;
+  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.45));
+  transition: transform 0.22s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.power-card-art .power-picture.emoji {
+  font-size: 64px;
+}
+.power-card:not(:disabled):hover .power-picture,
+.power-card.focused .power-picture {
+  transform: scale(1.13) rotate(-3deg);
+}
+.power-card-stacks {
+  position: absolute;
+  left: 11px;
+  bottom: 8px;
+  display: flex;
+  gap: 4px;
+}
+.power-card-stacks i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--tint);
+  background: rgba(10, 14, 20, 0.6);
+}
+.power-card-stacks .owned {
+  background: var(--tint);
+}
+.power-card-stacks .next {
+  border-color: #fff;
+  animation: nextStack 1s ease-in-out infinite alternate;
+}
+@keyframes nextStack {
+  to { background: #fff; }
+}
+
+/* Dealt one after another */
+.draft-grid.deal .power-card {
+  animation: dealCard 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+  animation-delay: calc(var(--deal, 0) * 80ms);
+}
+@keyframes dealCard {
+  from {
+    opacity: 0;
+    transform: translateY(60px) rotate(-5deg) scale(0.86);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draft-grid.deal .power-card,
+  .power-card-art::before,
+  .power-card-stacks .next {
+    animation: none !important;
+  }
+}
 
 .power-card-key {
   position: absolute;
   top: 8px;
-  right: 10px;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.14);
+  right: 9px;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(8, 11, 17, 0.72);
 }
-.power-card-icon {
-  font-size: 36px;
+/* The shop has more to show, so its cards are lower */
+.shop-offers {
+  margin: 10px 0;
+}
+.shop-offers .power-card-art {
+  height: clamp(80px, 16vh, 140px);
+}
+.power-card-price {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  padding: 1px 9px 2px;
+  border-radius: 7px;
+  background: rgba(8, 11, 17, 0.78);
+  font-family: var(--font-display);
+  font-size: 21px;
+  color: #00e676;
+}
+.power-card-price.raised {
+  color: #ff9100;
+}
+.power-card-price.sold {
+  color: #888;
 }
 .power-card-name {
   font-family: var(--font-display);
@@ -992,7 +1240,7 @@ body {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 1px;
-  opacity: 0.85;
+  color: var(--tint);
 }
 .power-card-desc {
   font-size: 13px;
@@ -1022,11 +1270,46 @@ body {
   color: #cfd8dc;
 }
 .stat-preview {
-  font-size: 11px;
+  font-size: 11.5px;
+  line-height: 1.5;
   color: var(--accent-cyan);
   background: rgba(0, 229, 255, 0.08);
   border-radius: 6px;
   padding: 4px 7px;
+}
+
+.power-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.power-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 10px 1px 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  font-weight: 700;
+}
+.power-pill .power-picture {
+  width: 28px;
+}
+.slot-swap-new .power-picture {
+  width: 150px;
+  margin: -6px auto 2px;
+  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.45));
+}
+.slot-swap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.slot-swap .power-picture {
+  width: 44px;
+  margin: -8px 0;
 }
 
 /* Shop Layout */
@@ -1431,15 +1714,28 @@ body {
 }
 
 .touch-btn-power {
-  width: 38px;
-  height: 34px;
-  font-size: 12px;
+  width: 46px;
+  height: 40px;
   border-color: rgba(255, 204, 0, 0.45);
+}
+.touch-btn-power .ability-key {
+  top: 0;
+  left: 3px;
+}
+.touch-btn-power .ability-key i,
+.touch-btn-power[data-state='empty'] .ability-name,
+.touch-btn-power[data-state='ready'] .ability-name {
+  display: none;
+}
+.touch-btn-power[data-state='empty'] .ability-key {
+  position: static;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .touch-btn-nitro {
   width: 42px;
-  height: 34px;
+  height: 40px;
   font-size: 15px;
   border-color: rgba(0, 229, 255, 0.65);
   background: rgba(0, 150, 190, 0.32);
@@ -1447,7 +1743,7 @@ body {
 
 .touch-btn-drift {
   width: 54px;
-  height: 34px;
+  height: 40px;
   font-size: 11px;
   border-color: rgba(255, 171, 0, 0.65);
   background: rgba(255, 145, 0, 0.28);
@@ -1564,6 +1860,26 @@ body {
     font-size: 9px;
     margin-top: 2px;
   }
+  .hud-owned-powers {
+    --chip: 27px;
+    gap: 4px;
+    max-width: 218px;
+  }
+  .hud-owned-powers.many {
+    --chip: 22px;
+    gap: 3px;
+    max-width: 225px;
+  }
+  .hud-power-chip {
+    border-width: 1px;
+    border-radius: 6px;
+  }
+  .hud-power-chip i {
+    right: -3px;
+    padding: 0 2px;
+    font-size: 8px;
+    line-height: 10px;
+  }
   .hud-combo-badge {
     font-size: 9px;
     padding: 1px 6px;
@@ -1614,6 +1930,83 @@ body {
     font-size: 8px;
   }
   .hud-abilities-row {
+    display: none;
+  }
+}
+
+/* A phone held sideways: the cards of a draft fit without scrolling */
+@media (max-height: 480px) {
+  .screen-overlay:has(> .cards-panel) {
+    padding: 8px;
+  }
+  .cards-panel {
+    padding: 8px 14px 10px;
+    border-width: 2px;
+  }
+  .cards-panel h2 {
+    font-size: 21px;
+  }
+  .cards-panel .raxi-checker {
+    height: 6px;
+    margin: 3px 0 5px;
+  }
+  .cards-panel .screen-subtitle {
+    margin: 0;
+    font-size: 11px;
+  }
+  .cards-panel .draft-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+    margin: 6px 0;
+  }
+  .cards-panel .power-card {
+    padding: 0 9px 8px;
+    border-width: 2px;
+    border-radius: 11px;
+    gap: 3px;
+  }
+  .cards-panel .power-card-art {
+    height: 26vh;
+    margin: 0 -9px 2px;
+    border-radius: 9px 9px 0 0;
+  }
+  .cards-panel .power-card-rarity {
+    font-size: 9px;
+  }
+  .cards-panel .power-card-name {
+    font-size: 15px;
+  }
+  .cards-panel .power-card-desc {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .cards-panel .power-card-curse {
+    padding: 3px 6px;
+    font-size: 10.5px;
+  }
+  .cards-panel .stat-preview {
+    padding: 2px 6px;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  .cards-panel .tag-pill {
+    padding: 1px 6px;
+    font-size: 8.5px;
+  }
+  .cards-panel .btn-row {
+    margin-top: 8px;
+  }
+  .cards-panel .raxi-btn {
+    padding: 6px 14px;
+    font-size: 14px;
+  }
+  .cards-panel .slot-swap-new .power-picture {
+    width: 110px;
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  .power-card-key,
+  .keys-hint {
     display: none;
   }
 }

@@ -6,17 +6,22 @@ export type StatKey =
   | 'car.steer'
   | 'car.mass'
   | 'car.boostForce'
+  | 'car.brake'
+  | 'car.airGravity'
   | 'car.damageTaken'
+  | 'car.damageSlowdown'
   | 'timer.pickupMult'
   | 'timer.deliveryMult'
   | 'timer.drainRate'
   | 'score.cashMult'
   | 'score.tipMult'
   | 'style.mult'
+  | 'style.driftMult'
   | 'safety.penaltyMult'
   | 'passenger.patienceMult'
   | 'pickup.maxSpeed'
   | 'pickup.radius'
+  | 'dropoff.radius'
   | 'draft.choices'
   | 'draft.rerolls'
   | 'ability.cooldownMult'
@@ -40,17 +45,22 @@ export const DEFAULT_BASE_STATS: Record<StatKey, number> = {
   'car.steer': 1.0,
   'car.mass': 1200,
   'car.boostForce': 1.4,
+  'car.brake': 1.0,
+  'car.airGravity': 1.0, // pull while all four wheels are off the ground
   'car.damageTaken': 1.0,
+  'car.damageSlowdown': 1.0, // share of a damaged car's power loss that is felt
   'timer.pickupMult': 1.0,
   'timer.deliveryMult': 1.0,
   'timer.drainRate': 1.0,
   'score.cashMult': 1.0,
   'score.tipMult': 1.0,
   'style.mult': 1.0,
+  'style.driftMult': 1.0,
   'safety.penaltyMult': 1.0,
   'passenger.patienceMult': 1.0,
   'pickup.maxSpeed': 3.0,
   'pickup.radius': 6.0,
+  'dropoff.radius': 8.0,
   'draft.choices': 3,
   'draft.rerolls': 1,
   'ability.cooldownMult': 1.0,
@@ -66,17 +76,22 @@ const STAT_MIN_CLAMP: Partial<Record<StatKey, number>> = {
   'car.handbrakeGrip': 0.08,
   'car.steer': 0.3,
   'car.mass': 400,
+  'car.brake': 0.4,
+  'car.airGravity': 0.2,
   'car.damageTaken': 0.05,
+  'car.damageSlowdown': 0,
   'timer.pickupMult': 0.2,
   'timer.deliveryMult': 0.2,
   'timer.drainRate': 0.1,
   'score.cashMult': 0.1,
   'score.tipMult': 0.1,
   'style.mult': 0.1,
+  'style.driftMult': 0.1,
   'safety.penaltyMult': 0.05,
   'passenger.patienceMult': 0.2,
   'pickup.maxSpeed': 2.0,
   'pickup.radius': 3.0,
+  'dropoff.radius': 3.0,
   'draft.choices': 1,
   'draft.rerolls': 0,
   'ability.cooldownMult': 0.2,

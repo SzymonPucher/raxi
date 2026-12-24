@@ -341,7 +341,13 @@ export class Casualties {
   }
 
   /** How far a lying part is from a wheel at (x, z), seen from above; `nearest` is where. */
-  private partNear(limp: LimpBody, part: number, x: number, z: number): { away: number; radius: number } {
+  private partNear(
+    limp: LimpBody,
+    part: number,
+    x: number,
+    z: number,
+    halfTyre = HALF_TYRE
+  ): { away: number; radius: number } {
     const { core } = limp.figure.parts[part];
     limp.toWorld(part, core.from, from);
     limp.toWorld(part, core.to, to);
@@ -351,7 +357,7 @@ export class Casualties {
     nearest.lerpVectors(from, to, t);
     const radius = core.radius * limp.scale;
     const lying = nearest.y - this.groundAt(nearest.x, nearest.z) < LYING;
-    return { away: lying ? Math.max(0, Math.hypot(nearest.x - x, nearest.z - z) - HALF_TYRE) : Infinity, radius };
+    return { away: lying ? Math.max(0, Math.hypot(nearest.x - x, nearest.z - z) - halfTyre) : Infinity, radius };
   }
 
   /** Wheels hold down what they roll over, and crush it. */
@@ -359,10 +365,10 @@ export class Casualties {
     if (vehicle.isGhost || vehicle.speed < 0.5) return;
     const { limp, crushed } = casualty;
     for (const wheel of vehicle.wheels) {
-      const { x, z } = wheel.contactPoint;
+      const { x, z, halfWidth } = vehicle.tyrePrint(wheel);
       if (!wheel.grounded || Math.hypot(limp.now[0] - x, limp.now[2] - z) > 1.7) continue;
       for (let i = 0; i < COUNT; i++) {
-        const { away, radius } = this.partNear(limp, i, x, z);
+        const { away, radius } = this.partNear(limp, i, x, z, halfWidth);
         if (away > radius + 0.05) continue;
         casualty.untouched = 0;
         const body = doll.bodies[i];

@@ -4,12 +4,14 @@ import { VehicleConfig } from '../core/config/vehicle';
 import { InputState } from '../input/Actions';
 import {
   CG,
+  PLAYER_ABOVE_TRAFFIC_FILTER,
   PLAYER_GHOST_FILTER,
   PLAYER_NORMAL_FILTER,
   WORLD_WHEEL_RAY_FILTER,
   makeCollisionGroups,
 } from '../physics/collisionGroups';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
+import { Footprint } from '../traffic/footprint';
 import { HeightMap } from '../world/HeightMap';
 import { DriftDetector, DriftEventsOut } from './DriftDetector';
 import { VehicleStats } from './VehicleStats';
@@ -32,6 +34,12 @@ export interface WheelRuntime {
 export type BlinkerSide = 'off' | 'left' | 'right';
 
 export const TURN_AROUND_MAX_SPEED_KMH = 10;
+
+/** Seconds a barrel roll takes. */
+export const BARREL_ROLL_TIME = 0.7;
+
+/** Fastest a ramp throws the car up, about as fast as the Hydraulics do. */
+const MAX_RAMP_LIFT = 11;
 
 /** Returns true when speed (m/s) is strictly below 10 km/h so instant 180° turnaround is allowed. */
 export function canTurnAround180(speedMs: number): boolean {
@@ -88,6 +96,11 @@ function chassisInertia(cfg: VehicleConfig, mass: number): { x: number; y: numbe
   return { x: (mass * (h2 + l2)) / 12, y: (mass * (w2 + l2)) / 12, z: (mass * (w2 + h2)) / 12 };
 }
 
+/** The taxi on monster wheels: how far its body rises, how far out the wheels stand and what they measure, in metres. */
+export const MONSTER = { lift: 0.98, wheelX: 1.07, wheelRadius: 0.78, halfTyre: 0.3 };
+/** Half the width of an ordinary tyre's print. */
+const HALF_TYRE = 0.09;
+
 /**
  * Custom raycast-wheel arcade vehicle controller (§5).
  * Local coordinate convention: +Z = back, -Z = forward, +X = right, +Y = up.
@@ -121,8 +134,16 @@ export class ArcadeVehicle {
   public driftExitBoostTimer = 0;
   public isBoosting = false;
   public isGhost = false;
+  /** On giant wheels: rolls over cars instead of into them */
+  public isMonster = false;
+  /** How much higher than usual the body stands on longer springs or rams, in metres */
+  public stance = 0;
+  /** Direction of the barrel roll (1 = right) and how far it has got (0..1); 0 = not rolling */
+  public rollDirection = 0;
+  public rollProgress = 0;
   public hasRollCage = false;
   public hasBulldozer = false;
+  public hasPaddedBumper = false;
   /** How far the wheels are lifted at a place by what lies on the ground there. */
   public liftAt: (x: number, z: number) => number = () => 0;
 
@@ -227,8 +248,113 @@ export class ArcadeVehicle {
   setGhost(ghost: boolean): void {
     if (this.isGhost === ghost) return;
     this.isGhost = ghost;
-    const filter = ghost ? PLAYER_GHOST_FILTER : PLAYER_NORMAL_FILTER;
+    this.syncCollisions();
+  }
+
+  setMonster(monster: boolean): void {
+    if (this.isMonster === monster) return;
+    this.isMonster = monster;
+    this.syncCollisions();
+  }
+
+  /** How much higher than usual the body stands above the road, in metres. */
+  get bodyLift(): number {
+    return this.stance + (this.isMonster ? MONSTER.lift : 0);
+  }
+
+  /** What a tyre covers of the road as the player sees it: its middle, and half its width in metres. */
+  tyrePrint({ contactPoint: { x, z }, localMount }: WheelRuntime): { x: number; z: number; halfWidth: number } {
+    if (!this.isMonster) return { x, z, halfWidth: HALF_TYRE };
+    const out = Math.sign(localMount.x) * MONSTER.wheelX - localMount.x;
+    return { x: x + this.rightDir.x * out, z: z + this.rightDir.z * out, halfWidth: MONSTER.halfTyre };
+  }
+
+  /** Out of reach of other cars, but still solid to walls and lamp posts. */
+  get isAboveTraffic(): boolean {
+    return this.isMonster || this.rollDirection !== 0;
+  }
+
+  private syncCollisions(): void {
+    const filter = this.isGhost
+      ? PLAYER_GHOST_FILTER
+      : this.isAboveTraffic
+        ? PLAYER_ABOVE_TRAFFIC_FILTER
+        : PLAYER_NORMAL_FILTER;
     this.collider.setCollisionGroups(makeCollisionGroups(CG.PLAYER, filter));
+  }
+
+  /** Throws the car sideways (1 = right, -1 = left) with a full turn around its long axis. */
+  barrelRoll(direction: number): void {
+    const v = this.body.linvel();
+    const across = 9.5 * direction;
+    this.hopGraceTimer = 0.25;
+    this.body.setLinvel(
+      { x: v.x + this.rightDir.x * across, y: Math.max(v.y, 4.6), z: v.z + this.rightDir.z * across },
+      true
+    );
+    this.rollDirection = direction;
+    this.rollProgress = 0;
+    this.syncCollisions();
+  }
+
+  private tickBarrelRoll(dt: number): void {
+    if (this.rollDirection === 0) return;
+    this.rollProgress += dt / BARREL_ROLL_TIME;
+    if (this.rollProgress < 1) return;
+    this.rollDirection = 0;
+    this.rollProgress = 0;
+    this.syncCollisions();
+  }
+
+  cancelStunts(): void {
+    this.rollDirection = 0;
+    this.rollProgress = 0;
+    this.isMonster = false;
+    this.isGhost = false;
+    this.syncCollisions();
+  }
+
+  /**
+   * Throws the car back from what it has just hit: the wall took away part of its velocity, and
+   * the bumper gives most of that back in the other direction.
+   */
+  bounceOff(): void {
+    const v = this.body.linvel();
+    const back = 0.75;
+    const x = v.x + (v.x - this.preStepVel.x) * back;
+    const z = v.z + (v.z - this.preStepVel.z) * back;
+    this.body.setLinvel({ x, y: Math.max(v.y, 1.5), z }, true);
+    this.syncFromBody();
+  }
+
+  /** Drives on after a hit, straight ahead and with this share of the speed it had before. */
+  driveOn(share: number): void {
+    const { x, z } = this.preStepVel;
+    this.body.setLinvel({ x: x * share, y: this.body.linvel().y, z: z * share }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.syncFromBody();
+  }
+
+  /** Puts the car somewhere else, facing along (dirX, dirZ), without losing speed. */
+  teleport(x: number, y: number, z: number, dirX: number, dirZ: number): void {
+    const speed = Math.max(12, Math.hypot(this.velocity.x, this.velocity.z));
+    this.setPositionAndYaw(x, y, z, Math.atan2(-dirX, -dirZ));
+    this.body.setLinvel({ x: dirX * speed, y: 0, z: dirZ * speed }, true);
+    this.syncFromBody();
+  }
+
+  /** The ground the car covers. `grow` widens it for giant wheels and close calls. */
+  footprint(grow = 0): Footprint {
+    const cfg = this.vehicleStats.config;
+    const len = Math.max(0.001, Math.hypot(this.forwardDir.x, this.forwardDir.z));
+    return {
+      x: this.currPosition.x,
+      z: this.currPosition.z,
+      dirX: this.forwardDir.x / len,
+      dirZ: this.forwardDir.z / len,
+      halfWidth: cfg.chassisWidth * 0.5 + grow,
+      halfLength: cfg.chassisLength * 0.5 + grow,
+    };
   }
 
   /** Keeps the car from rolling downhill until the player first drives off or something pushes it. */
@@ -309,6 +435,32 @@ export class ArcadeVehicle {
     const vel = this.body.linvel();
     this.hopGraceTimer = 0.25;
     this.body.setLinvel({ x: vel.x, y: Math.max(vel.y, vy), z: vel.z }, true);
+  }
+
+  /**
+   * Keeps the car on a slope that is `rear` and `front` metres high under its axles at the end of
+   * the step. The springs alone are too slow for a steep ramp: at speed the car would drive
+   * straight through it.
+   */
+  climb(rear: number, front: number, dt: number): void {
+    const cfg = this.vehicleStats.config;
+    const sag = (cfg.mass * 9.81) / this.wheels.length / cfg.suspensionStiffness;
+    const rideHeight = cfg.suspensionRestLength + cfg.wheelRadius - cfg.wheelMountY - sag;
+    const below = (rear + front) * 0.5 + rideHeight - this.currPosition.y;
+    // Flies over it, or comes from the side and drives underneath
+    if (below < -0.3 || below > 0.8) return;
+    const slope = (front - rear) / (cfg.wheelBaseHalfZ * 2);
+    // Takes a third of what is missing with every step, so that the car does not jerk
+    const catchUp = 0.33 / dt;
+    const v = this.body.linvel();
+    const lift = slope * this.velocity.dot(this.forwardDir) + below * catchUp;
+    this.body.setLinvel({ x: v.x, y: Math.max(v.y, Math.min(lift, MAX_RAMP_LIFT)), z: v.z }, true);
+
+    const spin = this.body.angvel();
+    const noseUp = (Math.atan(slope) - Math.asin(this.forwardDir.y)) * catchUp;
+    _omega.set(spin.x, spin.y, spin.z);
+    _omega.addScaledVector(this.rightDir, noseUp - _omega.dot(this.rightDir));
+    this.body.setAngvel({ x: _omega.x, y: _omega.y, z: _omega.z }, true);
   }
 
   get mass(): number {
@@ -467,6 +619,7 @@ export class ArcadeVehicle {
 
     // Blinker auto-cancel timer
     if (this.hopGraceTimer > 0) this.hopGraceTimer = Math.max(0, this.hopGraceTimer - dt);
+    this.tickBarrelRoll(dt);
     if (this.blinker !== 'off') {
       this.blinkerOnTime += dt;
       if (this.blinkerOnTime >= BALANCE.ruleBlinkerAutoCancelTime) {
@@ -859,7 +1012,7 @@ export class ArcadeVehicle {
       this.body.applyImpulse({ x: 0, y: -downforce * dt, z: 0 }, true);
     } else {
       // Airborne: extra gravity (x1.6) + air pitch/yaw control (§5.1)
-      const extraGravity = (cfg.airGravityMult - 1) * 9.81 * eff.mass;
+      const extraGravity = (eff.airGravityMult - 1) * 9.81 * eff.mass;
       this.body.applyImpulse({ x: 0, y: -extraGravity * dt, z: 0 }, true);
 
       if (options.allowControl) {

@@ -71,6 +71,8 @@ raxi/
 │  │  ├─ ArcadeVehicle.ts     # raycast-wheel arcade car controller
 │  │  ├─ VehicleStats.ts      # base stats + modifier stack -> final stats
 │  │  ├─ VehicleVisual.ts     # mesh, wheel spin/steer, body roll, lights
+│  │  ├─ PowerModels.ts       # loads powers.glb and its four materials
+│  │  ├─ parts/               # what the powers bolt onto the taxi: where it goes and how it moves
 │  │  └─ DriftDetector.ts     # slip angle, airtime, two-wheel, spins
 │  ├─ camera/ChaseCamera.ts
 │  ├─ world/
@@ -106,18 +108,21 @@ raxi/
 │  │  └─ Pricing.ts           # pure price functions
 │  ├─ powers/
 │  │  ├─ PowerTypes.ts        # PowerDef, rarity, tags, hooks
-│  │  ├─ powers/              # one file per category: stats.ts, triggers.ts, actives.ts, cursed.ts
+│  │  ├─ powers/              # one file per category: stats.ts, triggers.ts, gear.ts, actives.ts, cursed.ts
+│  │  ├─ world/               # what powers do in the street: coins, gates, convoy, ice, bowling ball
 │  │  ├─ PowerRegistry.ts
-│  │  ├─ PowerManager.ts      # owned powers, stacks, hook dispatch, active slots
+│  │  ├─ PowerManager.ts      # owned powers, stacks, hook dispatch, active slots, counters
 │  │  ├─ StatSystem.ts        # StatKey -> (base + Σadd) × Π(mul)
+│  │  ├─ PowerOdds.ts         # rarity, synergy and stack weights, shared by draft, shop and Mystery Crate
 │  │  └─ Draft.ts             # weighted card offering
 │  ├─ ui/
 │  │  ├─ UIManager.ts
-│  │  ├─ screens/             # MainMenu, Pause, Draft, Shop, ShiftOver, Settings, HowToPlay
-│  │  ├─ hud/                 # Timer, Score, FarePanel, NavArrow, Minimap, Speedo, Popups, Abilities
+│  │  ├─ PowerPicture.ts      # a power's picture from the card sheet
+│  │  ├─ screens/             # MainMenu, Pause, Draft, Shop, ShiftOver, Settings, HowToPlay, PowerCard
+│  │  ├─ hud/                 # Timer, Score, FarePanel, NavArrow, Minimap, Speedo, Popups, Abilities, Veils
 │  │  └─ styles.css
 │  ├─ audio/AudioManager.ts, EngineSound.ts
-│  ├─ fx/                     # tire smoke, sparks, skid marks, speed lines, camera shake
+│  ├─ fx/                     # tire smoke, sparks, flames, lightning, waves, portals, skid marks, camera shake
 │  ├─ save/Storage.ts         # localStorage: highscores, settings
 │  └─ debug/                  # debug panel, physics debug draw, cheats
 └─ tests/                     # vitest specs for Scoring, StatSystem, Draft, RoadGraph, Rng
@@ -504,6 +509,9 @@ interface PowerDef {
   icon: string;                 // emoji or atlas key for MVP
   minTier?: number;             // can't appear before this tier
   statMods?: StatMod[];         // { stat: StatKey, add?: number, mul?: number } per stack
+  liveMods?(sense, stacks, counter): StatMod[] | null;    // bonuses that come and go with the situation
+  badge?(counter): string | null;                         // text of the power's counter on the HUD
+  softenCrash?(ctx, crash, stacks): CrashRelief | null;   // take the sting out of a crash
   curse?: {                     // cursed powers only: the DOWNSIDE, kept separate from the upside
     description: string;
     statMods?: StatMod[];
@@ -512,20 +520,20 @@ interface PowerDef {
   hooks?: Partial<{ [E in keyof GameEvents]: (ctx: PowerCtx, ev: GameEvents[E], stacks: number) => void }>;
   active?: {                    // occupies an ability slot (max 2)
     cooldown: number; duration: number;
-    onActivate(ctx: PowerCtx): void;
+    onActivate(ctx: PowerCtx): void | false;   // false: nothing to use it on, stays ready
     onTick?(ctx: PowerCtx, dt: number): void;
     onEnd?(ctx: PowerCtx): void;
   };
 }
 ```
 - `StatSystem`: `final = (base + Σadd) × Π(1 + mul)`. Recompute when powers change. Every system reads stats from here (vehicle, timer, scoring, spawner, draft).
-- `PowerCtx` exposes a safe API: `addTime(s)`, `addCash(n)` (wallet + score), `repairCar(pct)`, `addStyle(n)`, `showPopup(text)`, `pushTrafficAround(radius, force)`, `setGhost(bool)`, `setTimeScale(x)`, `vehicle`, `shift`, `rng`.
+- `PowerCtx` exposes a safe API: `addTime(s)`, `addCash(n)` (wallet + score), `repairCar(pct)`, `addStyle(n)`, `showPopup(text)`, `pushTrafficAround(radius, force)`, `setGhost(bool)`, `setTimeScale(x)`, `counter(key)`, `playSound(name)`, `rng`. `sense` tells a power how the taxi is being driven, and `world` lets it act on the street (`layCoins(n)`, `freezeTraffic(radius, s)`, `wormhole(m)`).
 - `StatKey` (initial set): `car.topSpeed, car.accel, car.grip, car.handbrakeGrip, car.steer, car.mass, car.boostForce, timer.pickupMult, timer.deliveryMult, timer.drainRate, score.cashMult, score.tipMult, style.mult, safety.penaltyMult, passenger.patienceMult, pickup.maxSpeed, pickup.radius, draft.choices, draft.rerolls, ability.cooldownMult, traffic.density, car.damageTaken, shop.priceMult, shop.repairMult`.
 
 ### 10.2 Draft rules (`Draft.ts`)
 - Triggered after deliveries 3, 6, 9… The game is paused and the HUD hidden. Show 3 cards with rarity frames, tags, a description and the current stack count if already owned.
 - Rarity weights by tier: Common 60 / Uncommon 28 / Rare 10 / Legendary 2. Shift +3% from Common toward higher rarities per tier.
-- **Synergy weighting:** cards sharing a tag with owned powers get ×1.5 weight. Never offer two copies of the same card in one draft or a maxed-out card.
+- **Synergy weighting:** cards sharing a tag with owned powers get ×1.5 weight. Another stack of an owned power gets ×2 on top, so that builds don't drown in a pool of 90. Never offer two copies of the same card in one draft or a maxed-out card.
 - **Guarantee:** the first draft of a shift always includes at least one **active** ability.
 - Options: **Reroll** (1 free per shift, more from powers) and **Skip** (+10 s timer instead).
 - Cursed cards appear as an occasional 4th "Devil's Deal" card from tier 2: high power with a real downside.
@@ -587,8 +595,89 @@ interface PowerDef {
 | 31 | Daredevil License | Style ×2, style weight +0.3 for all passengers | Safety rating is always 0 |
 | 32 | Lone Wolf | Time bonuses +30% | No minimap for the rest of the shift |
 
-### 10.4 Extensibility
-Adding a power = adding one `PowerDef` object to a file in `src/powers/powers/`. The registry auto-collects it. Cursed powers must define upside and `curse` separately so that Cleanse works. Add a `?debug` cheat command `give <powerId>` for testing.
+### 10.4 More powers (#35–90)
+
+**Common**
+| # | Name | Effect | Tags |
+|---|---|---|---|
+| 35 | Barn Door Spoiler | +7% steering, and up to +15% grip the faster you go (stack 3) | handling |
+| 36 | Piggy Bank | Every delivery pays 5% interest on your wallet, up to $15 (stack 3) | cash |
+| 37 | Duct Tape | Damage slows you down 50% less, and every delivery tapes 3% back together (stack 2) | safety |
+| 38 | Foam Finger | Points at your next stop. Pick up and drop off from 3 m further away (stack 2) | time |
+| 39 | Jump Leads | Ability cooldowns −12% (stack 3) | speed, chaos |
+| 40 | Rainbow Tires | Drifting earns +40% style, in every color (stack 2) | style |
+| 41 | Rooftop Billboard | Ads pay $1 for every 80 m you drive (stack 3) | cash |
+| 42 | Coin Trail | Every pickup lays 10 coins along your route, $1 each. Get them all for +3 s (stack 3, +5 coins) | cash, time |
+| 43 | CB Radio | Truckers clear the road for you: 20% less traffic (stack 2) | safety |
+| 44 | Drag Chute | Braking above 60 km/h is 90% stronger. The parachute helps | handling |
+
+**Uncommon**
+| # | Name | Effect | Tags |
+|---|---|---|---|
+| 45 | Bubble Wrap | The first crash after every pickup pops the wrap instead of hurting you | safety |
+| 46 | Dashcam Channel | Near misses pay $2, and $1 more for each one within 6 s of the last (up to $8) | cash, style |
+| 47 | Flint Tires | Hold a drift to strike blue, orange, then purple sparks. Let go for a 0.6, 1.2 or 2 s boost | speed, style |
+| 48 | Windsock | Tuck in behind a car for 1.2 s, then slingshot past it with a 1.5 s boost | speed |
+| 49 | Last Orders Bell | Under 20 s on the clock: +20% top speed, +30% acceleration and +50% cash | time, speed, cash |
+| 50 | Storm Umbrella | Rain, rush hour and road works pay +60% cash, and rain is no longer slippery (from tier 2) | cash, handling |
+| 51 | Crash Test Dummy | Every crash pays $4 of insurance, up to 6 claims per ride | cash, chaos |
+| 52 | Holiday Luggage | Rides over 1.2 km: +5 s when you pick them up and +50% cash when you deliver | cash, time |
+| 53 | Five-Star Rating | Each A or S grade in a row adds a star worth +8% cash, up to five. Anything less starts over | cash, safety |
+| 54 | Wrong-Way License | The oncoming lane is yours: +15% top speed and $1 a second while you are in it | speed, chaos, cash |
+| 55 | Fuzzy Dice | Every draft comes with a free reroll | — |
+| 56 | Wind-Up Key | The shift clock runs 7% slower (stack 3) | time |
+| 57 | Bison Horns | Ram cars at 70 km/h or more: no damage, no penalty, +$3, and your combo lives on | chaos, cash |
+| 58 | Hamster Drive | Above 60 km/h the hamster speeds up: +2% speed every second, up to +24%. A crash stops the wheel | speed |
+| 59 | Garden Gnome | Fixes 1% of the car every 2.5 s, unless you crashed in the last 8 s | safety |
+| 60 | Pinball Bumpers | Walls bounce you back for $2 and style, without damage or penalty | chaos, style |
+| 61 | Spring Fist | Punches the car you are about to hit out of the way. Reloads in 6 s | chaos, safety |
+| 62 | Kopciuch Stove | Burns whatever you smash: each bench, bin or lamp gives +8% speed for 6 s, up to 3 at once | speed, chaos |
+| 63 | Fireworks Rack | An S grade sets them off: +6 s, and every ability is ready again | style, time |
+| 64 | One-Armed Bandit | Every delivery pulls the lever: win cash, time, a repair, or the $100 jackpot | cash |
+| 65 | Barrel Roll *(active)* | Roll sideways to where you steer. Cars cannot touch you while you spin. 5 s cooldown | style, safety |
+| 66 | Pocket Ramp *(active)* | Throws a ramp onto the road ahead. 9 s cooldown | style |
+| 67 | Borrowed Siren *(active)* | 6 s of blue lights. Everyone pulls over and stops. 18 s cooldown | safety, chaos |
+
+**Rare**
+| # | Name | Effect | Tags |
+|---|---|---|---|
+| 68 | Disco Ball | Style combos last three times longer and climb to ×5 | style |
+| 69 | Moon Springs | Half the gravity in the air, and landings never hurt | style |
+| 70 | Duck Squad | Every delivery adds a duck to your convoy, worth +4% cash, up to 8. A crash loses the last one | cash, safety |
+| 71 | Golden Ticket | Your next 3 drafts hold nothing but rare and legendary cards | — |
+| 72 | Ejector Seat | Drop off at any speed. Your passenger takes the parachute | time, chaos |
+| 73 | Tractor Beam | Pick up at any speed, from up to 14 m away | time, chaos |
+| 74 | Newton's Cradle | Using an ability has a 35% chance to make all of them ready again | chaos, speed |
+| 75 | Tesla Coil | Every 4 s lightning throws the nearest car within 16 m aside: +$2 and style | chaos |
+| 76 | Time Gates | Two gates stand on the way to every stop: +2 s and a short boost each | time, speed |
+| 77 | Mystery Crate | Opens at once: two random powers. No refunds | chaos |
+| 78 | Yoink Magnet *(active)* | Flings the car ahead over your roof for $5 and style. 8 s cooldown | chaos, style |
+| 79 | Bowling Ball *(active)* | Rolls a giant ball down the road. $3 per car, and $25 more for a strike of 4. 15 s cooldown | chaos, cash |
+| 80 | Deep Freeze *(active)* | Freezes all traffic within 90 m for 5 s. Smash the ice for $3 each. 22 s cooldown | chaos, safety |
+| 81 | Snooze Button *(active)* | The shift clock stops for 5 s. 32 s cooldown | time |
+
+**Legendary**
+| # | Name | Effect | Tags |
+|---|---|---|---|
+| 82 | Mini Raxi | A tiny taxi follows you with fares of its own: every delivery pays 35% again | cash |
+| 83 | Rocket Booster *(active)* | 2.5 s of rocket. Everything flies out of the way and nothing hurts. 26 s cooldown | speed, chaos |
+| 84 | Wormhole *(active)* | Jump 150 m ahead along your route. 22 s cooldown | speed, time |
+| 85 | Monster Raxi *(active)* | 8 s on giant wheels. Flatten cars for $3 and style each. 28 s cooldown | chaos, style |
+
+**Cursed (Devil's Deal)**
+| # | Name | Upside | Downside |
+|---|---|---|---|
+| 86 | Loan Shark | $250 in your wallet, right now | The shark bites off 20% of every delivery |
+| 87 | Vampire Cab | Every near miss gives +1.2 s and repairs 1% of the car | Pickups give 40% less time |
+| 88 | Brick on the Pedal | +20% top speed and +40% acceleration | The throttle is stuck. Brake to stop! |
+| 89 | Fake Mustache | +35% cash from every delivery | No license! Passing a police car above 70 km/h costs a $12 fine |
+| 90 | Ticking Bomb | +60% cash from every delivery | Every ride is on a fuse. A quarter over par time it blows: −15% condition, −5 s |
+
+### 10.5 Looks
+Every power shows on the taxi: bolted to the bodywork, on the wheels, or standing on the boot, the roof or the bonnet, with racks for the overflow. A second or third stack adds to the part. The parts are Blender models (see "Taxi powers" in the README), and the pictures on cards, HUD chips and ability slots are rendered from the same models. Effects such as flames, lightning and shockwaves are drawn in code in `src/fx/`.
+
+### 10.6 Extensibility
+Adding a power = adding one `PowerDef` object to a file in `src/powers/powers/`. The registry auto-collects it. Cursed powers must define upside and `curse` separately so that Cleanse works. The `?debug` panel can give any power for testing. Until it has a model and a picture, a new power shows its emoji.
 
 ---
 
@@ -602,7 +691,8 @@ Adding a power = adding one `PowerDef` object to a file in `src/powers/powers/`.
 - **Top left:** current fare panel: passenger portrait/emoji, type, destination name, distance remaining, three live rating bars (speed/style/safety) with weight icons, patience bar.
 - **Above car (3D):** nav arrow. Destination beam in world.
 - **Center:** style popups and combo counter, grade stamp on delivery ("S!").
-- **Bottom left:** minimap. **Bottom right:** speedometer (km/h) + ability slots with cooldown sweeps and key hints (Q/E/Shift).
+- **Bottom left:** minimap. **Bottom right:** speedometer (km/h) + ability slots with cooldown sweeps and key hints (Q/E/Shift). On touch screens the Q and E buttons show the same pictures and cooldowns.
+- **Owned powers:** a row of small pictures with stack count and live counter (ducks in tow, stars, seconds on the fuse).
 
 **Screens:** Main Menu (New Shift, How to Play, Settings, High Scores), Pause (Resume, Restart, Settings, Quit), Draft, Shop, Shift Over, Settings (master/music/sfx volume, graphics preset, resolution scale, camera shake toggle, speed units, show controls). Key rebinding comes in M10. Every screen can be navigated with the keyboard via the `ui*` actions.
 

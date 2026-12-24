@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { Game } from './core/Game';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { loadPeopleModels } from './people/PeopleModels';
+import { loadPowerModels } from './vehicle/PowerModels';
 import { loadVehicleModels } from './vehicle/VehicleModels';
 import { Storage } from './save/Storage';
 import { loadWorldAssets } from './world/buildWorld';
@@ -13,7 +14,13 @@ async function bootstrap(): Promise<void> {
     throw new Error('Missing #game-canvas or #ui-root');
   }
 
-  await Promise.all([PhysicsWorld.initRapier(), loadVehicleModels(), loadPeopleModels(), loadSelectedMap()]);
+  await Promise.all([
+    PhysicsWorld.initRapier(),
+    loadVehicleModels(),
+    loadPowerModels(),
+    loadPeopleModels(),
+    loadSelectedMap(),
+  ]);
   new Game(canvas, uiRoot);
 }
 

@@ -192,13 +192,14 @@ export class UIManager {
   handleMenuInput(input: InputState): void {
     if (this.activeScreen === 'none') return;
 
-    // Draft card hotkeys 1..4
+    // Draft card hotkeys 1..5
     if (this.activeScreen === 'draft') {
       const cards = Array.from(this.screenOverlay.querySelectorAll<HTMLElement>('.power-card'));
       if (input.slot1 && cards[0]) { cards[0].click(); return; }
       if (input.slot2 && cards[1]) { cards[1].click(); return; }
       if (input.slot3 && cards[2]) { cards[2].click(); return; }
       if (input.slot4 && cards[3]) { cards[3].click(); return; }
+      if (input.slot5 && cards[4]) { cards[4].click(); return; }
     }
 
     if (input.uiBack) {

@@ -229,7 +229,7 @@ describe('TrafficManager integration (pool, random slot spawning, cyclists)', ()
 
     // Horn reaction ahead of player triggers swerve on cyclist
     traffic.reactToHorn(sx - dirX * 10, sz - dirZ * 10, dirX, dirZ, false);
-    expect(cyclist.swerveOffset).toBeGreaterThan(0);
+    expect(cyclist.swerveTarget).toBeGreaterThan(0);
     expect(cyclist.swerveTimer).toBeGreaterThan(0);
 
     // High-speed pass beside cyclist triggers near-miss without knocking them down

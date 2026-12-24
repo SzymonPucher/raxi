@@ -9,7 +9,10 @@ import { PowerManager } from '../../powers/PowerManager';
 import { GameSettings } from '../../save/Storage';
 import { BlinkerSide } from '../../vehicle/ArcadeVehicle';
 import { findPedestrianArea, MapDefinition } from '../../world/mapData';
+import { powerPicture } from '../PowerPicture';
+import { AbilityFace } from './AbilityFace';
 import { Minimap } from './Minimap';
+import { Veils } from './Veils';
 
 export interface HUDUpdateData {
   shift: Shift;
@@ -91,6 +94,7 @@ export class HUD {
   private readonly vignetteEl: HTMLDivElement;
   private readonly speedlinesEl: HTMLDivElement;
   private readonly rainEl: HTMLDivElement;
+  private readonly veils: Veils;
 
   private readonly timerBox: HTMLDivElement;
   private readonly timerLabel: HTMLDivElement;
@@ -125,12 +129,12 @@ export class HUD {
   private lastPowersHtml = '';
   private lastFareHtml = '';
   private lastLiveFareKey = '';
-  private lastAbilitiesHtml = '';
   private lastStopHtml = '';
   private lastScoreVal = -1;
   private lastWalletVal = -1;
   private lastCondVal = -1;
-  private readonly abilitiesRow: HTMLDivElement;
+  /** Slot 1 and slot 2, once in the corner of the screen and once more on the touch buttons */
+  private readonly abilityFaces: AbilityFace[][] = [[], []];
   private readonly speedNumEl: HTMLSpanElement;
   private readonly speedUnitEl: HTMLSpanElement;
   private readonly driftBadgeEl: HTMLSpanElement;
@@ -157,6 +161,7 @@ export class HUD {
     this.rainEl = document.createElement('div');
     this.rainEl.className = 'fx-rain';
     parent.append(this.vignetteEl, this.speedlinesEl, this.rainEl);
+    this.veils = new Veils(parent);
 
     this.root = document.createElement('div');
     this.root.className = 'hud-layer';
@@ -278,8 +283,15 @@ export class HUD {
     // Bottom Right
     const bottomRight = document.createElement('div');
     bottomRight.className = 'hud-bottom-right';
-    this.abilitiesRow = document.createElement('div');
-    this.abilitiesRow.className = 'hud-abilities-row';
+    const abilitiesRow = document.createElement('div');
+    abilitiesRow.className = 'hud-abilities-row';
+    const slots = [0, 1].map(() => {
+      const slot = document.createElement('div');
+      slot.className = 'hud-ability-slot';
+      return slot;
+    });
+    abilitiesRow.append(...slots);
+    this.showAbilitiesOn(slots);
 
     const speedo = document.createElement('div');
     speedo.className = 'hud-speedo-card';
@@ -305,7 +317,7 @@ export class HUD {
     this.condTextEl = speedo.querySelector('#hud-cond-txt')!;
     this.condBarEl = speedo.querySelector('#hud-cond-bar')!;
 
-    bottomRight.append(this.abilitiesRow, speedo);
+    bottomRight.append(abilitiesRow, speedo);
     this.root.appendChild(bottomRight);
 
     // Mobile Fullscreen Available Prompt (matching PodMania)
@@ -384,9 +396,15 @@ export class HUD {
     this.mobileFsPromptEl.classList.add('hidden');
   }
 
+  /** Puts the pictures of the two abilities on these elements as well. */
+  showAbilitiesOn(hosts: readonly HTMLElement[]): void {
+    hosts.forEach((host, slot) => this.abilityFaces[slot].push(new AbilityFace(host, 'QE'[slot])));
+  }
+
   setVisible(visible: boolean): void {
     this.root.classList.toggle('visible', visible);
     if (!visible) {
+      this.veils.update(null);
       this.hideMobileFullscreenPrompt();
     }
   }
@@ -429,13 +447,19 @@ export class HUD {
     // Speedlines & Rain overlays
     this.speedlinesEl.classList.toggle('on', data.boosting || data.speedMs > 38);
     this.rainEl.classList.toggle('on', data.activeEvent?.kind === 'rain');
+    this.veils.update(powerManager);
 
     // Timer
     const rem = shift.timer.remaining;
     this.timerValue.textContent = rem.toFixed(1);
     this.timerBox.classList.toggle('low', !data.inBreakMode && rem <= BALANCE.lowTimeWarningSeconds);
-    this.timerBox.classList.toggle('frozen', data.inBreakMode);
-    this.timerLabel.textContent = data.inBreakMode ? 'FROZEN (BREAK)' : `TIER ${shift.tier} • SHIFT TIME`;
+    const snoozing = powerManager.getSlot('snooze_button')?.isActive === true;
+    this.timerBox.classList.toggle('frozen', data.inBreakMode || snoozing);
+    this.timerLabel.textContent = data.inBreakMode
+      ? 'FROZEN (BREAK)'
+      : snoozing
+        ? '😴 SNOOZING…'
+        : `TIER ${shift.tier} • SHIFT TIME`;
 
     // Banners
     if (data.activeEvent) {
@@ -479,17 +503,21 @@ export class HUD {
       this.draftProgressEl.innerHTML = `${dotsHtml} <span>next power</span>`;
     }
 
-    // Owned powers icons
+    // Owned powers: picture, stacks, and the counter of those that count something
     const owned = powerManager.getOwnedList();
     const powersHtml = owned
-      .map(
-        (o) =>
-          `<span class="hud-power-chip" title="${o.def.name}">${o.def.icon}${o.stacks > 1 ? `×${o.stacks}` : ''}</span>`
-      )
+      .map(({ def, stacks }) => {
+        const badge = def.badge?.(powerManager.getCounter(def.id));
+        return (
+          `<span class="hud-power-chip rarity-${def.rarity}" title="${def.name}">${powerPicture(def)}` +
+          `${stacks > 1 ? `<i class="stacks">×${stacks}</i>` : ''}${badge ? `<i class="badge">${badge}</i>` : ''}</span>`
+        );
+      })
       .join('');
     if (powersHtml !== this.lastPowersHtml) {
       this.lastPowersHtml = powersHtml;
       this.ownedPowersEl.innerHTML = powersHtml;
+      this.ownedPowersEl.classList.toggle('many', owned.length > 14);
     }
 
     // Fare panel(s)
@@ -546,7 +574,10 @@ export class HUD {
     }
 
     // Active ability slots
-    this.renderAbilitySlots(powerManager);
+    const cooldownMult = powerManager.stats.get('ability.cooldownMult');
+    this.abilityFaces.forEach((faces, slot) => {
+      for (const face of faces) face.update(powerManager.activeSlots[slot], cooldownMult);
+    });
 
     // Controls hint
     this.controlsHintEl.style.display = settings.showControls ? 'block' : 'none';
@@ -725,38 +756,6 @@ export class HUD {
     if (html !== this.lastFareHtml) {
       this.lastFareHtml = html;
       this.fareContainer.innerHTML = html;
-    }
-  }
-
-  private renderAbilitySlots(pm: PowerManager): void {
-    const keys = ['Q', 'E'];
-    const html = pm.activeSlots
-      .map((slot, idx) => {
-        if (!slot) {
-          return `<div class="hud-ability-slot"><span class="hud-ability-key">${keys[idx]}</span><span class="hud-ability-icon" style="opacity:0.25">—</span><span class="hud-ability-name">Empty</span></div>`;
-        }
-        const totalCd = Math.max(0.1, (slot.def.active?.cooldown ?? 1) * pm.stats.get('ability.cooldownMult'));
-        const cdFrac = slot.isActive ? 0 : Math.min(1, slot.cooldownRemaining / totalCd);
-        const cls = slot.isActive ? 'active' : slot.cooldownRemaining <= 0 ? 'ready' : '';
-        const keyLabel = slot.powerId === 'nitro_tank' ? `${keys[idx]}/SHFT` : keys[idx];
-        const statusTxt = slot.isActive
-          ? `${slot.activeRemaining.toFixed(1)}s`
-          : slot.cooldownRemaining > 0
-            ? `${Math.ceil(slot.cooldownRemaining)}s`
-            : slot.def.name;
-        return `
-          <div class="hud-ability-slot ${cls}">
-            <div class="hud-ability-cd-fill" style="height:${Math.round(cdFrac * 100)}%"></div>
-            <span class="hud-ability-key">${keyLabel}</span>
-            <span class="hud-ability-icon">${slot.def.icon}</span>
-            <span class="hud-ability-name">${statusTxt}</span>
-          </div>
-        `;
-      })
-      .join('');
-    if (html !== this.lastAbilitiesHtml) {
-      this.lastAbilitiesHtml = html;
-      this.abilitiesRow.innerHTML = html;
     }
   }
 }

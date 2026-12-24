@@ -7,7 +7,7 @@
 - **Two real Polish towns to drive in**: Mikołów and Czernica, chosen on the map screen.
 - **Static 2.4 × 2.4 km City & Outskirts**: 5 districts (Downtown, Residential, Industrial/Docks, Park & River with 4 bridges, Outskirts heightmap), ring highway with overpass, 16 landmarks, 6 jump ramps, and 4 Raxi Garages.
 - **7 Passenger Types**: Regular, Businessman, Thrill-Seeker, **Grandma** (rule-abiding fare with red lights, Z/X blinkers, speed limits, and Perfect Drive bonuses), Tourist, Celebrity, and Late Groom.
-- **34 Roguelike Powers**: Stat upgrades, triggers, 5 active abilities (Nitro Tank, Hydraulics, Ghost Cab, Shockwave, Flux Capacitor bullet time), and 3 Devil's Deal cursed powers whose downsides can be cleansed at garages.
+- **90 Roguelike Powers**: Stat upgrades, triggers, 15 active abilities (such as Nitro Tank, Hydraulics, Barrel Roll, Bowling Ball, Wormhole and Monster Raxi), and 8 Devil's Deal cursed powers whose downsides can be cleansed at garages. Every power you own shows on the taxi.
 - **Shop Break & Car Condition**: Freeze the shift clock when empty (`B`), drive into any of 4 Raxi Garages to repair damage and wash the car, cleanse curses, or buy seeded stock powers.
 - **Pedestrians who get run over**: limp bodies that fold over the bonnet, fly over the roof or end up under the wheels, with blood on the road, on the car and on their clothes.
 - **Sound**: a four-cylinder taxi engine simulated from its physics, with start-up, six gears, rev limiter and misfires when damaged; tire screech, and full SFX. There is no background music.
@@ -45,6 +45,18 @@ blender -b blender/vehicles.blend -P blender/export_vehicles.py    # export afte
 ```
 Without a Blender install, `pip install bpy` and run the same scripts with `python`. Keep the object and material names, because the game uses them to find the lamps, paint and wheels.
 
+### Taxi powers
+Every power has a part on the taxi or on the road, modelled in Blender. `blender/build_powers.py` builds them all and writes `blender/powers.blend` and `src/assets/models/powers.glb`. `blender/render_power_cards.py` draws the pictures on the cards, the HUD chips and the ability slots from the same models, into `src/assets/powers/cards.webp`:
+```bash
+python blender/build_powers.py                                 # rebuild from the scripts (pip install bpy; overwrites powers.blend)
+blender -b blender/powers.blend -P blender/export_powers.py    # export after editing powers.blend by hand
+python blender/render_power_cards.py                           # all card pictures (about 10 minutes)
+python blender/render_power_cards.py disco_ball nitro_tank     # only these
+```
+- The shapes are in `powers_body.py` (parts of the bodywork and wheels), `powers_shelf.py` (things that stand on the taxi) and `powers_road.py` (coins, gates, ducks and so on). The bodywork parts are fitted to the taxi in `vehicles.blend`, so rebuild them after changing its shape.
+- What a power does is in `src/powers/powers/`, and what it does in the street is in `src/powers/world/`. `src/vehicle/parts/` puts the parts on the taxi and moves them. The flames, sparks and waves are drawn in code, in `src/fx/`.
+- With `npm run dev` and `?debug` in the address, the panel can give you any power.
+
 ### People and onewheel riders
 Everyone on foot, on benches and on a onewheel is modelled, rigged and animated in Blender. `blender/build_people.py` builds the 20 people and the board (shapes in `peoplekit.py`, movements in `people_motion.py`) and writes `blender/people.blend` and `src/assets/models/people.glb`:
 ```bash
@@ -56,7 +68,7 @@ All people share two skeletons, `man` and `woman`, with the same movements. Part
 ### Running people over
 Whoever the taxi hits goes limp and is moved by the physics from then on. There are no movements or models to make for it: joints, weights and shapes are worked out from the Blender people.
 - `src/people/Ragdoll.ts` is the body, eleven parts on joints that bend like a person's. `src/traffic/Casualties.ts` works out what hits it, how hard, and what that does to it; how hard a blow has to be to draw blood or to tear a limb off is set at its top.
-- `src/vehicle/TaxiShell.ts` is the outline of the taxi as bodies feel it. Measure it again when the shape of the taxi changes. The taxi itself only loses the speed that throws the person and is lifted by what its wheels roll over, so it handles as always.
+- `src/vehicle/TaxiShell.ts` is the outline of the taxi as bodies feel it, including the Bulldozer Bumper and the Padded Bumper. Measure it again when the shape of the taxi or of these two changes. The taxi itself only loses the speed that throws the person and is lifted by what its wheels roll over, so it handles as always.
 - `src/fx/Blood.ts` puts blood in the air (`BloodDrops.ts`), on the road and on walls (`BloodDecals.ts`) and on the taxi (`TaxiStains.ts`). A garage repair washes the taxi.
 - `src/audio/bodySounds.ts` computes the sounds; there are no recordings.
 - `node scripts/run-over-shots.mjs http://localhost:5173/ shots.jpg 50 side` takes a row of pictures of one hit, here at 50 km/h, seen from the side.

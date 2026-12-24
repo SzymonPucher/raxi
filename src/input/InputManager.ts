@@ -51,7 +51,8 @@ export class InputManager {
         partial.slot1 ||
         partial.slot2 ||
         partial.slot3 ||
-        partial.slot4
+        partial.slot4 ||
+        partial.slot5
     );
   }
 
@@ -97,6 +98,7 @@ export class InputManager {
       merged.slot2 = merged.slot2 || Boolean(partial.slot2);
       merged.slot3 = merged.slot3 || Boolean(partial.slot3);
       merged.slot4 = merged.slot4 || Boolean(partial.slot4);
+      merged.slot5 = merged.slot5 || Boolean(partial.slot5);
     }
     this.current = merged;
     return merged;

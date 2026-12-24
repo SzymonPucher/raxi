@@ -321,6 +321,28 @@ export class PhysicsWorld {
     return col;
   }
 
+  /** A slope that stands on the road for a few seconds; take it away with `removeCollider`. */
+  createRamp(
+    centre: { x: number; y: number; z: number },
+    rotation: { x: number; y: number; z: number; w: number },
+    half: { x: number; y: number; z: number },
+    group: number
+  ): RAPIER.Collider {
+    const colDesc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z)
+      .setTranslation(centre.x, centre.y, centre.z)
+      .setRotation(rotation)
+      // Answers only to rays (which belong to every group), never to a car's body
+      .setCollisionGroups(makeCollisionGroups(group, group));
+    const col = this.world.createCollider(colDesc, this.staticBody);
+    this.registerTag(col, { kind: 'ground' });
+    return col;
+  }
+
+  removeCollider(collider: RAPIER.Collider): void {
+    this.unregisterTag(collider);
+    this.world.removeCollider(collider, false);
+  }
+
   dispose(): void {
     this.streamFocus = null;
     this.streamGrid.clear();

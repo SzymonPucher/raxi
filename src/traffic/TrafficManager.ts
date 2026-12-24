@@ -6,6 +6,7 @@ import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { MapDefinition } from '../world/mapData';
 import { RoadEdge, isTwoLaneCarriageway } from '../world/RoadGraph';
+import { Footprint, footprintsTouch } from './footprint';
 import { RIDE_CLEARANCE, TrafficCar, TrafficTurnCurve, pickTrafficKindForPoolIndex } from './TrafficCar';
 import { TrafficLights } from './TrafficLights';
 
@@ -13,6 +14,9 @@ export interface NearMissHit {
   relSpeed: number;
   distance: number;
 }
+
+/** How fast cars move over for a horn or a siren, in m/s. */
+const SWERVE_SPEED = 6.5;
 
 /** Someone on the ground, seen from above. */
 export interface LyingPerson {
@@ -120,6 +124,8 @@ export class TrafficManager {
   private readonly cyclistCandidateEdges: RoadEdge[];
   private spawnCooldown = 0;
   private cyclistSpawnCooldown = 0;
+  /** Everyone this close to the taxi pulls over and stops; 0 = no siren */
+  public sirenRadius = 0;
 
   /** People who lie somewhere after they were run over; kept up to date by whoever sets it. */
   peopleLying: readonly LyingPerson[] = [];
@@ -157,10 +163,16 @@ export class TrafficManager {
     }
     this.spawnCooldown = 0;
     this.cyclistSpawnCooldown = 0;
+    this.sirenRadius = 0;
   }
 
   getCarById(id: number): TrafficCar | undefined {
     return this.carById.get(id);
+  }
+
+  /** All cars and cyclists, also those that are not on the road right now. */
+  get everyone(): readonly TrafficCar[] {
+    return this.allTraffic;
   }
 
   /**
@@ -169,7 +181,7 @@ export class TrafficManager {
    * infinite-mass battering ram that catapults the player away.
    */
   preparePlayerCollisions(player: ArcadeVehicle): void {
-    if (player.isGhost) return;
+    if (player.isGhost || player.isAboveTraffic) return;
     const px = player.currPosition.x;
     const py = player.currPosition.y;
     const pz = player.currPosition.z;
@@ -178,7 +190,7 @@ export class TrafficManager {
 
     for (let i = 0; i < this.allTraffic.length; i++) {
       const c = this.allTraffic[i];
-      if (!c.active || c.knocked) continue;
+      if (!c.active || c.knocked || c.frozenFor > 0) continue;
       if (Math.abs(c.y - py) > 2.6) continue;
       const dx = c.x - px;
       const dz = c.z - pz;
@@ -242,7 +254,9 @@ export class TrafficManager {
         const nx = dx / d;
         const nz = dz / d;
         const falloff = 1 - (d / radius) * 0.45;
-        c.knock(nx * force * falloff, nz * force * falloff);
+        // Tumbles over backwards, away from the blast
+        const spin = { x: nz * 3 * falloff, y: (Math.random() - 0.5) * 3, z: -nx * 3 * falloff };
+        c.launch(nx * force * falloff, 4.5 * falloff, nz * force * falloff, spin);
         count++;
       }
     }
@@ -262,10 +276,89 @@ export class TrafficManager {
       if (dist > range || dist < 1) continue;
       const dot = (dx * fwdX + dz * fwdZ) / dist;
       if (dot > 0.35) {
-        c.swerveOffset = c.isCyclist ? cyclistSwerveMag : carSwerveMag;
+        c.swerveTarget = c.isCyclist ? cyclistSwerveMag : carSwerveMag;
         c.swerveTimer = loud ? 3.5 : 2.0;
       }
     }
+  }
+
+  /** Cars, vans and lorries on the road that pass the test, nearest to the point first. */
+  private motorVehicles(x: number, z: number, radius: number, test: (c: TrafficCar) => boolean): TrafficCar[] {
+    const distSq = (c: TrafficCar) => (c.x - x) ** 2 + (c.z - z) ** 2;
+    return this.cars
+      .filter((c) => c.active && !c.crushed && !c.flying && distSq(c) <= radius * radius && test(c))
+      .sort((a, b) => distSq(a) - distSq(b));
+  }
+
+  /** The nearest car within reach that has not been hit yet. */
+  nearestCar(x: number, z: number, radius: number): TrafficCar | null {
+    return this.motorVehicles(x, z, radius, (c) => !c.knocked)[0] ?? null;
+  }
+
+  /**
+   * The nearest car in a lane of the given half width ahead of a point, wrecks included. With
+   * `sameWay` it has to be driving, and in the same direction.
+   */
+  carAhead(
+    from: { x: number; z: number; dirX: number; dirZ: number },
+    maxDistance: number,
+    halfWidth: number,
+    sameWay = false
+  ): TrafficCar | null {
+    const ahead = this.motorVehicles(from.x, from.z, maxDistance, (c) => {
+      const dx = c.x - from.x;
+      const dz = c.z - from.z;
+      const along = dx * from.dirX + dz * from.dirZ;
+      const across = Math.abs(dz * from.dirX - dx * from.dirZ);
+      if (along <= 0 || across > halfWidth) return false;
+      return !sameWay || (!c.knocked && c.dirX * from.dirX + c.dirZ * from.dirZ > 0.7);
+    });
+    return ahead[0] ?? null;
+  }
+
+  /** How far to the right a car can go until it stands with two wheels on the kerb. */
+  private distanceToKerb(c: TrafficCar, edge: RoadEdge): number {
+    const room = edge.width * 0.5 - c.laneOffset - c.spec.w * 0.5 + 0.8;
+    // Leaves some of it to the cars in the next lane
+    return Math.max(0.5, edge.lanesPerDir > 1 ? Math.min(2.6, room) : room);
+  }
+
+  /**
+   * On one-way streets cars drive in the middle, and the taxi may be about to pass one on its right.
+   * Such a car would only get in the way by moving over.
+   */
+  private wouldCutAcross(c: TrafficCar, taxi: ArcadeVehicle): boolean {
+    if (c.dirX * taxi.forwardDir.x + c.dirZ * taxi.forwardDir.z < 0.5) return false;
+    const dx = c.x - taxi.currPosition.x;
+    const dz = c.z - taxi.currPosition.z;
+    const ahead = dx * c.dirX + dz * c.dirZ;
+    const toTheLeft = dx * c.dirZ - dz * c.dirX;
+    const besideTheTaxi = (c.spec.w + YELLOW_CLASSIC_CONFIG.chassisWidth) * 0.5 - 0.2;
+    return toTheLeft > besideTheTaxi && ahead > -8 && ahead < 8 + taxi.speed;
+  }
+
+  policeNear(x: number, z: number, radius: number): boolean {
+    const onDuty = (c: TrafficCar) => c.spec.kind === 'police' && !c.knocked && c.frozenFor <= 0;
+    return this.motorVehicles(x, z, radius, onDuty).length > 0;
+  }
+
+  /**
+   * Vehicles that touch a rectangle on the road. Those that were just hit count as well, unless they
+   * are flying or flat: a car about to crash into the taxi is a wreck to the physics a little earlier.
+   */
+  touching(area: Footprint, margin = 0): TrafficCar[] {
+    return this.allTraffic.filter(
+      (c) => c.active && !c.crushed && !c.flying && footprintsTouch(area, c.footprint(), margin)
+    );
+  }
+
+  /** Turns everything within the radius to ice. Returns how many vehicles that were. */
+  freezeAround(x: number, z: number, radius: number, seconds: number): number {
+    let count = 0;
+    for (const c of this.allTraffic) {
+      if ((c.x - x) ** 2 + (c.z - z) ** 2 <= radius * radius && c.freeze(seconds)) count++;
+    }
+    return count;
   }
 
   update(
@@ -325,16 +418,9 @@ export class TrafficManager {
       if (c.nearMissCooldown > 0) c.nearMissCooldown -= dt;
 
       if (c.knocked) {
-        c.knockedTimer += dt;
-        const t = c.body.translation();
-        const r = c.body.rotation();
-        c.x = t.x;
-        c.y = t.y;
-        c.z = t.z;
-        c.mesh.position.set(t.x, t.y, t.z);
-        c.mesh.quaternion.set(r.x, r.y, r.z, r.w);
-        const distSq = (t.x - px) ** 2 + (t.z - pz) ** 2;
-        if (c.knockedTimer >= BALANCE.trafficKnockedDespawnTime || distSq > despawnSq || t.y < -20) {
+        const stays = c.updateWreck(dt);
+        const distSq = (c.x - px) ** 2 + (c.z - pz) ** 2;
+        if (!stays || c.knockedTimer >= BALANCE.trafficKnockedDespawnTime || distSq > despawnSq || c.y < -20) {
           c.despawn();
         }
         continue;
@@ -347,10 +433,28 @@ export class TrafficManager {
         continue;
       }
 
-      // Horn swerve decay
+      if (c.frozenFor > 0) {
+        c.frozenFor = Math.max(0, c.frozenFor - dt);
+        continue;
+      }
+
+      const pullsOver =
+        !c.isCyclist && c.edge !== null && !c.turn && distPlayerSq < this.sirenRadius * this.sirenRadius;
+      if (pullsOver) {
+        // Whoever has begun to move over also finishes it
+        if (c.swerveOffset > 0 || !this.wouldCutAcross(c, player)) c.swerveTarget = this.distanceToKerb(c, c.edge!);
+        c.swerveTimer = 0.8;
+      }
+
+      // Move over smoothly, and back once the horn or siren is forgotten. Going round someone comes first
+      const asideBefore = c.swerveOffset;
       if (c.swerveTimer > 0) {
         c.swerveTimer -= dt;
-        if (c.swerveTimer <= 0) c.swerveOffset = 0;
+        if (c.swerveTimer <= 0) c.swerveTarget = 0;
+      }
+      if (pullsOver || !this.dodging.has(c)) {
+        const step = SWERVE_SPEED * dt;
+        c.swerveOffset += THREE.MathUtils.clamp(c.swerveTarget - c.swerveOffset, -step, step);
       }
 
       // Compute current heading basis for braking/yielding checks
@@ -481,7 +585,7 @@ export class TrafficManager {
         }
       }
 
-      desiredSpeed = this.steerRoundPeople(c, dirX, dirZ, desiredSpeed, dt);
+      desiredSpeed = pullsOver ? 0 : this.steerRoundPeople(c, dirX, dirZ, desiredSpeed, dt);
 
       // Smooth accel / braking
       const accelRate = c.isCyclist ? 4.2 : 6.8;
@@ -606,7 +710,9 @@ export class TrafficManager {
       }
 
       const slopePitch = this.map.heightMap.sampleSlope(nx, nz, moveDirX, moveDirZ);
-      c.setKinematicPose(nx, ny, nz, nyaw, slopePitch);
+      // Nose points where the car is going while it moves over
+      const swerveYaw = dt > 0 ? Math.atan2((c.swerveOffset - asideBefore) / dt, Math.max(9, c.speed)) * 0.5 : 0;
+      c.setKinematicPose(nx, ny, nz, nyaw - swerveYaw, slopePitch);
       c.updateAnimation(dt);
 
       // Near miss check (§9.4)
@@ -656,7 +762,6 @@ export class TrafficManager {
     // Cars do not go sideways on the spot
     const step = Math.min(2.4, 0.6 + c.speed * 0.3) * dt;
     c.swerveOffset += THREE.MathUtils.clamp(wanted - c.swerveOffset, -step, step);
-    c.swerveTimer = 1;
     if (nearest === Infinity) {
       if (Math.abs(c.swerveOffset) < 0.02) {
         c.swerveOffset = 0;

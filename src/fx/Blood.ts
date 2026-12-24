@@ -209,7 +209,7 @@ export class Blood {
   private onTaxi(at: THREE.Vector3, vehicle: ArcadeVehicle): THREE.Vector3 {
     turn.copy(vehicle.currQuaternion).invert();
     local.copy(at).sub(vehicle.currPosition).applyQuaternion(turn);
-    local.y += RIDE_HEIGHT;
+    local.y += RIDE_HEIGHT - vehicle.bodyLift;
     return local;
   }
 
@@ -344,7 +344,7 @@ export class Blood {
     const { currPosition } = vehicle;
     if (vehicle.isGhost || Math.abs(at.x - currPosition.x) > 2.6 || Math.abs(at.z - currPosition.z) > 2.6) return false;
     this.onTaxi(at, vehicle);
-    if (Math.abs(local.x) > 0.9 || Math.abs(local.z) > 2.4 || local.y > roofline(local.z)) return false;
+    if (Math.abs(local.x) > 0.9 || Math.abs(local.z) > 2.4 || local.y < 0 || local.y > roofline(local.z)) return false;
     const size = radius * rng.range(10, 19);
     this.stains.mark(local, 'drops', size, size * 1.3, rng.range(-0.3, 0.3), 0.55);
     return true;
@@ -485,7 +485,7 @@ export class Blood {
   private rollTyres(vehicle: ArcadeVehicle): void {
     vehicle.wheels.forEach((wheel, i) => {
       const tyre = this.tyres[i];
-      const { x, z } = wheel.contactPoint;
+      const { x, z, halfWidth } = vehicle.tyrePrint(wheel);
       if (!wheel.grounded || vehicle.isGhost) {
         tyre.on = false;
         return;
@@ -506,13 +506,13 @@ export class Blood {
         const pz = tyre.z + along.z * piece * (k + 0.5);
         const sector = (tyre.rolled + k) % SECTORS;
         for (const puddle of this.puddles) {
-          if (Math.hypot(puddle.x - px, puddle.z - pz) < puddle.radius + 0.12) {
+          if (Math.hypot(puddle.x - px, puddle.z - pz) < puddle.radius + halfWidth + 0.03) {
             tyre.wet[sector] = Math.max(tyre.wet[sector], puddle.wet);
           }
         }
         const wet = tyre.wet[sector];
         if (wet > 0.06) {
-          this.lay('tread', px, pz, along.clone(), 0.21, piece * 1.02, 0.42 + wet * 0.3, Math.min(0.9, wet * 0.95));
+          this.lay('tread', px, pz, along.clone(), halfWidth * 2.33, piece * 1.02, 0.42 + wet * 0.3, Math.min(0.9, wet * 0.95));
           tyre.wet[sector] = wet * 0.68;
         }
       }
