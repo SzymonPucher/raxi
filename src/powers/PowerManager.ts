@@ -25,6 +25,14 @@ export interface ActiveSlotState {
   echoIn: number;
 }
 
+export interface PowersSave {
+  owned: Array<{ id: string; stacks: number; cleansed: boolean }>;
+  counters: Array<[string, number]>;
+  timeGiven: Array<[string, number]>;
+  slots: Array<{ id: string; cooldown: number; spare: boolean } | null>;
+  secondShiftConsumed: boolean;
+}
+
 /** Seconds between the end of an ability and its echo */
 const ECHO_DELAY = 0.35;
 /** Tailwind */
@@ -67,6 +75,38 @@ export class PowerManager {
     this.activeSlots = [null, null];
     this.secondShiftConsumed = false;
     this.stats.clearSources();
+  }
+
+  save(): PowersSave {
+    return {
+      owned: this.getOwnedList().map(({ def, stacks, cleansed }) => ({ id: def.id, stacks, cleansed })),
+      counters: [...this.counters],
+      timeGiven: [...this.timeGiven],
+      slots: this.activeSlots.map((s) => s && { id: s.powerId, cooldown: s.cooldownRemaining, spare: s.spare }),
+      secondShiftConsumed: this.secondShiftConsumed,
+    };
+  }
+
+  /**
+   * Takes over the powers of a saved shift. They are not picked again, so nothing they give at once is given
+   * twice, and an ability that was at work has ended.
+   */
+  restore(saved: PowersSave): void {
+    this.reset();
+    for (const { id, stacks, cleansed } of saved.owned) {
+      const def = this.registry.get(id);
+      if (def) this.owned.set(id, { def, stacks: Math.min(stacks, def.maxStacks), cleansed });
+    }
+    for (const [key, value] of saved.counters) this.counters.set(key, value);
+    for (const [key, value] of saved.timeGiven) this.timeGiven.set(key, value);
+    this.activeSlots = saved.slots.map((slot) => {
+      const def = slot && this.owned.get(slot.id)?.def;
+      if (!def) return null;
+      const { cooldown, spare } = slot;
+      return { powerId: def.id, def, cooldownRemaining: cooldown, activeRemaining: 0, isActive: false, spare, echoIn: 0 };
+    });
+    this.secondShiftConsumed = saved.secondShiftConsumed;
+    for (const entry of this.owned.values()) this.syncStatsFor(entry);
   }
 
   getOwnedList(): OwnedPower[] {

@@ -2,7 +2,7 @@ import { BALANCE } from '../../core/config/balance';
 import { msg, t } from '../../i18n';
 import { FullscreenState } from '../../core/FullscreenManager';
 import { ActiveDifficultyEvent } from '../../gameplay/Difficulty';
-import { ActiveFare, evaluateFareRewards, getFarePatienceFraction } from '../../gameplay/Fare';
+import { ActiveFare, evaluateFareRewards, getFarePatienceFraction, isFareRunningOut } from '../../gameplay/Fare';
 import { RulesChecklist } from '../../gameplay/RulesTracker';
 import { ComputedRatings } from '../../gameplay/Scoring';
 import { Shift, draftProgress } from '../../gameplay/Shift';
@@ -108,6 +108,9 @@ function rideWeights(weights: ReadonlyArray<ComputedRatings['weights']>): string
     .join('');
 }
 
+/** The rain moves on by the width of one stripe (.fx-rain: 26 px at 102°) in this many seconds and starts again. */
+const RAIN_PERIOD = 0.25;
+const RAIN_WIDTH = 26 / Math.sin((102 * Math.PI) / 180);
 /** The speed lines turn by this many degrees in this many seconds and start again. */
 const SPEEDLINES_ANGLE = 15;
 const SPEEDLINES_PERIOD = 0.4;
@@ -159,6 +162,7 @@ export class HUD {
   private readonly speedlinesEl: HTMLDivElement;
   private speedlinesTurn = 0;
   private readonly rainEl: HTMLDivElement;
+  private rainShift = 0;
   private readonly veils: Veils;
 
   private readonly timerBox: HTMLDivElement;
@@ -586,7 +590,12 @@ export class HUD {
       this.speedlinesTurn = (this.speedlinesTurn + dt / SPEEDLINES_PERIOD) % 1;
       this.speedlinesEl.style.transform = `rotate(${(this.speedlinesTurn * SPEEDLINES_ANGLE).toFixed(2)}deg) scale(1.1)`;
     }
-    this.rainEl.classList.toggle('on', data.activeEvent?.kind === 'rain');
+    const raining = data.activeEvent?.kind === 'rain';
+    this.rainEl.classList.toggle('on', raining);
+    if (raining) {
+      this.rainShift = (this.rainShift + dt / RAIN_PERIOD) % 1;
+      this.rainEl.style.transform = `translateX(${(-this.rainShift * RAIN_WIDTH).toFixed(2)}px)`;
+    }
     this.veils.update(powerManager);
 
     // Timer
@@ -889,6 +898,7 @@ export class HUD {
         .join('');
     }
 
+    this.liveFareBox.classList.toggle('leaving', fares.some(isFareRunningOut));
     if (liveFareKey === 'hidden' && this.lastLiveFareKey !== 'hidden') {
       this.liveFareBox.style.display = 'none';
     }

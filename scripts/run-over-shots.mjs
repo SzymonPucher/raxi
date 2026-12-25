@@ -14,7 +14,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 page.on('pageerror', (e) => console.error('pageerror', e.message));
 await page.addInitScript((map) => {
-  const settings = { graphicsPreset: 'medium', resolutionScale: 1, selectedMap: map, masterVolume: 0 };
+  const settings = { graphicsPreset: 'medium', resolutionScale: 1, adaptiveResolution: false, selectedMap: map, masterVolume: 0 };
   localStorage.setItem('raxi.v1', JSON.stringify({ settings }));
 }, map);
 await page.goto(url);

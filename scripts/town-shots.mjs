@@ -63,7 +63,7 @@ const page = await browser.newPage({ viewport: { width: Number(width), height: M
 page.on('pageerror', (e) => console.error('pageerror', e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver/.test(m.text()) && console.error(m.text()));
 await page.addInitScript((graphicsPreset) => {
-  localStorage.setItem('raxi.v1', JSON.stringify({ settings: { graphicsPreset, resolutionScale: 1, selectedMap: 'czernica', masterVolume: 0 } }));
+  localStorage.setItem('raxi.v1', JSON.stringify({ settings: { graphicsPreset, resolutionScale: 1, adaptiveResolution: false, selectedMap: 'czernica', masterVolume: 0 } }));
 }, preset);
 await page.goto(url);
 await page.addStyleTag({ content: '#ui-root{display:none !important}' });

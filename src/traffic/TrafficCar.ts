@@ -388,6 +388,11 @@ export class TrafficCar {
   private wheelMesh: THREE.InstancedMesh | null = null;
   private wheels: MergedVehicleTemplate['wheels'];
   private wheelSpin = 0;
+  /** Where the car is after the last physics step, and where it was before. The mesh is drawn in between. */
+  private readonly position = new THREE.Vector3();
+  private readonly rotation = new THREE.Quaternion();
+  private readonly lastPosition = new THREE.Vector3();
+  private readonly lastRotation = new THREE.Quaternion();
 
   // Optional animated sub-meshes for cyclists
   private frontWheelMesh: THREE.Mesh | null = null;
@@ -508,6 +513,7 @@ export class TrafficCar {
 
     this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
     this.setKinematicPose(x, y, z, yaw);
+    this.rememberPose();
     this.updateAnimation(0);
     this.mesh.visible = true;
   }
@@ -565,8 +571,20 @@ export class TrafficCar {
     _tmpQuat.setFromEuler(_tmpEuler);
     this.body.setNextKinematicTranslation({ x, y, z });
     this.body.setNextKinematicRotation({ x: _tmpQuat.x, y: _tmpQuat.y, z: _tmpQuat.z, w: _tmpQuat.w });
-    this.mesh.position.set(x, y, z);
-    this.mesh.quaternion.copy(_tmpQuat);
+    this.position.set(x, y, z);
+    this.rotation.copy(_tmpQuat);
+  }
+
+  /** Call before each physics step, so that the car can be drawn between two of them. */
+  rememberPose(): void {
+    this.lastPosition.copy(this.position);
+    this.lastRotation.copy(this.rotation);
+  }
+
+  /** Draws the car between the last step (0) and this one (1). */
+  draw(alpha: number): void {
+    this.mesh.position.lerpVectors(this.lastPosition, this.position, alpha);
+    this.mesh.quaternion.slerpQuaternions(this.lastRotation, this.rotation, alpha);
   }
 
   /**
@@ -612,7 +630,7 @@ export class TrafficCar {
 
   /** Stands on its wheels, or nearly so */
   get upright(): boolean {
-    const { x, z } = this.mesh.quaternion;
+    const { x, z } = this.rotation;
     return 1 - 2 * (x * x + z * z) > 0.7;
   }
 
@@ -656,7 +674,7 @@ export class TrafficCar {
       const height = Math.max(CRUSHED_HEIGHT, 1 - this.knockedTimer * 7);
       const spread = 1 + (1 - height) * 0.12;
       this.mesh.scale.set(spread, height, spread);
-      this.mesh.position.y = this.y - this.spec.h * 0.5 * (1 - height);
+      this.position.y = this.y - this.spec.h * 0.5 * (1 - height);
       return this.knockedTimer < CRUSHED_DESPAWN_TIME;
     }
     const t = this.body.translation();
@@ -664,8 +682,8 @@ export class TrafficCar {
     this.x = t.x;
     this.y = t.y;
     this.z = t.z;
-    this.mesh.position.set(t.x, t.y, t.z);
-    this.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+    this.position.set(t.x, t.y, t.z);
+    this.rotation.set(r.x, r.y, r.z, r.w);
     // Where it points now, seen from above
     const dirX = -2 * (r.x * r.z + r.w * r.y);
     const dirZ = 2 * (r.x * r.x + r.y * r.y) - 1;

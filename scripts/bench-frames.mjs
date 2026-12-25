@@ -27,7 +27,7 @@ await page.addInitScript(({ mapId }) => {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  localStorage.setItem('raxi.v1', JSON.stringify({ settings: { graphicsPreset: 'medium', resolutionScale: 1, selectedMap: mapId, masterVolume: 0 } }));
+  localStorage.setItem('raxi.v1', JSON.stringify({ settings: { graphicsPreset: 'medium', resolutionScale: 1, adaptiveResolution: false, selectedMap: mapId, masterVolume: 0 } }));
 }, { mapId });
 await page.goto(url);
 await page.waitForFunction(() => window.__RAXI__ && window.__RAXI__.loop, null, { timeout: 120000 });

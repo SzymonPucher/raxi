@@ -227,6 +227,27 @@ describe('What powers do to the town', () => {
     expect(car.speed).toBeGreaterThan(1);
   });
 
+  it('draws cars between two physics steps, but not on their way to a new street', () => {
+    const car = parkCar(40);
+    car.speed = 10;
+    traffic.renderFrame(0);
+    expect(car.mesh.position.x).toBeCloseTo(car.x, 5);
+    const from = { x: car.x, z: car.z };
+    traffic.rememberPoses();
+    traffic.update(STEP, vehicle, 0, new Rng(5), false);
+    const moved = Math.hypot(car.x - from.x, car.z - from.z);
+    expect(moved).toBeGreaterThan(0.1);
+    for (const alpha of [0, 0.25, 1]) {
+      traffic.renderFrame(alpha);
+      const { x, z } = car.mesh.position;
+      expect(Math.hypot(x - from.x, z - from.z)).toBeCloseTo(moved * alpha, 4);
+    }
+    car.despawn();
+    const next = parkCar(200, car.spec.kind);
+    traffic.renderFrame(0);
+    expect(next.mesh.position.x).toBeCloseTo(next.x, 5);
+  });
+
   it('Monster Raxi flattens cars and drives over them unharmed', () => {
     const car = parkCar(16);
     world.setMonster(true);

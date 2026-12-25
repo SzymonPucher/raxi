@@ -71,7 +71,7 @@ export const TOPICS: readonly Topic[] = [
           ),
           t('Once you stand still, the brake reverses.'),
           t(
-            '🛒 starts a garage break. Stuck? Open ⋯ and hold the reset for {hold} s, it costs {cost} s.',
+            '🛒 starts a garage break. The blinkers are under ⋯. Stuck? Open ⋯ and hold the reset for {hold} s, it costs {cost} s.',
             reset
           ),
         ],

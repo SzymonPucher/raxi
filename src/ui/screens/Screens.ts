@@ -2,6 +2,7 @@ import { LANGUAGES, Language, getLanguage, t } from '../../i18n';
 import garageOwnerUrl from '../../assets/garage-owner.svg';
 import { RestrictedAuthState } from '../../auth/RestrictedAuth';
 import { BALANCE } from '../../core/config/balance';
+import { GRAPHICS_PRESETS } from '../../core/config/graphics';
 import { FullscreenState } from '../../core/FullscreenManager';
 import { ShiftSummary } from '../../gameplay/Shift';
 import { BUILDS, BuildId, PAIRS } from '../../powers/builds';
@@ -55,6 +56,7 @@ export function buildSpecialPriceBannerHtml(shop: Shop): string {
 
 export interface ScreenCallbacks {
   onNewShift(): void;
+  onContinueShift(): void;
   onSelectMap(mapId: MapId): void;
   onResume(): void;
   onRestartShift(): void;
@@ -201,6 +203,8 @@ export function renderMainMenu(
   container: HTMLElement,
   stats: PersistentStats,
   selectedMap: MapId,
+  /** Score of a shift that can be continued */
+  savedScore: number | null,
   cb: ScreenCallbacks,
   fullscreenState: FullscreenState = DEFAULT_FULLSCREEN_STATE
 ): HTMLElement[] {
@@ -240,7 +244,8 @@ export function renderMainMenu(
         <div class="map-selector-grid">${mapCardsHtml}</div>
       </div>
       <div class="btn-stack">
-        <button class="raxi-btn primary" data-act="new">${t('🚖 NEW SHIFT')}</button>
+        ${savedScore === null ? '' : `<button class="raxi-btn primary" data-act="continue">${t('▶ CONTINUE SHIFT (${score})', { score: savedScore.toLocaleString() })}</button>`}
+        <button class="raxi-btn${savedScore === null ? ' primary' : ''}" data-act="new">${t('🚖 NEW SHIFT')}</button>
         <button type="button" class="raxi-btn btn-home-fullscreen${fs.isFullscreen ? ' active-fs' : ''}${hideHomeFs ? ' hidden' : ''}" id="btn-home-fullscreen" data-act="fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}">${fs.isFullscreen ? t('⛶ EXIT FULLSCREEN') : t('⛶ ENABLE FULLSCREEN')}</button>
         <button class="raxi-btn" data-act="how">${t('📖 HOW TO PLAY')}</button>
         <button class="raxi-btn" data-act="notebook">${t('📓 NOTEBOOK')}</button>
@@ -262,6 +267,8 @@ export function renderMainMenu(
     card.onclick = () => cb.onSelectMap(card.dataset.mapId as MapId);
   });
 
+  const continueBtn = container.querySelector<HTMLElement>('[data-act="continue"]');
+  if (continueBtn) continueBtn.onclick = () => cb.onContinueShift();
   const newBtn = container.querySelector<HTMLElement>('[data-act="new"]')!;
   const fsBtn = container.querySelector<HTMLElement>('#btn-home-fullscreen')!;
   const howBtn = container.querySelector<HTMLElement>('[data-act="how"]')!;
@@ -277,7 +284,7 @@ export function renderMainMenu(
   scoresBtn.onclick = () => cb.onOpenHighScores();
   settingsBtn.onclick = () => cb.onOpenSettings('main');
 
-  return [...mapCards, newBtn, ...(hideHomeFs ? [] : [fsBtn]), howBtn, notebookBtn, scoresBtn, settingsBtn, ...langBtns];
+  return [...mapCards, ...(continueBtn ? [continueBtn] : []), newBtn, ...(hideHomeFs ? [] : [fsBtn]), howBtn, notebookBtn, scoresBtn, settingsBtn, ...langBtns];
 }
 
 export function renderPauseMenu(
@@ -456,7 +463,7 @@ export function buildSettingsPanelHtml(
         <input id="s-sfx" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" />
       </div>
       <div class="settings-row">
-        <label>${t('Graphics Preset')}</label>
+        <label>${t('Graphics Preset')}<small>${t('Edge smoothing changes when the game is loaded again')}</small></label>
         <select id="s-gfx">
           <option value="low" ${settings.graphicsPreset === 'low' ? 'selected' : ''}>${t('Low (No Shadows, 0.75×)')}</option>
           <option value="medium" ${settings.graphicsPreset === 'medium' ? 'selected' : ''}>${t('Medium (Balanced)')}</option>
@@ -466,6 +473,10 @@ export function buildSettingsPanelHtml(
       <div class="settings-row">
         <label>${t('Resolution Scale')} (<span id="v-res">${Math.round(settings.resolutionScale * 100)}%</span>)</label>
         <input id="s-res" type="range" min="50" max="100" step="5" value="${Math.round(settings.resolutionScale * 100)}" />
+      </div>
+      <div class="settings-row">
+        <label>${t('Adjust Resolution')}<small>${t('A slightly softer picture while the game runs slowly')}</small></label>
+        <button type="button" class="raxi-btn" id="s-adaptive" style="padding:6px 14px;font-size:14px">${settings.adaptiveResolution ? t('ON') : t('OFF')}</button>
       </div>
       <div class="settings-row">
         <label>${t('Camera Shake')}</label>
@@ -527,7 +538,10 @@ export function renderSettings(
   const gfxSel = container.querySelector<HTMLSelectElement>('#s-gfx')!;
   gfxSel.onchange = () => {
     const val = gfxSel.value as GameSettings['graphicsPreset'];
-    cb.onUpdateSettings({ graphicsPreset: val, resolutionScale: val === 'low' ? 0.75 : 1.0 });
+    const { resolutionScale } = GRAPHICS_PRESETS[val];
+    container.querySelector<HTMLInputElement>('#s-res')!.value = String(resolutionScale * 100);
+    container.querySelector('#v-res')!.textContent = `${resolutionScale * 100}%`;
+    cb.onUpdateSettings({ graphicsPreset: val, resolutionScale });
   };
 
   const shakeBtn = container.querySelector<HTMLButtonElement>('#s-shake')!;
@@ -551,7 +565,7 @@ export function renderSettings(
     cb.onUpdateSettings({ showControls: next });
   };
 
-  const bindSwitch = (id: string, key: 'touchAutoGas' | 'touchVibration') => {
+  const bindSwitch = (id: string, key: 'touchAutoGas' | 'touchVibration' | 'adaptiveResolution') => {
     const btn = container.querySelector<HTMLButtonElement>(id)!;
     btn.onclick = () => {
       const next = btn.textContent !== t('ON');
@@ -562,7 +576,7 @@ export function renderSettings(
   };
   const touchBtns = [bindSwitch('#s-touch-gas', 'touchAutoGas'), bindSwitch('#s-touch-buzz', 'touchVibration')];
 
-  const focusables: HTMLElement[] = [shakeBtn, unitsBtn, ctrlBtn];
+  const focusables: HTMLElement[] = [bindSwitch('#s-adaptive', 'adaptiveResolution'), shakeBtn, unitsBtn, ctrlBtn];
   if (document.body.classList.contains('touch-mode')) focusables.push(...touchBtns);
 
   const fsBtn = container.querySelector<HTMLButtonElement>('#btn-menu-fullscreen');
@@ -858,7 +872,7 @@ export function renderShiftOver(
         <tbody>${top5}</tbody>
       </table>
 
-      <div class="btn-row">
+      <div class="btn-row always-in-view">
         <button class="raxi-btn primary">${t('🚖 NEW SHIFT')}</button>
         <button class="raxi-btn">${t('🏠 MAIN MENU')}</button>
       </div>

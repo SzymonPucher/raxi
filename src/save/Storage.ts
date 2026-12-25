@@ -10,6 +10,8 @@ export interface GameSettings {
   sfxVolume: number; // 0..1
   graphicsPreset: QualityPresetName;
   resolutionScale: number; // 0.5..1.0
+  /** Fewer pixels while the frames are slow */
+  adaptiveResolution: boolean;
   cameraShake: boolean;
   speedUnits: 'kmh' | 'mph';
   showControls: boolean;
@@ -59,6 +61,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   sfxVolume: 0.85,
   graphicsPreset: 'medium',
   resolutionScale: 1.0,
+  adaptiveResolution: true,
   cameraShake: true,
   speedUnits: 'kmh',
   showControls: true,
@@ -120,6 +123,7 @@ export class Storage {
       settings.touchSensitivity = Math.max(0.5, Math.min(1.5, Number(settings.touchSensitivity) || 1));
       settings.touchAutoGas = Boolean(settings.touchAutoGas);
       settings.touchVibration = Boolean(settings.touchVibration);
+      settings.adaptiveResolution = Boolean(settings.adaptiveResolution);
       settings.resolutionScale = Math.max(0.5, Math.min(1.0, Number(settings.resolutionScale) || 1));
 
       const highScores = Array.isArray(parsed.highScores)

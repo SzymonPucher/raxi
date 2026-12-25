@@ -29,7 +29,7 @@ await page.addInitScript(({ mapId, preset, bd }) => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   localStorage.setItem('raxi.v1', JSON.stringify({
-    settings: { graphicsPreset: preset, resolutionScale: 1, selectedMap: mapId, masterVolume: 0 },
+    settings: { graphicsPreset: preset, resolutionScale: 1, adaptiveResolution: false, selectedMap: mapId, masterVolume: 0 },
   }));
 }, { mapId, preset, bd: !!process.env.BREAKDOWN });
 
