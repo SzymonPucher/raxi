@@ -59,6 +59,8 @@ export interface ComputedRatings {
   speedRating: number;
   styleRating: number;
   safetyRating: number;
+  /** How much each rating counts for the quality, as shares that add up to 1 */
+  weights: PassengerTypeDef['weights'];
   quality: number;
   grade: Grade;
   /** What style beyond 100% adds to the cash, as a share of it */
@@ -106,7 +108,15 @@ export function computeRatings(inp: RatingInputs): ComputedRatings {
   const quality = clamp(wSpeed * speedRating + wStyle * styleRating + wSafety * safetyRating + (inp.qualityBonus ?? 0), 0, 1);
   const grade = gradeFromQuality(quality);
 
-  return { speedRating, styleRating, safetyRating, quality, grade, styleTip };
+  return {
+    speedRating,
+    styleRating,
+    safetyRating,
+    weights: { speed: wSpeed, style: wStyle, safety: wSafety },
+    quality,
+    grade,
+    styleTip,
+  };
 }
 
 export function gradeFromQuality(q: number): Grade {

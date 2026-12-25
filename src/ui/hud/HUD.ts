@@ -4,6 +4,7 @@ import { FullscreenState } from '../../core/FullscreenManager';
 import { ActiveDifficultyEvent } from '../../gameplay/Difficulty';
 import { ActiveFare, evaluateFareRewards, getFarePatienceFraction } from '../../gameplay/Fare';
 import { RulesChecklist } from '../../gameplay/RulesTracker';
+import { ComputedRatings } from '../../gameplay/Scoring';
 import { Shift, draftProgress } from '../../gameplay/Shift';
 import { WaitingPassenger } from '../../gameplay/PassengerSpawner';
 import { PowerPair } from '../../powers/builds';
@@ -97,6 +98,16 @@ function controlsHint(scheme: 'keyboard' | 'gamepad'): string {
     .join('<br/>');
 }
 
+/** How much speed, style and safety count, in percent. With several passengers it is their average. */
+function rideWeights(weights: ReadonlyArray<ComputedRatings['weights']>): string {
+  return (['speed', 'style', 'safety'] as const)
+    .map((part) => {
+      const share = weights.reduce((sum, w) => sum + w[part], 0) / weights.length;
+      return `<span class="${part}">${Math.round(share * 100)}</span>`;
+    })
+    .join('');
+}
+
 /** The speed lines turn by this many degrees in this many seconds and start again. */
 const SPEEDLINES_ANGLE = 15;
 const SPEEDLINES_PERIOD = 0.4;
@@ -155,6 +166,7 @@ export class HUD {
   private readonly timerValue: HTMLDivElement;
   private readonly liveFareBox: HTMLDivElement;
   private readonly liveFareValue: HTMLDivElement;
+  private readonly liveFareWeights: HTMLDivElement;
   private readonly liveFareSub: HTMLDivElement;
   private readonly numbersEl: HTMLDivElement;
   private lastNumbersHtml = '';
@@ -252,9 +264,11 @@ export class HUD {
     this.liveFareValue = document.createElement('div');
     this.liveFareValue.className = 'hud-live-fare-value';
     this.liveFareValue.textContent = '$0';
+    this.liveFareWeights = document.createElement('div');
+    this.liveFareWeights.className = 'hud-live-fare-weights';
     this.liveFareSub = document.createElement('div');
     this.liveFareSub.className = 'hud-live-fare-sub';
-    this.liveFareBox.append(liveFareLabel, this.liveFareValue, this.liveFareSub);
+    this.liveFareBox.append(liveFareLabel, this.liveFareValue, this.liveFareWeights, this.liveFareSub);
 
     topCenterRow.append(this.timerBox, this.liveFareBox);
 
@@ -555,6 +569,8 @@ export class HUD {
   }
 
   showSpeech(text: string): void {
+    // Touch screens are too small for it
+    if (this.isTouchMode) return;
     this.speechEl.textContent = `"${text}"`;
     this.speechEl.style.display = 'block';
     this.speechTimer = 3.2;
@@ -810,15 +826,18 @@ export class HUD {
                 grade: previews[0].preview.ratings.grade,
                 seconds: totalLiveTime.toFixed(1),
               })}`;
-        liveFareKey = `${cashStr}|${subStr}`;
+        // Touch screens have no room for the fare card, only for what this ride is judged by
+        const weightsHtml = touch ? rideWeights(previews.map(({ preview }) => preview.ratings.weights)) : '';
+        liveFareKey = `${cashStr}|${weightsHtml}|${subStr}`;
         if (liveFareKey !== this.lastLiveFareKey) {
           this.liveFareBox.style.display = 'flex';
           this.liveFareValue.textContent = cashStr;
+          this.liveFareWeights.innerHTML = weightsHtml;
           this.liveFareSub.textContent = subStr;
         }
       }
 
-      html = previews
+      html = touch ? '' : previews
         .map(({ fare, preview }) => {
           const { ratings, rewards } = preview;
           const dist = Math.round(Math.hypot(fare.destinationX - data.playerX, fare.destinationZ - data.playerZ));

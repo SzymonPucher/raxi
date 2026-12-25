@@ -244,6 +244,23 @@ body {
   color: var(--accent-green);
   text-shadow: 0 3px 0 #000;
 }
+/* Only filled on touch screens (src/ui/hud/HUD.ts) */
+.hud-live-fare-weights {
+  display: flex;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.hud-live-fare-weights:empty {
+  display: none;
+}
+.hud-live-fare-weights .speed { color: #29b6f6; }
+.hud-live-fare-weights .speed::before { content: '⚡'; }
+.hud-live-fare-weights .style { color: #ffab00; }
+.hud-live-fare-weights .style::before { content: '🔥'; }
+.hud-live-fare-weights .safety { color: #00e676; }
+.hud-live-fare-weights .safety::before { content: '🛡️'; }
 .hud-live-fare-sub {
   font-size: 10px;
   font-weight: 800;
@@ -2226,6 +2243,12 @@ body:not(.touch-mode) .touch-only {
 body.touch-mode .hud-top-left {
   top: 58px;
 }
+/* As tall as the fare box beside it, which has a line more here */
+body.touch-mode .hud-timer-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
 body.touch-mode .hud-top-right {
   top: 8px;
   right: 62px;
@@ -2276,7 +2299,7 @@ body.touch-mode .hud-cond-wrap .hud-bar-track {
   height: 6px;
 }
 body.touch-mode .mobile-fs-prompt {
-  top: 92px;
+  top: 102px;
 }
 .hud-legend-close {
   float: right;
@@ -2295,15 +2318,31 @@ body.touch-mode .mobile-fs-prompt {
     left: 10px;
     transform: none;
   }
+  /* Clock, fare and score share one line on 360 px, in Polish too */
+  body.touch-mode .hud-top-center-row {
+    gap: 4px;
+  }
+  body.touch-mode .hud-timer-box,
+  body.touch-mode .hud-live-fare-box {
+    padding: 3px 5px;
+  }
+  body.touch-mode .hud-timer-label,
+  body.touch-mode .hud-live-fare-sub {
+    letter-spacing: 0;
+  }
+  body.touch-mode .hud-score-card {
+    min-width: 0;
+    padding: 4px 6px;
+  }
   body.touch-mode .mobile-fs-prompt {
-    top: 224px;
+    top: 234px;
   }
   .touch-util-row,
   .touch-corner {
-    top: 92px;
+    top: 102px;
   }
   body.touch-mode .hud-top-left {
-    top: 142px;
+    top: 152px;
   }
   body.touch-mode .hud-top-right {
     right: 10px;
