@@ -13,7 +13,11 @@ import { TrafficLights } from './TrafficLights';
 export interface NearMissHit {
   relSpeed: number;
   distance: number;
+  carId: number;
 }
+
+/** Metres beyond the usual that a car may be away from a taxi in a barrel roll and still count as a near miss */
+const ROLL_REACH = 4.5;
 
 /** How fast cars move over for a horn or a siren, in m/s. */
 const SWERVE_SPEED = 6.5;
@@ -240,11 +244,11 @@ export class TrafficManager {
     car.knock(dir.x * push, dir.z * push);
   }
 
-  /** Shockwave (#24): blast all traffic within radius away. Returns count of blasted cars. */
-  pushTrafficAround(x: number, z: number, radius: number, force: number): number {
-    let count = 0;
+  /** Shockwave (#24): blast all traffic within radius away. Returns the blasted cars. */
+  pushTrafficAround(x: number, z: number, radius: number, force: number, carsOnly = false): TrafficCar[] {
+    const blasted: TrafficCar[] = [];
     const r2 = radius * radius;
-    for (const c of this.allTraffic) {
+    for (const c of carsOnly ? this.cars : this.allTraffic) {
       if (!c.active) continue;
       const dx = c.x - x;
       const dz = c.z - z;
@@ -257,10 +261,10 @@ export class TrafficManager {
         // Tumbles over backwards, away from the blast
         const spin = { x: nz * 3 * falloff, y: (Math.random() - 0.5) * 3, z: -nx * 3 * falloff };
         c.launch(nx * force * falloff, 4.5 * falloff, nz * force * falloff, spin);
-        count++;
+        blasted.push(c);
       }
     }
-    return count;
+    return blasted;
   }
 
   /** Horn reaction (§7.1 + Loud Horn #10): cars & cyclists ahead swerve aside. */
@@ -291,8 +295,8 @@ export class TrafficManager {
   }
 
   /** The nearest car within reach that has not been hit yet. */
-  nearestCar(x: number, z: number, radius: number): TrafficCar | null {
-    return this.motorVehicles(x, z, radius, (c) => !c.knocked)[0] ?? null;
+  nearestCar(x: number, z: number, radius: number, except?: TrafficCar): TrafficCar | null {
+    return this.motorVehicles(x, z, radius, (c) => !c.knocked && c !== except)[0] ?? null;
   }
 
   /**
@@ -724,13 +728,13 @@ export class TrafficManager {
         const halfSumZ = (c.spec.l + YELLOW_CLASSIC_CONFIG.chassisLength) * 0.5;
         const dist = Math.hypot(px - nx, pz - nz);
         const clearance = dist - Math.min(halfSumX, halfSumZ);
-        if (clearance > 0.1 && clearance <= BALANCE.styleNearMissRadius + 1.4) {
+        if (clearance > 0.1 && clearance <= BALANCE.styleNearMissRadius + (player.isRolling ? ROLL_REACH : 1.4)) {
           const tvx = moveDirX * c.speed;
           const tvz = moveDirZ * c.speed;
           const relSpeed = Math.hypot(player.velocity.x - tvx, player.velocity.z - tvz);
           if (relSpeed >= BALANCE.styleNearMissRelSpeed) {
             c.nearMissCooldown = 3.0;
-            nearMisses.push({ relSpeed, distance: clearance });
+            nearMisses.push({ relSpeed, distance: clearance, carId: c.id });
           }
         }
       }

@@ -5,6 +5,7 @@ import cards from '../src/assets/powers/cards.json';
 import { EventBus } from '../src/core/EventBus';
 import { Shift } from '../src/gameplay/Shift';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
+import { NUMBERS } from '../src/powers/numbers';
 import { PowerManager } from '../src/powers/PowerManager';
 import { defaultPowerRegistry } from '../src/powers/PowerRegistry';
 import { IDLE_SENSE, PowerSense } from '../src/powers/PowerTypes';
@@ -19,6 +20,8 @@ import { HeightMap } from '../src/world/HeightMap';
 import { makeMockCtx } from './helpers/powerCtx';
 
 const IDS = defaultPowerRegistry.all().map((p) => p.id);
+/** Parts that show a number instead of a power */
+const SIGNS = ['hot_glow', 'scrap_pile', 'wrap_film'];
 
 let readText: (path: string) => string;
 
@@ -36,7 +39,7 @@ describe('Blender models of the powers', () => {
     const owners = new Set(powerPieceNames().map((name) => readName(name).power));
     for (const id of IDS) expect(owners, id).toContain(id);
     for (const owner of owners) {
-      if (!/^(road|rack)_/.test(owner)) expect(IDS).toContain(owner);
+      if (!/^(road|rack)_/.test(owner) && !SIGNS.includes(owner)) expect(IDS).toContain(owner);
     }
   });
 
@@ -54,7 +57,8 @@ describe('Blender models of the powers', () => {
 
   it('agrees with the game on which parts stand on their own feet', () => {
     const shelf = /^SHELF = \[([^\]]*)\]/m.exec(readText('../blender/powers_shelf.py'))![1];
-    expect(new Set(shelf.split(/[\s,]+/).filter(Boolean))).toEqual(STANDING_PARTS);
+    const combos = /^STANDING = \[([^\]]*)\]/m.exec(readText('../blender/powers_combos.py'))![1];
+    expect(new Set(`${shelf},${combos}`.split(/[\s,]+/).filter(Boolean))).toEqual(STANDING_PARTS);
   });
 });
 
@@ -138,21 +142,22 @@ describe('PowerParts', () => {
 
   it('draws all powers together in four goes at most', () => {
     const { parts, powers, meshes } = build(IDS);
-    parts.setOwned(powers.getOwnedList());
+    parts.setOwned(powers);
     expect(meshes().length).toBeGreaterThan(0);
     expect(meshes().length).toBeLessThanOrEqual(4);
-    parts.setOwned([]);
+    parts.setOwned(new PowerManager(new StatSystem()));
     expect(meshes()).toHaveLength(0);
   });
 
   it('grows every new part and keeps it on the taxi, whatever happens', () => {
     for (const id of IDS) {
       const { parts, powers, events, run } = build([id]);
-      parts.setOwned(powers.getOwnedList());
+      parts.setOwned(powers);
       run(1);
       for (const what of ['vehicle:horn', 'fare:pickup', 'fare:delivered', 'style:nearMiss', 'safety:collision'] as const) {
         events.emit(what, {} as never);
         powers.setCounter(id, powers.getCounter(id) + 1);
+        for (const { id: number } of NUMBERS) powers.setCounter(number, powers.getCounter(number) + 1);
         run(0.4, { speedKmh: 120, braking: true, drifting: true, airborne: true, oncoming: true, event: 'rain' });
       }
       powers.tryActivateSlot(0, makeMockCtx());
@@ -178,6 +183,6 @@ describe('PowerParts', () => {
   });
 
   it('moves only what exists', () => {
-    for (const id of Object.keys(MOVES)) expect(IDS).toContain(id);
+    for (const id of Object.keys(MOVES)) expect([...IDS, ...SIGNS]).toContain(id);
   });
 });

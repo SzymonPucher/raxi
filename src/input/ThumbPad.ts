@@ -1,5 +1,5 @@
 /** The round buttons under the right thumb. */
-export type PadZone = 'gas' | 'brake' | 'drift' | 'horn' | 'power1' | 'power2';
+export type PadZone = 'gas' | 'brake' | 'drift' | 'horn' | 'power1' | 'power2' | 'power3';
 
 export interface PadCircle {
   zone: PadZone;
@@ -45,7 +45,7 @@ export class ThumbPress {
     private x: number,
     private y: number,
     zone: PadZone,
-    private readonly fire: (slot: 0 | 1) => void
+    private readonly fire: (slot: 0 | 1 | 2) => void
   ) {
     this.enter(zone);
     if (zone === 'horn') this.hornRest = HORN_REST;
@@ -83,6 +83,8 @@ export class ThumbPress {
       this.fire(0);
     } else if (zone === 'power2') {
       this.fire(1);
+    } else if (zone === 'power3') {
+      this.fire(2);
     }
   }
 }

@@ -152,7 +152,8 @@ export class GamepadDevice implements InputDevice {
       handbrake: btn(0), // A
       boost: btn(1), // B
       ability1: edge(2) || edge(4), // X or LB
-      ability2: edge(3) || edge(5), // Y or RB
+      ability2: edge(3), // Y
+      ability3: edge(5), // RB
       horn: btn(10), // L3
       lookBack: btn(11), // R3
       cameraLeft: rsX < -this.cameraDeadzone, // Right Stick Left

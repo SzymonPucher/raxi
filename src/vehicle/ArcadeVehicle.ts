@@ -157,6 +157,8 @@ export class ArcadeVehicle {
   /** How far the wheels are lifted at a place by what lies on the ground there. */
   public liftAt: (x: number, z: number) => number = () => 0;
   /** Whether the ground at a place is paved. Everywhere else the car is slower. */
+  /** Local Knowledge: drives over a field as if it were a street */
+  public isOffRoadCar = false;
   public isPavedAt: (x: number, z: number) => boolean = () => true;
 
   // Blinker state (§9.5)
@@ -283,6 +285,10 @@ export class ArcadeVehicle {
     if (!this.isMonster) return { x, z, halfWidth: HALF_TYRE };
     const out = Math.sign(localMount.x) * MONSTER.wheelX - localMount.x;
     return { x: x + this.rightDir.x * out, z: z + this.rightDir.z * out, halfWidth: MONSTER.halfTyre };
+  }
+
+  get isRolling(): boolean {
+    return this.rollDirection !== 0;
   }
 
   /** Out of reach of other cars, but still solid to walls and lamp posts. */
@@ -609,6 +615,7 @@ export class ArcadeVehicle {
    * towards the verge.
    */
   private offRoadPull(): number {
+    if (this.isOffRoadCar) return 1;
     return 1 - (1 - this.vehicleStats.config.offRoadMult) * this.offRoadShare;
   }
 
@@ -1063,6 +1070,15 @@ export class ArcadeVehicle {
       // Airborne: extra gravity (x1.6) + air pitch/yaw control (§5.1)
       const extraGravity = (eff.airGravityMult - 1) * 9.81 * eff.mass;
       this.body.applyImpulse({ x: 0, y: -extraGravity * dt, z: 0 }, true);
+
+      // The engine keeps half its pull, so a hop does not cost the speed it was made at
+      const inAir = this.forwardSpeed / topSpeed;
+      if (throttle > 0.01 && inAir < 1 && this.forwardDir.y < 0.6) {
+        const fade = Math.pow(1 - Math.max(0, inAir) * cfg.engineFade, cfg.engineFadePower);
+        const len = Math.max(0.1, Math.hypot(this.forwardDir.x, this.forwardDir.z));
+        const thrust = (engineForce * throttle * cfg.airThrust * fade * dt) / len;
+        this.body.applyImpulse({ x: this.forwardDir.x * thrust, y: 0, z: this.forwardDir.z * thrust }, true);
+      }
 
       if (options.allowControl) {
         const yawT = -steerInput * cfg.airYawTorque * dt;

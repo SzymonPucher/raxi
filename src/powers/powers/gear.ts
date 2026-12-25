@@ -1,23 +1,13 @@
 import { BALANCE } from '../../core/config/balance';
 import { PowerCtx, PowerDef } from '../PowerTypes';
+import { CASH_GREEN, countDown, faster, meter } from './helpers';
 
-/** Counts a power's timer down and returns true on the step it runs out. */
-function countDown(ctx: PowerCtx, key: string, dt: number): boolean {
-  const left = ctx.counter(key);
-  if (left <= 0) return false;
-  ctx.setCounter(key, Math.max(0, left - dt));
-  return left - dt <= 0;
+/** The Kopciuch Stove gets something to burn. */
+function stoke(ctx: PowerCtx): void {
+  ctx.setCounter('kopciuch_stove', Math.min(3, ctx.counter('kopciuch_stove') + 1));
+  ctx.setCounter('kopciuch_stove:burn', 6);
+  ctx.showPopup('MORE FUEL!', '#ff9e40');
 }
-
-/** Adds up `amount` and returns how many times the sum has passed `every`. */
-function meter(ctx: PowerCtx, key: string, amount: number, every: number): number {
-  const total = ctx.counter(key) + amount;
-  const times = Math.floor(total / every);
-  ctx.setCounter(key, total - times * every);
-  return times;
-}
-
-const CASH_GREEN = '#69f0ae';
 
 /** Simple gear bolted onto the taxi. */
 const COMMON_GEAR: PowerDef[] = [
@@ -27,6 +17,8 @@ const COMMON_GEAR: PowerDef[] = [
     description: '+7% steering per stack, and up to +15% grip the faster you go.',
     rarity: 'common',
     tags: ['handling'],
+    builds: ['sideways', 'flat'],
+    role: 'fuel',
     maxStacks: 3,
     icon: '🏁',
     statMods: [{ stat: 'car.steer', mul: 0.07 }],
@@ -41,6 +33,9 @@ const COMMON_GEAR: PowerDef[] = [
     description: 'Every delivery pays 5% interest on your wallet per stack (up to $15 each).',
     rarity: 'common',
     tags: ['cash'],
+    builds: ['wallet'],
+    role: 'payoff',
+    starter: true,
     maxStacks: 3,
     icon: '🐷',
     hooks: {
@@ -58,6 +53,8 @@ const COMMON_GEAR: PowerDef[] = [
     description: 'Damage slows you down 50% less per stack, and every delivery tapes 3% back together.',
     rarity: 'common',
     tags: ['safety'],
+    builds: ['wreck'],
+    role: 'tool',
     maxStacks: 2,
     icon: '🩹',
     statMods: [{ stat: 'car.damageSlowdown', add: -0.5 }],
@@ -75,6 +72,8 @@ const COMMON_GEAR: PowerDef[] = [
     description: 'Points at your next stop. Pick up and drop off from 3 m further away per stack.',
     rarity: 'common',
     tags: ['time'],
+    builds: ['house'],
+    role: 'fuel',
     maxStacks: 2,
     icon: '👆',
     statMods: [
@@ -88,6 +87,8 @@ const COMMON_GEAR: PowerDef[] = [
     description: 'Ability cooldowns −12% per stack.',
     rarity: 'common',
     tags: ['speed', 'chaos'],
+    builds: ['button', 'air'],
+    role: 'fuel',
     maxStacks: 3,
     icon: '🔋',
     statMods: [{ stat: 'ability.cooldownMult', mul: -0.12 }],
@@ -95,9 +96,12 @@ const COMMON_GEAR: PowerDef[] = [
   {
     id: 'rainbow_tires',
     name: 'Rainbow Tires',
-    description: 'Drifting earns +40% style per stack, in every color.',
+    description: 'Heat builds 25% faster per stack, and drifting earns +40% style.',
     rarity: 'common',
     tags: ['style'],
+    builds: ['sideways'],
+    role: 'fuel',
+    keywords: ['heat'],
     maxStacks: 2,
     icon: '🌈',
     statMods: [{ stat: 'style.driftMult', mul: 0.4 }],
@@ -108,6 +112,9 @@ const COMMON_GEAR: PowerDef[] = [
     description: 'Ads pay $1 for every 80 m you drive, per stack.',
     rarity: 'common',
     tags: ['cash'],
+    builds: ['wallet', 'flat'],
+    role: 'fuel',
+    starter: true,
     maxStacks: 3,
     icon: '📣',
     onTick: (ctx, dt, stacks) => {
@@ -121,6 +128,8 @@ const COMMON_GEAR: PowerDef[] = [
     description: 'Every pickup lays 10 coins along your route, $1 each (+5 coins per stack). Get them all for +3 s.',
     rarity: 'common',
     tags: ['cash', 'time'],
+    builds: ['wallet'],
+    role: 'fuel',
     maxStacks: 3,
     icon: '🪙',
     badge: (left) => (left > 0 ? `${left}` : null),
@@ -134,6 +143,8 @@ const COMMON_GEAR: PowerDef[] = [
     description: 'Truckers clear the road for you: 20% less traffic per stack.',
     rarity: 'common',
     tags: ['safety'],
+    builds: ['gloves'],
+    role: 'tool',
     maxStacks: 2,
     icon: '📻',
     statMods: [{ stat: 'traffic.density', mul: -0.2 }],
@@ -144,6 +155,8 @@ const COMMON_GEAR: PowerDef[] = [
     description: 'Braking above 60 km/h is 90% stronger. The parachute helps.',
     rarity: 'common',
     tags: ['handling'],
+    builds: ['flat'],
+    role: 'tool',
     maxStacks: 1,
     icon: '🪂',
     liveMods: ({ braking, speedKmh }) =>
@@ -156,64 +169,64 @@ const UNCOMMON_GEAR: PowerDef[] = [
   {
     id: 'bubble_wrap',
     name: 'Bubble Wrap',
-    description: 'The first crash after every pickup pops the wrap instead of hurting you.',
+    description: '+1 Wrap at every pickup. A Wrap that pops also fixes 2% of the car.',
     rarity: 'uncommon',
     tags: ['safety'],
+    builds: ['gloves'],
+    role: 'fuel',
+    starter: true,
+    keywords: ['wrap'],
     maxStacks: 1,
     icon: '🫧',
-    badge: (wrapped) => (wrapped ? '✓' : '✗'),
-    onAcquire: (ctx) => ctx.setCounter('bubble_wrap', 1),
-    hooks: { 'fare:pickup': (ctx) => ctx.setCounter('bubble_wrap', 1) },
-    softenCrash: (ctx, crash) => {
-      if (crash.kind === 'landing' || !ctx.counter('bubble_wrap')) return null;
-      ctx.setCounter('bubble_wrap', 0);
-      ctx.playSound('pop');
-      ctx.showPopup('POP! NO HARM DONE', '#b3e5fc');
-      return { damage: 0, penalty: 0, shrugOff: true };
-    },
+    hooks: { 'wrap:pop': (ctx) => ctx.repairCar(2) },
   },
   {
     id: 'dashcam',
     name: 'Dashcam Channel',
-    description: 'Near misses pay $2, and $1 more for each one within 6 s of the last (up to $8).',
+    description: 'A near miss pays $1, and $1 more for every 2 Nerve.',
     rarity: 'uncommon',
     tags: ['cash', 'style'],
+    builds: ['shave'],
+    role: 'payoff',
+    starter: true,
+    keywords: ['nerve'],
     maxStacks: 1,
     icon: '📹',
-    badge: (streak) => (streak > 1 ? `×${streak}` : null),
-    onTick: (ctx, dt) => {
-      if (countDown(ctx, 'dashcam:timer', dt)) ctx.setCounter('dashcam', 0);
-    },
     hooks: {
       'style:nearMiss': (ctx) => {
-        const streak = Math.min(7, ctx.counter('dashcam') + 1);
-        ctx.setCounter('dashcam', streak);
-        ctx.setCounter('dashcam:timer', 6);
-        ctx.addCash(1 + streak);
-        ctx.showPopup(streak >= 4 ? `📹 GOING VIRAL +$${1 + streak}` : `📹 +$${1 + streak}`, CASH_GREEN);
+        const viewers = Math.floor(ctx.counter('nerve') / 2);
+        ctx.setCounter('dashcam', viewers);
+        ctx.addCash(1 + viewers);
+        ctx.showPopup(viewers >= 4 ? `📹 GOING VIRAL +$${1 + viewers}` : `📹 +$${1 + viewers}`, CASH_GREEN);
       },
     },
   },
   {
     id: 'flint_tires',
     name: 'Flint Tires',
-    description: 'Hold a drift to strike blue, orange, then purple sparks. Let go for a 0.6, 1.2 or 2 s boost.',
+    description: 'End a drift for a boost of 0.2 s per Heat.',
     rarity: 'uncommon',
     tags: ['speed', 'style'],
+    builds: ['sideways', 'flat'],
+    role: 'payoff',
+    starter: true,
+    keywords: ['heat'],
     maxStacks: 1,
     icon: '🎇',
     onTick: (ctx, dt) => {
+      const heat = ctx.counter('heat');
       if (ctx.sense.drifting) {
-        const held = ctx.counter('flint_tires:held') + dt;
-        ctx.setCounter('flint_tires:held', held);
+        ctx.setCounter('flint_tires:held', ctx.counter('flint_tires:held') + dt);
         ctx.setCounter('flint_tires:slack', 0.35);
-        ctx.setCounter('flint_tires', held > 1.4 ? 3 : held > 0.8 ? 2 : held > 0.35 ? 1 : 0);
+        // The colour of the sparks: blue, orange, then purple
+        ctx.setCounter('flint_tires', heat >= 10 ? 3 : heat >= 5 ? 2 : heat >= 1 ? 1 : 0);
       } else if (countDown(ctx, 'flint_tires:slack', dt)) {
+        const held = ctx.counter('flint_tires:held');
         const level = ctx.counter('flint_tires');
         ctx.setCounter('flint_tires:held', 0);
         ctx.setCounter('flint_tires', 0);
-        if (level === 0) return;
-        ctx.surge([0, 0.6, 1.2, 2][level]);
+        if (held < 0.6 || heat < 1) return;
+        ctx.surge(0.2 * heat);
         ctx.showPopup(['', 'SPARK!', 'SUPER SPARK!', 'ULTRA SPARK!'][level], ['', '#4fc3f7', '#ffab40', '#d580ff'][level]);
       }
     },
@@ -224,6 +237,8 @@ const UNCOMMON_GEAR: PowerDef[] = [
     description: 'Tuck in behind a car for 1.2 s, then slingshot past it with a 1.5 s boost.',
     rarity: 'uncommon',
     tags: ['speed'],
+    builds: ['shave', 'flat'],
+    role: 'fuel',
     maxStacks: 1,
     icon: '🎏',
     badge: (charge) => (charge > 0 ? `${Math.round(charge)}%` : null),
@@ -251,6 +266,9 @@ const UNCOMMON_GEAR: PowerDef[] = [
     description: 'Under 20 s on the clock: +20% top speed, +30% acceleration and +50% cash.',
     rarity: 'uncommon',
     tags: ['time', 'speed', 'cash'],
+    builds: ['last'],
+    role: 'payoff',
+    starter: true,
     maxStacks: 1,
     icon: '🔔',
     badge: (ringing) => (ringing ? 'ON' : null),
@@ -277,6 +295,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
     description: 'Rain, rush hour and road works pay +60% cash, and rain is no longer slippery.',
     rarity: 'uncommon',
     tags: ['cash', 'handling'],
+    role: 'tool',
     maxStacks: 1,
     minTier: 2,
     icon: '☔',
@@ -291,21 +310,21 @@ const UNCOMMON_GEAR: PowerDef[] = [
   {
     id: 'crash_dummy',
     name: 'Crash Test Dummy',
-    description: 'Every crash pays $4 of insurance, up to 6 claims per ride.',
+    description: 'Every wreck pays $1 more, and another $1 for every 40 Scrap, up to $4.',
     rarity: 'uncommon',
     tags: ['cash', 'chaos'],
+    builds: ['wreck'],
+    role: 'payoff',
+    starter: true,
+    keywords: ['scrap'],
     maxStacks: 1,
     icon: '🤕',
-    badge: (claims) => `${claims}`,
-    onAcquire: (ctx) => ctx.setCounter('crash_dummy', 6),
+    badge: (pay) => (pay > 0 ? `$${pay}` : null),
     hooks: {
-      'fare:pickup': (ctx) => ctx.setCounter('crash_dummy', 6),
-      'safety:collision': (ctx) => {
-        const claims = ctx.counter('crash_dummy');
-        if (claims <= 0) return;
-        ctx.setCounter('crash_dummy', claims - 1);
-        ctx.addCash(4);
-        ctx.showPopup('INSURANCE +$4', CASH_GREEN);
+      'car:wrecked': (ctx) => {
+        const pay = Math.min(4, 1 + Math.floor(ctx.counter('scrap') / 40));
+        ctx.setCounter('crash_dummy', pay);
+        ctx.addCash(pay);
       },
     },
   },
@@ -315,14 +334,16 @@ const UNCOMMON_GEAR: PowerDef[] = [
     description: 'Rides over 1.2 km: +5 s when you pick them up and +50% cash when you deliver.',
     rarity: 'uncommon',
     tags: ['cash', 'time'],
+    builds: ['house'],
+    role: 'payoff',
     maxStacks: 1,
     icon: '🧳',
     hooks: {
       'fare:pickup': (ctx, ev) => {
         if (ev.routeLength <= BALANCE.passengerMediumDist) return;
         ctx.setCounter('holiday_luggage', 1);
-        ctx.addTime(5, 'Holiday Luggage');
-        ctx.showPopup('🧳 LONG HAUL +5s', '#ffcc80');
+        const seconds = ctx.addTime(5, 'Holiday Luggage');
+        ctx.showPopup(`🧳 LONG HAUL +${seconds.toFixed(1)}s`, '#ffcc80');
       },
       'fare:delivered': (ctx, ev) => {
         if (ev.routeLength <= BALANCE.passengerMediumDist) return;
@@ -336,32 +357,45 @@ const UNCOMMON_GEAR: PowerDef[] = [
   {
     id: 'five_star_rating',
     name: 'Five-Star Rating',
-    description: 'Each A or S grade in a row adds a star worth +8% cash, up to five. Anything less starts over.',
+    description: 'Each A or S grade in a row adds a star worth +8% cash, up to ten. A lower grade costs two.',
     rarity: 'uncommon',
     tags: ['cash', 'safety'],
+    builds: ['gloves'],
+    role: 'payoff',
+    starter: true,
     maxStacks: 1,
     icon: '⭐',
     badge: (stars) => (stars > 0 ? `★${stars}` : null),
-    liveMods: (_sense, _stacks, stars) => (stars > 0 ? [{ stat: 'score.cashMult', mul: 0.08 * stars }] : null),
+    atDropoff: ({ counter }) => 1 + 0.08 * counter('five_star_rating'),
     hooks: {
       'fare:delivered': (ctx, ev) => {
-        const stars = ctx.counter('five_star_rating');
+        const before = ctx.counter('five_star_rating');
         const good = ev.grade === 'S' || ev.grade === 'A';
-        ctx.setCounter('five_star_rating', good ? Math.min(5, stars + 1) : 0);
-        if (good) ctx.showPopup('★'.repeat(Math.min(5, stars + 1)), '#ffd600');
-        else if (stars > 0) ctx.showPopup('STARS LOST', '#ff8a80');
+        const stars = good ? Math.min(10, before + 1) : Math.max(0, before - 2);
+        ctx.setCounter('five_star_rating', stars);
+        if (good) ctx.showPopup('★'.repeat(stars), '#ffd600');
+        else if (before > 0) ctx.showPopup('STARS LOST', '#ff8a80');
       },
     },
   },
   {
     id: 'wrong_way_license',
     name: 'Wrong-Way License',
-    description: 'The oncoming lane is yours: +15% top speed and $1 a second while you are in it.',
+    description: 'In the oncoming lane: +15% speed and acceleration, $1 a second, and near misses give 2 Nerve.',
     rarity: 'uncommon',
     tags: ['speed', 'chaos', 'cash'],
+    builds: ['shave', 'flat'],
+    role: 'fuel',
+    starter: true,
+    keywords: ['nerve'],
     maxStacks: 1,
     icon: '⛔',
-    liveMods: ({ oncoming }) => (oncoming ? [{ stat: 'car.topSpeed', mul: 0.15 }] : null),
+    liveMods: ({ oncoming }) => (oncoming ? faster(0.15) : null),
+    hooks: {
+      'style:nearMiss': (ctx) => {
+        if (ctx.sense.oncoming) ctx.gain('nerve', 1);
+      },
+    },
     onTick: (ctx, dt) => {
       if (ctx.sense.oncoming && meter(ctx, 'wrong_way_license', dt, 1) > 0) {
         ctx.addCash(1);
@@ -375,6 +409,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
     description: 'Every draft comes with a free reroll.',
     rarity: 'uncommon',
     tags: [],
+    role: 'tool',
     maxStacks: 1,
     icon: '🎲',
     hooks: { 'draft:open': (ctx) => ctx.addDraftRerolls(1) },
@@ -385,6 +420,8 @@ const UNCOMMON_GEAR: PowerDef[] = [
     description: 'The shift clock runs 7% slower per stack.',
     rarity: 'uncommon',
     tags: ['time'],
+    builds: ['last'],
+    role: 'fuel',
     maxStacks: 3,
     icon: '🗝️',
     statMods: [{ stat: 'timer.drainRate', mul: -0.07 }],
@@ -392,15 +429,18 @@ const UNCOMMON_GEAR: PowerDef[] = [
   {
     id: 'bison_horns',
     name: 'Bison Horns',
-    description: 'Ram cars at 70 km/h or more: no damage, no penalty, +$3, and your combo lives on.',
+    description: 'Ram cars at 70 km/h or more: no damage, no penalty, and your combo lives on.',
     rarity: 'uncommon',
     tags: ['chaos', 'cash'],
+    builds: ['wreck'],
+    role: 'fuel',
+    starter: true,
+    keywords: ['scrap'],
     maxStacks: 1,
     icon: '🦬',
     softenCrash: (ctx, crash) => {
       if (crash.kind !== 'traffic' || crash.speedKmh < 70) return null;
       ctx.world.ramThrough();
-      ctx.addCash(3);
       ctx.addStyle(10, 'RAM');
       ctx.setCounter('bison_horns', ctx.counter('bison_horns') + 1);
       return { damage: 0, penalty: 0, shrugOff: true };
@@ -409,59 +449,55 @@ const UNCOMMON_GEAR: PowerDef[] = [
   {
     id: 'hamster_drive',
     name: 'Hamster Drive',
-    description: 'Above 60 km/h the hamster speeds up: +2% speed every second, up to +24%. A crash stops the wheel.',
+    description: '+2% speed and acceleration for each Momentum.',
     rarity: 'uncommon',
     tags: ['speed'],
+    builds: ['flat'],
+    role: 'payoff',
+    starter: true,
+    keywords: ['momentum'],
     maxStacks: 1,
     icon: '🐹',
     badge: (run) => (run >= 1 ? `+${Math.floor(run)}%` : null),
-    liveMods: (_sense, _stacks, run) => {
-      const bonus = (Math.floor(run / 2) * 2) / 100;
-      return bonus > 0
-        ? [
-            { stat: 'car.topSpeed', mul: bonus },
-            { stat: 'car.accel', mul: bonus },
-          ]
-        : null;
-    },
-    onTick: (ctx, dt) => {
-      const change = ctx.sense.speedKmh > 60 ? 2 : -6;
-      ctx.setCounter('hamster_drive', Math.max(0, Math.min(24, ctx.counter('hamster_drive') + change * dt)));
-    },
-    hooks: { 'safety:collision': (ctx) => ctx.setCounter('hamster_drive', 0) },
+    liveMods: (_sense, _stacks, run) => (run >= 1 ? faster(run / 100) : null),
+    onTick: (ctx) => ctx.setCounter('hamster_drive', 2 * Math.floor(ctx.counter('momentum'))),
   },
   {
     id: 'garden_gnome',
     name: 'Garden Gnome',
-    description: 'Fixes 1% of the car every 2.5 s, unless you crashed in the last 8 s.',
+    description: 'Fixes 1% of the car every 2.5 s, and adds 1 Wrap every 20 s.',
     rarity: 'uncommon',
     tags: ['safety'],
+    builds: ['gloves', 'wreck'],
+    role: 'fuel',
+    keywords: ['wrap'],
     maxStacks: 1,
     icon: '🍄',
     onTick: (ctx, dt) => {
-      const hiding = ctx.counter('garden_gnome:hiding') > 0;
-      countDown(ctx, 'garden_gnome:hiding', dt);
-      const working = !hiding && ctx.sense.condition < BALANCE.carConditionMax;
+      if (meter(ctx, 'garden_gnome:wrap', dt, 20) > 0) ctx.gain('wrap', 1);
+      const working = ctx.sense.condition < BALANCE.carConditionMax;
       ctx.setCounter('garden_gnome', working ? 1 : 0);
       if (working && meter(ctx, 'garden_gnome:work', dt, 2.5) > 0) ctx.repairCar(1);
     },
-    hooks: { 'safety:collision': (ctx) => ctx.setCounter('garden_gnome:hiding', 8) },
   },
   {
     id: 'pinball_bumpers',
     name: 'Pinball Bumpers',
-    description: 'Walls bounce you back for $2 and style, without damage or penalty.',
+    description: 'Walls bounce you back without damage or penalty, and shake 1 Scrap loose.',
     rarity: 'uncommon',
     tags: ['chaos', 'style'],
+    builds: ['wreck'],
+    role: 'fuel',
+    keywords: ['scrap'],
     maxStacks: 1,
     icon: '🕹️',
     softenCrash: (ctx, crash) => {
       if (crash.kind !== 'wall') return null;
       ctx.bounceOff();
       ctx.playSound('ding');
-      // Leaning on a wall is one long bounce, and pays like one
+      // Leaning on a wall is one long bounce, and shakes loose no more than one
       if (ctx.counter('pinball_bumpers:rest') <= 0) {
-        ctx.addCash(2);
+        ctx.gain('scrap', 1);
         ctx.addStyle(10, 'BUMPER');
       }
       ctx.setCounter('pinball_bumpers:rest', 2);
@@ -473,12 +509,20 @@ const UNCOMMON_GEAR: PowerDef[] = [
   {
     id: 'spring_fist',
     name: 'Spring Fist',
-    description: 'Punches the car you are about to hit out of the way. Reloads in 6 s.',
+    description: 'Punches the car you are about to hit out of the way. Reloads in 6 s, and 1 s sooner with every wreck.',
     rarity: 'uncommon',
     tags: ['chaos', 'safety'],
+    builds: ['wreck'],
+    role: 'fuel',
     maxStacks: 1,
     icon: '👊',
     badge: (reload) => (reload > 0 ? `${Math.ceil(reload)}s` : '✓'),
+    hooks: {
+      'car:wrecked': (ctx) => {
+        const reload = ctx.counter('spring_fist');
+        if (reload > 0) ctx.setCounter('spring_fist', Math.max(0.1, reload - 1));
+      },
+    },
     onTick: (ctx, dt) => {
       if (ctx.counter('spring_fist') > 0) {
         countDown(ctx, 'spring_fist', dt);
@@ -492,28 +536,24 @@ const UNCOMMON_GEAR: PowerDef[] = [
   {
     id: 'kopciuch_stove',
     name: 'Kopciuch Stove',
-    description: 'Burns whatever you smash: each bench, bin or lamp gives +8% speed for 6 s, up to 3 at once.',
+    description: 'Burns whatever you smash, cars too: +8% speed and acceleration for 6 s, up to 3 at once.',
     rarity: 'uncommon',
     tags: ['speed', 'chaos'],
+    builds: ['wreck', 'flat'],
+    role: 'payoff',
     maxStacks: 1,
     icon: '♨️',
     badge: (logs) => (logs > 0 ? `+${logs * 8}%` : null),
     liveMods: (_sense, _stacks, logs) =>
       logs > 0
-        ? [
-            { stat: 'car.topSpeed', mul: 0.08 * logs },
-            { stat: 'car.accel', mul: 0.08 * logs },
-          ]
+        ? faster(0.08 * logs)
         : null,
     onTick: (ctx, dt) => {
       if (countDown(ctx, 'kopciuch_stove:burn', dt)) ctx.setCounter('kopciuch_stove', 0);
     },
     hooks: {
-      'style:propSmash': (ctx) => {
-        ctx.setCounter('kopciuch_stove', Math.min(3, ctx.counter('kopciuch_stove') + 1));
-        ctx.setCounter('kopciuch_stove:burn', 6);
-        ctx.showPopup('MORE FUEL!', '#ff9e40');
-      },
+      'style:propSmash': stoke,
+      'car:wrecked': stoke,
     },
   },
   {
@@ -522,6 +562,8 @@ const UNCOMMON_GEAR: PowerDef[] = [
     description: 'An S grade sets them off: +6 s, and every ability is ready again.',
     rarity: 'uncommon',
     tags: ['style', 'time'],
+    builds: ['button', 'gloves'],
+    role: 'payoff',
     maxStacks: 1,
     icon: '🎆',
     hooks: {
@@ -529,9 +571,9 @@ const UNCOMMON_GEAR: PowerDef[] = [
         if (ev.grade !== 'S') return;
         ctx.setCounter('fireworks_rack', ctx.counter('fireworks_rack') + 1);
         ctx.world.fireworks(6);
-        ctx.addTime(6, 'Fireworks');
+        const seconds = ctx.addTime(6, 'Fireworks');
         ctx.rechargeAbilities();
-        ctx.showPopup('🎆 FIREWORKS +6s', '#ff80ab', true);
+        ctx.showPopup(`🎆 FIREWORKS +${seconds.toFixed(1)}s`, '#ff80ab', true);
       },
     },
   },
@@ -541,6 +583,8 @@ const UNCOMMON_GEAR: PowerDef[] = [
     description: 'Every delivery pulls the lever: win cash, time, a repair, or the $100 jackpot.',
     rarity: 'uncommon',
     tags: ['cash'],
+    builds: ['wallet'],
+    role: 'fuel',
     maxStacks: 1,
     icon: '🎰',
     onTick: (ctx, dt) => {
@@ -580,9 +624,8 @@ function payOut(ctx: PowerCtx): void {
       ctx.showPopup('🍒🍒🍒 +$8', '#ff8a80');
       break;
     case BANDIT_PRIZES.clock:
-      ctx.addTime(5, 'One-Armed Bandit');
+      ctx.showPopup(`⏰⏰⏰ +${ctx.addTime(5, 'One-Armed Bandit').toFixed(1)}s`, '#80d8ff');
       ctx.playSound('cash');
-      ctx.showPopup('⏰⏰⏰ +5s', '#80d8ff');
       break;
     case BANDIT_PRIZES.wrench:
       ctx.repairCar(12);
@@ -604,9 +647,11 @@ const RARE_GEAR: PowerDef[] = [
   {
     id: 'disco_ball',
     name: 'Disco Ball',
-    description: 'Style combos last three times longer and climb to ×5.',
+    description: 'Style combos last three times longer and climb to ×5. Heat and Momentum fade three times slower.',
     rarity: 'rare',
     tags: ['style'],
+    builds: ['sideways', 'air', 'shave', 'flat'],
+    role: 'booster',
     maxStacks: 1,
     icon: '🪩',
   },
@@ -616,6 +661,8 @@ const RARE_GEAR: PowerDef[] = [
     description: 'Half the gravity in the air, and landings never hurt.',
     rarity: 'rare',
     tags: ['style'],
+    builds: ['air'],
+    role: 'booster',
     maxStacks: 1,
     icon: '🌙',
     statMods: [{ stat: 'car.airGravity', mul: -0.5 }],
@@ -628,6 +675,8 @@ const RARE_GEAR: PowerDef[] = [
     description: 'Every delivery adds a duck to your convoy, worth +4% cash, up to 8. A crash loses the last one.',
     rarity: 'rare',
     tags: ['cash', 'safety'],
+    builds: ['gloves'],
+    role: 'payoff',
     maxStacks: 1,
     icon: '🦆',
     badge: (ducks) => `×${ducks}`,
@@ -655,6 +704,7 @@ const RARE_GEAR: PowerDef[] = [
     description: 'Your next 3 drafts hold nothing but rare and legendary cards.',
     rarity: 'rare',
     tags: [],
+    role: 'tool',
     maxStacks: 1,
     icon: '🎫',
     badge: (drafts) => (drafts > 0 ? `${drafts}` : null),
@@ -666,6 +716,8 @@ const RARE_GEAR: PowerDef[] = [
     description: 'Drop off at any speed. Your passenger takes the parachute.',
     rarity: 'rare',
     tags: ['time', 'chaos'],
+    builds: ['flat', 'house'],
+    role: 'booster',
     maxStacks: 1,
     icon: '💺',
   },
@@ -675,6 +727,8 @@ const RARE_GEAR: PowerDef[] = [
     description: 'Pick up at any speed, from up to 14 m away.',
     rarity: 'rare',
     tags: ['time', 'chaos'],
+    builds: ['flat', 'house'],
+    role: 'booster',
     maxStacks: 1,
     icon: '🛸',
     statMods: [{ stat: 'pickup.radius', add: 8 }],
@@ -685,6 +739,8 @@ const RARE_GEAR: PowerDef[] = [
     description: 'Using an ability has a 35% chance to make all of them ready again.',
     rarity: 'rare',
     tags: ['chaos', 'speed'],
+    builds: ['button'],
+    role: 'booster',
     maxStacks: 1,
     icon: '🔁',
     hooks: {
@@ -700,13 +756,18 @@ const RARE_GEAR: PowerDef[] = [
   {
     id: 'tesla_coil',
     name: 'Tesla Coil',
-    description: 'Every 4 s lightning throws the nearest car within 16 m aside: +$2 and style.',
+    description: 'Every 4 s lightning wrecks the nearest car within 16 m. Every 25 Scrap makes it 0.25 s faster, down to 3 s.',
     rarity: 'rare',
     tags: ['chaos'],
+    builds: ['wreck'],
+    role: 'fuel',
+    keywords: ['scrap'],
     maxStacks: 1,
     icon: '🌩️',
     onTick: (ctx, dt) => {
-      const charge = ctx.counter('tesla_coil') + dt;
+      // Counts to 4 however fast it loads
+      const seconds = Math.max(3, 4 - 0.25 * Math.floor(ctx.counter('scrap') / 25));
+      const charge = ctx.counter('tesla_coil') + (dt * 4) / seconds;
       if (charge < 4) {
         ctx.setCounter('tesla_coil', charge);
         return;
@@ -715,16 +776,18 @@ const RARE_GEAR: PowerDef[] = [
       if (!ctx.world.zapNearestCar(16)) return;
       ctx.setCounter('tesla_coil', 0);
       ctx.playSound('zap');
-      ctx.addCash(2);
       ctx.addStyle(10, 'ZAP');
     },
   },
   {
     id: 'time_gates',
     name: 'Time Gates',
-    description: 'Two gates stand on the way to every stop: +2 s and a short boost each.',
+    description: 'Two gates on the way to every stop: +2 s, a short boost and 3 Momentum each.',
     rarity: 'rare',
     tags: ['time', 'speed'],
+    builds: ['flat'],
+    role: 'fuel',
+    keywords: ['momentum'],
     maxStacks: 1,
     icon: '⛩️',
     badge: (left) => (left > 0 ? `${left}` : null),
@@ -736,6 +799,7 @@ const RARE_GEAR: PowerDef[] = [
     description: 'Opens at once: two random powers. No refunds.',
     rarity: 'rare',
     tags: ['chaos'],
+    role: 'tool',
     maxStacks: 1,
     icon: '🎁',
     onAcquire: (ctx) => {
@@ -750,6 +814,8 @@ const RARE_GEAR: PowerDef[] = [
     description: 'A tiny taxi follows you with fares of its own: every delivery pays 35% again.',
     rarity: 'legendary',
     tags: ['cash'],
+    builds: ['wallet', 'house'],
+    role: 'payoff',
     maxStacks: 1,
     icon: '🚕',
     hooks: {

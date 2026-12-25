@@ -8,6 +8,7 @@ powers.blend and run export_powers.py; running this script again replaces the .b
 
   powers_body.py   parts built into the bodywork, which is read from vehicles.blend
   powers_shelf.py  things that stand on the boot, the roof or the bonnet
+  powers_combos.py parts of the powers that work together
   powers_road.py   coins, gates, ducks, the ramp and the ball
   powerkit.py      shapes, colours and the baking of shade
 
@@ -23,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import powers_body  # noqa: E402
+import powers_combos  # noqa: E402
 import powers_road  # noqa: E402
 import powers_shelf  # noqa: E402
 from export_powers import BLEND, export_glb  # noqa: E402
@@ -53,11 +55,11 @@ def main():
         total += tris
         print(f'{builder.__name__:22}{tris:6} triangles')
 
-    for i, builder in enumerate(powers_shelf.SHELF + powers_shelf.RACKS):
+    for i, builder in enumerate(powers_shelf.SHELF + powers_shelf.RACKS + powers_combos.STANDING):
         place(builder, (i % 9) * 1.6, -(i // 9) * 1.6)
-    for i, builder in enumerate(powers_body.BODY):
+    for i, builder in enumerate(powers_body.BODY + powers_combos.FITTED + powers_combos.SIGNS):
         place(builder, 18 + (i % 10) * 4, -(i // 10) * 7)
-    for i, builder in enumerate(powers_road.ROAD):
+    for i, builder in enumerate(powers_road.ROAD + powers_combos.ON_ROAD):
         place(builder, (i % 6) * 9, 9 + (i // 6) * 9)
     print(f'{total} triangles in all')
 

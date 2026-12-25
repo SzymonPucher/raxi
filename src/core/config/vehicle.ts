@@ -52,6 +52,7 @@ export interface VehicleConfig {
 
   // Lateral & steering
   baseGrip: number; // 0..1 lateral velocity cancel factor
+  maxGrip: number; // no more than this, however many tires are fitted
   handbrakeRearGrip: number; // 0..1 rear grip scale in drift mode
   maxSteerDegLow: number; // at 0 km/h
   maxSteerDegHigh: number; // at steerFadeSpeed; even less the faster it goes beyond that
@@ -78,6 +79,7 @@ export interface VehicleConfig {
   selfRightingAngleDeg: number;
   selfRightingTorque: number;
   airGravityMult: number;
+  airThrust: number; // share of the engine's pull that is left in the air
   airPitchTorque: number;
   airYawTorque: number;
   driftYawAssist: number;
@@ -124,6 +126,7 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   driveType: 'AWD',
 
   baseGrip: 0.85,
+  maxGrip: 1.3,
   handbrakeRearGrip: 0.35,
   maxSteerDegLow: 33,
   maxSteerDegHigh: 7.5,
@@ -147,6 +150,7 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   selfRightingAngleDeg: 24,
   selfRightingTorque: 7500,
   airGravityMult: 1.6,
+  airThrust: 0.5,
   airPitchTorque: 1200,
   airYawTorque: 1400,
   driftYawAssist: 3.6,

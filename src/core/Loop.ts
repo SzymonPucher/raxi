@@ -1,15 +1,14 @@
 export interface LoopCallbacks {
-  fixedUpdate(dt: number, realDt: number): void;
+  fixedUpdate(dt: number): void;
   render(alpha: number, realDt: number): void;
 }
 
 /**
- * Fixed timestep game loop (60 Hz) with render interpolation and bullet-time scale.
+ * Fixed timestep game loop (60 Hz) with render interpolation.
  */
 export class Loop {
   public readonly fixedDt = 1 / 60;
   public readonly maxStepsPerFrame = 5;
-  public timeScale = 1.0;
 
   private running = false;
   private rafId = 0;
@@ -44,7 +43,7 @@ export class Loop {
       this.accumulator += rawDt;
       let steps = 0;
       while (this.accumulator >= this.fixedDt && steps < this.maxStepsPerFrame) {
-        this.callbacks.fixedUpdate(this.fixedDt * this.timeScale, this.fixedDt);
+        this.callbacks.fixedUpdate(this.fixedDt);
         this.accumulator -= this.fixedDt;
         steps++;
       }

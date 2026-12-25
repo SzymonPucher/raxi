@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BALANCE } from '../core/config/balance';
 import { ALL_PASSENGER_TYPE_IDS, PassengerTypeId } from '../gameplay/Passenger';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
+import { BUILDS, BuildId } from '../powers/builds';
 import { ALL_POWERS } from '../powers/PowerRegistry';
 import { VehicleConfig } from '../core/config/vehicle';
 import { MapDefinition } from '../world/mapData';
@@ -43,6 +44,7 @@ export class DebugPanel {
     showPhysics: false,
     showRoadGraph: false,
     powerToGive: ALL_POWERS[0].id,
+    buildToGive: 'sideways' as BuildId,
     passengerToSpawn: 'grandma' as PassengerTypeId,
     landmarkTarget: 'raxi_tower',
     tierValue: 0,
@@ -148,6 +150,12 @@ export class DebugPanel {
     const powerChoices = ALL_POWERS.map((p) => p.id);
     cheatF.add(this.metrics, 'powerToGive', powerChoices).name('Power ID');
     cheatF.add({ fn: () => actions.givePower(this.metrics.powerToGive) }, 'fn').name('Give Power');
+    cheatF.add(this.metrics, 'buildToGive', Object.keys(BUILDS)).name('Build');
+    const giveBuild = () => {
+      const hand = ALL_POWERS.filter((p) => p.builds?.includes(this.metrics.buildToGive) && p.rarity !== 'cursed');
+      for (const power of hand.sort(() => Math.random() - 0.5).slice(0, 8)) actions.givePower(power.id);
+    };
+    cheatF.add({ fn: giveBuild }, 'fn').name('Give 8 of its Powers');
 
     cheatF.add(this.metrics, 'passengerToSpawn', ALL_PASSENGER_TYPE_IDS).name('Passenger');
     cheatF

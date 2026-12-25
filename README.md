@@ -7,7 +7,7 @@
 - **Two real Polish towns to drive in**: Mikołów and Czernica, chosen on the map screen.
 - **Static 2.4 × 2.4 km City & Outskirts**: 5 districts (Downtown, Residential, Industrial/Docks, Park & River with 4 bridges, Outskirts heightmap), ring highway with overpass, 16 landmarks, 6 jump ramps, and 4 Raxi Garages.
 - **7 Passenger Types**: Regular, Businessman, Thrill-Seeker, **Grandma** (rule-abiding fare with red lights, Z/X blinkers, speed limits, and Perfect Drive bonuses), Tourist, Celebrity, and Late Groom.
-- **90 Roguelike Powers**: Stat upgrades, triggers, 15 active abilities (such as Nitro Tank, Hydraulics, Barrel Roll, Bowling Ball, Wormhole and Monster Raxi), and 8 Devil's Deal cursed powers whose downsides can be cleansed at garages. Every power you own shows on the taxi.
+- **135 Roguelike Powers**: Stat upgrades, triggers, 15 active abilities (such as Nitro Tank, Hydraulics, Barrel Roll, Bowling Ball, Wormhole and Monster Raxi), and 8 Devil's Deal cursed powers whose downsides can be cleansed at garages. Every power you own shows on the taxi. They belong to nine builds that grow stronger with every fitting card, and a notebook keeps the pairs you have found.
 - **Shop Break & Car Condition**: Freeze the shift clock when empty (`B`), drive into any of 4 Raxi Garages to repair damage and wash the car, cleanse curses, or buy seeded stock powers.
 - **Pedestrians who get run over**: limp bodies that fold over the bonnet, fly over the roof or end up under the wheels, with blood on the road, on the car and on their clothes.
 - **Sound**: a four-cylinder taxi engine simulated from its physics, with start-up, six gears, rev limiter and misfires when damaged; tire screech, and full SFX. There is no background music.
@@ -19,7 +19,7 @@
 | Steer | `A` `D` / `←` `→` |
 | Handbrake (Drift) | `Space` |
 | Nitro Boost | `Shift` |
-| Active Powers 1 / 2 | `Q` / `E` |
+| Active Powers 1 / 2 / 3 | `Q` / `E` / `F` (the third needs a Glovebox) |
 | Left / Right Blinker | `Z` / `X` |
 | Horn | `H` |
 | Shop Break | `B` |
@@ -55,9 +55,10 @@ blender -b blender/powers.blend -P blender/export_powers.py    # export after ed
 python blender/render_power_cards.py                           # all card pictures (about 10 minutes)
 python blender/render_power_cards.py disco_ball nitro_tank     # only these
 ```
-- The shapes are in `powers_body.py` (parts of the bodywork and wheels), `powers_shelf.py` (things that stand on the taxi) and `powers_road.py` (coins, gates, ducks and so on). The bodywork parts are fitted to the taxi in `vehicles.blend`, so rebuild them after changing its shape.
+- The shapes are in `powers_body.py` (parts of the bodywork and wheels), `powers_shelf.py` (things that stand on the taxi) `powers_combos.py` (parts of the powers that work together) and `powers_road.py` (coins, gates, ducks and so on). The bodywork parts are fitted to the taxi in `vehicles.blend`, so rebuild them after changing its shape.
+- Builds, pairs and the numbers they collect are in `src/powers/builds.ts` and `src/powers/numbers.ts`; `tests/Builds.test.ts` checks them.
 - What a power does is in `src/powers/powers/`, and what it does in the street is in `src/powers/world/`. `src/vehicle/parts/` puts the parts on the taxi and moves them. The flames, sparks and waves are drawn in code, in `src/fx/`.
-- With `npm run dev` and `?debug` in the address, the panel can give you any power.
+- With `npm run dev` and `?debug` in the address, the panel can give you any power, or eight powers of one build.
 
 ### Driving off-road
 On grass, soil and fields the taxi has half its top speed and half its acceleration (`offRoadMult` in `src/core/config/vehicle.ts`), less if only some of its wheels are there. Streets, pavements, squares, car parks, yards and drives count as road. `src/world/PavedGround.ts` reads that off the ground meshes when a map is built, so new paving counts by itself if its mesh goes through `markPaved` or its surface is one of the `PAVINGS` (`blender/mikolow_streets/pictures.py` for Mikołów, `src/world/town/buildTown.ts` for Czernica).

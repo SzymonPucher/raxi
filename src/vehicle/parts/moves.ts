@@ -1,77 +1,30 @@
 import { BANDIT_SPIN_SECONDS } from '../../powers/powers/gear';
+import { COMBO_MOVES } from './comboMoves';
+import {
+  type Move,
+  TURN,
+  fresh,
+  tremble,
+  clamp01,
+  easeOut,
+  isReady,
+  isOn,
+  turnTowards,
+  flutter,
+  hangLoose,
+  bendLikeAntenna,
+  sizeOf,
+  widen,
+} from './motion';
 import type { Moment } from './PowerParts';
-import { Joint, Rig } from './Rig';
-
-/** Moves the pieces of one part for the current frame, starting from where they rest. */
-type Move = (rig: Rig, now: Moment) => void;
-
-const TURN = Math.PI * 2;
-
-/** 1 right after something happened, 0 once `seconds` have passed. */
-function fresh(age: number, seconds: number): number {
-  return Math.max(0, 1 - age / seconds);
-}
-
-/** Shakes that die down after `seconds`. */
-function tremble(age: number, seconds: number, perSecond: number): number {
-  return fresh(age, seconds) ** 2 * Math.sin(age * perSecond * TURN);
-}
-
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
-
-/** Sets off fast and comes to rest gently. */
-function easeOut(t: number): number {
-  return 1 - (1 - clamp01(t)) ** 3;
-}
-
-/** An ability that can be used right now. */
-function isReady(now: Moment, id: string): boolean {
-  const slot = now.powers.getSlot(id);
-  return Boolean(slot && !slot.isActive && slot.cooldownRemaining <= 0);
-}
-
-function isOn(now: Moment, id: string): boolean {
-  return now.powers.getSlot(id)?.isActive ?? false;
-}
-
-/** Turns towards `angle` the short way round. */
-function turnTowards(rig: Rig, name: string, angle: number, rate: number, dt: number): number {
-  const current = rig.memory[name] ?? angle;
-  const way = Math.atan2(Math.sin(angle - current), Math.cos(angle - current));
-  return (rig.memory[name] = current + way * (1 - Math.exp(-rate * dt)));
-}
-
-/** A flag, a wing or a sock in the wind: back and forth, faster and further with speed. */
-function flutter(now: Moment, phase: number): number {
-  const wind = Math.min(1, now.sense.speedKmh / 90);
-  return Math.sin(now.time * (4 + wind * 22) + phase) * (0.12 + wind * 0.22);
-}
-
-function hangLoose(joint: Joint, now: Moment, share = 1): void {
-  joint.rotation.x = now.sway.dangle.x.value * share;
-  joint.rotation.z = now.sway.dangle.z.value * share;
-}
-
-function bendLikeAntenna(joint: Joint, now: Moment, share: number): void {
-  joint.rotation.x = now.sway.whip.x.value * share;
-  joint.rotation.z = now.sway.whip.z.value * share;
-}
-
-function sizeOf(joint: Joint, size: number): void {
-  joint.stretch.setScalar(size);
-}
-
-/** Runs on the ground through the wheels: all four at once. */
-function widen(rig: Rig, name: string, width: number, size: number): void {
-  for (const wheel of rig.onWheels(name)) wheel.stretch.set(width, size, size);
-}
+import { Rig } from './Rig';
 
 /** Seconds the fist takes to get out, stays out and needs to come back. */
 const PUNCH = { out: 0.08, stay: 0.1, back: 0.55, reach: 3.1, folded: 0.2 };
 
 export const MOVES: Record<string, Move> = {
+  ...COMBO_MOVES,
+
   // --- Bolted into the bodywork ---
 
   turbocharger(rig, now) {
@@ -210,9 +163,12 @@ export const MOVES: Record<string, Move> = {
 
   bubble_wrap(rig, now) {
     const film = rig.at('film');
-    const wrapped = now.counter('bubble_wrap') > 0;
+    const wrapped = now.counter('wrap') >= 1;
     if (!wrapped && film.shown) film.vanish();
     film.shown = wrapped;
+    // Every layer makes it a little thicker
+    const layers = rig.ease('layers', Math.min(8, now.counter('wrap')), 6, now.dt);
+    film.stretch.set(1 + layers * 0.006, 1 + layers * 0.006, 1 + layers * 0.003);
   },
 
   pinball_bumpers(rig, now) {
@@ -324,7 +280,11 @@ export const MOVES: Record<string, Move> = {
 
   five_star_rating(rig, now) {
     const stars = now.counter('five_star_rating');
-    for (let i = 1; i <= 5; i++) rig.at(`star${i}`).shown = i <= stars;
+    for (let i = 1; i <= 5; i++) {
+      rig.at(`star${i}`).shown = i <= stars;
+      // The sixth star goes over the first one, and makes it bigger
+      sizeOf(rig.at(`star${i}`), i + 5 <= stars ? 1.45 + 0.08 * Math.sin(now.time * 6 + i) : 1);
+    }
   },
 
   drag_chute(rig, now) {
@@ -450,7 +410,9 @@ export const MOVES: Record<string, Move> = {
 
   crash_dummy(rig, now) {
     const body = rig.at('body');
-    const hurt = rig.ease('hurt', now.counter('crash_dummy') > 0 ? 0 : 1, 5, now.dt);
+    const paid = rig.sinceChange('wrecks', Math.floor(now.counter('scrap')), now.dt);
+    // Lies back until the next wreck wakes it up
+    const hurt = rig.ease('hurt', paid < 4 ? 0 : 1, 5, now.dt);
     body.rotation.x = 1.15 * hurt + now.sway.whip.x.value * 1.4 + tremble(now.since.crash, 1.2, 3) * 0.7;
     body.rotation.z = now.sway.whip.z.value * 1.4 + 0.35 * hurt;
   },

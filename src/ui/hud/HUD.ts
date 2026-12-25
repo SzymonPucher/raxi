@@ -3,9 +3,13 @@ import { FullscreenState } from '../../core/FullscreenManager';
 import { ActiveDifficultyEvent } from '../../gameplay/Difficulty';
 import { ActiveFare, evaluateFareRewards, getFarePatienceFraction } from '../../gameplay/Fare';
 import { RulesChecklist } from '../../gameplay/RulesTracker';
-import { Shift } from '../../gameplay/Shift';
+import { Shift, draftProgress } from '../../gameplay/Shift';
 import { WaitingPassenger } from '../../gameplay/PassengerSpawner';
+import { PowerPair } from '../../powers/builds';
+import { NUMBERS, numberMax, numberShows } from '../../powers/numbers';
 import { PowerManager } from '../../powers/PowerManager';
+import { PowerSense } from '../../powers/PowerTypes';
+import { defaultPowerRegistry } from '../../powers/PowerRegistry';
 import { GameSettings } from '../../save/Storage';
 import { BlinkerSide } from '../../vehicle/ArcadeVehicle';
 import { findPedestrianArea, MapDefinition } from '../../world/mapData';
@@ -17,6 +21,7 @@ import { Veils } from './Veils';
 export interface HUDUpdateData {
   shift: Shift;
   powerManager: PowerManager;
+  sense: PowerSense;
   speedMs: number;
   blinker: BlinkerSide;
   blinkerLit: boolean;
@@ -107,6 +112,8 @@ export class HUD {
   private readonly liveFareBox: HTMLDivElement;
   private readonly liveFareValue: HTMLDivElement;
   private readonly liveFareSub: HTMLDivElement;
+  private readonly numbersEl: HTMLDivElement;
+  private lastNumbersHtml = '';
   private readonly timeFloatBox: HTMLDivElement;
   private readonly eventBanner: HTMLDivElement;
 
@@ -122,6 +129,7 @@ export class HUD {
 
   private readonly countdownEl: HTMLDivElement;
   private readonly popupContainer: HTMLDivElement;
+  private readonly pairBox: HTMLDivElement;
   private readonly stopBarEl: HTMLDivElement;
 
   private readonly controlsHintEl: HTMLDivElement;
@@ -130,7 +138,7 @@ export class HUD {
   private readonly locationStreetEl: HTMLDivElement;
   private lastLocKey = '';
   private lastControlScheme: 'keyboard' | 'gamepad' = 'keyboard';
-  private lastDraftDone = -1;
+  private lastDraftDone = '';
   private lastPowersHtml = '';
   private lastFareHtml = '';
   private legendHidden = false;
@@ -141,8 +149,8 @@ export class HUD {
   private lastScoreVal = -1;
   private lastWalletVal = -1;
   private lastCondVal = -1;
-  /** Slot 1 and slot 2, once in the corner of the screen and once more on the touch buttons */
-  private readonly abilityFaces: AbilityFace[][] = [[], []];
+  /** Slots 1 to 3, once in the corner of the screen and once more on the touch buttons */
+  private readonly abilityFaces: AbilityFace[][] = [[], [], []];
   private readonly speedNumEl: HTMLSpanElement;
   private readonly speedUnitEl: HTMLSpanElement;
   private readonly driftBadgeEl: HTMLSpanElement;
@@ -215,7 +223,9 @@ export class HUD {
     this.eventBanner.style.display = 'none';
 
     this.topCenterRow = topCenterRow;
-    topCenter.append(topCenterRow, this.eventBanner, this.timeFloatBox);
+    this.numbersEl = document.createElement('div');
+    this.numbersEl.className = 'hud-numbers';
+    topCenter.append(topCenterRow, this.numbersEl, this.eventBanner, this.timeFloatBox);
     this.root.appendChild(topCenter);
 
     // Top Right
@@ -262,7 +272,10 @@ export class HUD {
     this.stopBarEl.className = 'hud-stop-bar';
     this.stopBarEl.style.display = 'none';
     center.append(this.countdownEl, this.popupContainer, this.stopBarEl);
-    this.root.appendChild(center);
+    this.pairBox = document.createElement('div');
+    this.pairBox.className = 'hud-pairs';
+    this.root.append(center);
+    topCenter.append(this.pairBox);
 
     // Bottom Left
     const bottomLeft = document.createElement('div');
@@ -286,7 +299,7 @@ export class HUD {
     this.controlsHintEl.className = 'hud-controls-hint';
     this.controlsHintEl.innerHTML = `
       <kbd>WASD</kbd> Drive &nbsp;<kbd>Space</kbd> Drift &nbsp;<kbd>Shift</kbd> Nitro<br/>
-      <kbd>Q</kbd>/<kbd>E</kbd> Powers &nbsp;<kbd>Z</kbd>/<kbd>X</kbd> Blinkers &nbsp;<kbd>H</kbd> Horn<br/>
+      <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>F</kbd> Powers &nbsp;<kbd>Z</kbd>/<kbd>X</kbd> Blinkers &nbsp;<kbd>H</kbd> Horn<br/>
       <kbd>T</kbd> 180° Turn (&lt;10 km/h) &nbsp;<kbd>B</kbd> Shop Break &nbsp;<kbd>C</kbd> Look Back &nbsp;<kbd>R</kbd> Reset &nbsp;<kbd>P</kbd> Pause
     `;
     bottomLeft.append(minimapCol, this.controlsHintEl);
@@ -297,7 +310,7 @@ export class HUD {
     bottomRight.className = 'hud-bottom-right';
     const abilitiesRow = document.createElement('div');
     abilitiesRow.className = 'hud-abilities-row';
-    const slots = [0, 1].map(() => {
+    const slots = [0, 1, 2].map(() => {
       const slot = document.createElement('div');
       slot.className = 'hud-ability-slot';
       return slot;
@@ -413,8 +426,8 @@ export class HUD {
     this.mobileFsPromptEl.classList.add('hidden');
   }
 
-  /** Puts the pictures of the two abilities on these elements as well. */
-  showAbilitiesOn(hosts: readonly HTMLElement[], keys = 'QE'): void {
+  /** Puts the pictures of the abilities on these elements as well. */
+  showAbilitiesOn(hosts: readonly HTMLElement[], keys = 'QEF'): void {
     hosts.forEach((host, slot) => this.abilityFaces[slot].push(new AbilityFace(host, keys[slot] ?? '')));
   }
 
@@ -459,6 +472,24 @@ export class HUD {
       this.popupContainer.firstChild?.remove();
     }
     setTimeout(() => el.remove(), 1450);
+  }
+
+  /** Two or more powers that do something together, big and with a line of explanation the first time. */
+  showPair(pair: PowerPair, isNew: boolean): void {
+    if (this.pairBox.childElementCount > 0) {
+      // One after the other, so that the road stays in view
+      setTimeout(() => this.showPair(pair, isNew), 400);
+      return;
+    }
+    const el = document.createElement('div');
+    el.className = `hud-pair${isNew ? ' new' : ''}`;
+    const pictures = pair.powers.map((id) => powerPicture(defaultPowerRegistry.get(id)!)).join('');
+    el.innerHTML =
+      `<div class="hud-pair-pictures">${pictures}</div><div>` +
+      (isNew ? '<div class="hud-pair-label">📓 NEW IN YOUR NOTEBOOK</div>' : '') +
+      `<div class="hud-pair-name">${pair.name}</div>${isNew ? `<div class="hud-pair-text">${pair.text}</div>` : ''}</div>`;
+    this.pairBox.appendChild(el);
+    setTimeout(() => el.remove(), isNew ? 5200 : 2200);
   }
 
   showSpeech(text: string): void {
@@ -524,15 +555,26 @@ export class HUD {
       this.comboBadge.style.display = 'none';
     }
 
-    const doneInCycle = shift.deliveries % BALANCE.deliveriesPerDraft;
-    if (doneInCycle !== this.lastDraftDone) {
-      this.lastDraftDone = doneInCycle;
+    const draft = draftProgress(shift.deliveries);
+    const draftKey = `${draft.done}/${draft.of}`;
+    if (draftKey !== this.lastDraftDone) {
+      this.lastDraftDone = draftKey;
       let dotsHtml = '';
-      for (let i = 0; i < BALANCE.deliveriesPerDraft; i++) {
-        dotsHtml += `<span class="draft-dot${i < doneInCycle ? ' filled' : ''}"></span>`;
+      for (let i = 0; i < draft.of; i++) {
+        dotsHtml += `<span class="draft-dot${i < draft.done ? ' filled' : ''}"></span>`;
       }
       this.draftProgressEl.innerHTML = `${dotsHtml} <span>next power</span>`;
     }
+
+    // The numbers that the powers on the taxi talk about
+    const numbersHtml = NUMBERS.filter(({ id }) => numberShows(powerManager, id))
+      .map(({ id, name, icon, color, text }) => {
+        const value = Math.floor(powerManager.getCounter(id));
+        const state = value === 0 ? ' none' : value >= numberMax(powerManager, id) ? ' full' : '';
+        return `<span class="hud-number${state}" style="--build:${color}" title="${name}: ${text}">${icon}<b>${value}</b><small>${name}</small></span>`;
+      })
+      .join('');
+    if (numbersHtml !== this.lastNumbersHtml) this.numbersEl.innerHTML = this.lastNumbersHtml = numbersHtml;
 
     // Owned powers: picture, stacks, and the counter of those that count something
     const owned = powerManager.getOwnedList();
@@ -618,13 +660,13 @@ export class HUD {
       if (scheme === 'gamepad') {
         this.controlsHintEl.innerHTML = `
           <kbd>RT</kbd>/<kbd>LT</kbd> Drive &nbsp;<kbd>LS</kbd> Steer &nbsp;<kbd>RS</kbd> Camera &nbsp;<kbd>A</kbd> Drift &nbsp;<kbd>B</kbd> Nitro<br/>
-          <kbd>X</kbd>/<kbd>LB</kbd> &amp; <kbd>Y</kbd>/<kbd>RB</kbd> Powers &nbsp;<kbd>D-Pad ←/→</kbd> Blinkers &nbsp;<kbd>L3</kbd> Horn<br/>
+          <kbd>X</kbd>/<kbd>Y</kbd>/<kbd>RB</kbd> Powers &nbsp;<kbd>D-Pad ←/→</kbd> Blinkers &nbsp;<kbd>L3</kbd> Horn<br/>
           <kbd>D-Pad ↓</kbd> 180° Turn (&lt;10 km/h) &nbsp;<kbd>D-Pad ↑</kbd> Shop &nbsp;<kbd>R3</kbd> Look Back &nbsp;<kbd>View</kbd> Reset &nbsp;<kbd>Menu</kbd> Pause
         `;
       } else {
         this.controlsHintEl.innerHTML = `
           <kbd>WASD</kbd> Drive &nbsp;<kbd>Space</kbd> Drift &nbsp;<kbd>Shift</kbd> Nitro<br/>
-          <kbd>Q</kbd>/<kbd>E</kbd> Powers &nbsp;<kbd>Z</kbd>/<kbd>X</kbd> Blinkers &nbsp;<kbd>H</kbd> Horn<br/>
+          <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>F</kbd> Powers &nbsp;<kbd>Z</kbd>/<kbd>X</kbd> Blinkers &nbsp;<kbd>H</kbd> Horn<br/>
           <kbd>T</kbd> 180° Turn (&lt;10 km/h) &nbsp;<kbd>B</kbd> Shop Break &nbsp;<kbd>C</kbd> Look Back &nbsp;<kbd>R</kbd> Reset &nbsp;<kbd>P</kbd> Pause
         `;
       }
@@ -664,7 +706,8 @@ export class HUD {
       waitingPassengers: data.waitingPassengers,
       destinations: shift.activeFares.map((f) => ({ x: f.destinationX, z: f.destinationZ })),
       inBreakMode: data.inBreakMode,
-      hiddenByCurse: powerManager.isCurseActive('lone_wolf'),
+      // The Fine Print brings it back half of the time
+      hiddenByCurse: powerManager.isCurseActive('lone_wolf') && (powerManager.bite === 1 || shift.timer.elapsed % 12 < 6),
     });
   }
 
@@ -685,15 +728,6 @@ export class HUD {
         ? `<div class="hud-fare-card">${close}<div class="hud-fare-dest">🔧 GARAGE BREAK</div><div class="hud-fare-sub">Follow the cyan GPS route to any Raxi Garage, or ${touch ? 'tap 🛒' : 'press B'} to resume shift.</div></div>`
         : `<div class="hud-fare-card">${close}<div class="hud-fare-dest">🚖 LOOKING FOR FARE</div><div class="hud-fare-sub">Stop in a colored ring: 🟢 Short • 🟡 Med • 🔴 Long<br/>${touch ? 'Tap 🛒' : 'Press <b>B</b>'} anytime (empty cab) for Garage Break.</div></div>`;
     } else {
-      const safetyPenaltyStatMult = pm.stats.get('safety.penaltyMult');
-      const deliveryTimeStatMult = pm.stats.get('timer.deliveryMult');
-      const cashStatMult = pm.stats.get('score.cashMult');
-      const tipStatMult = pm.stats.get('score.tipMult');
-      const daredevilCurseActive = pm.isCurseActive('daredevil_license');
-      const extraStyleWeight = pm.has('daredevil_license') ? 0.3 : 0;
-      const celebrityChauffeurOwned = pm.has('celebrity_chauffeur');
-      const midasMeterOwned = pm.has('midas_meter');
-
       let totalLiveCash = 0;
       let totalLiveTime = 0;
       const previews = fares.map((fare, idx) => {
@@ -702,14 +736,9 @@ export class HUD {
           tier: data.shift.tier,
           deliveriesCompleted: data.shift.deliveries,
           deliveryComboMult: data.shift.deliveryComboMult,
-          safetyPenaltyStatMult,
-          deliveryTimeStatMult,
-          cashStatMult,
-          tipStatMult,
-          daredevilCurseActive,
-          extraStyleWeight,
-          celebrityChauffeurOwned,
-          midasMeterOwned,
+          powers: pm,
+          sense: data.sense,
+          others: fares.length - 1 - idx,
           deliveryOrderOffset: idx,
         });
         totalLiveCash += preview.rewards.cash;

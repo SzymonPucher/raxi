@@ -71,6 +71,40 @@ export const STANDING_PARTS: ReadonlySet<string> = new Set([
   'deep_freeze',
   'snooze_button',
   'wormhole',
+  'slide_in_service',
+  'air_miles',
+  'landing_party',
+  'first_class',
+  'rush_hour_fm',
+  'nerves_of_steel',
+  'danger_money',
+  'matador_cape',
+  'scrap_dealer',
+  'spare_parts',
+  'domino_effect',
+  'tailwind',
+  'fotoradar',
+  'egg_timer',
+  'spare_battery',
+  'glovebox',
+  'echo_chamber',
+  'extra_layer',
+  'sealed_delivery',
+  'green_wave',
+  'packing_peanuts',
+  'airbag_cannon',
+  'money_clip',
+  'coin_magnet',
+  'money_to_burn',
+  'time_is_money',
+  'folding_seat',
+  'group_ticket',
+  'carpool_lane',
+  'black_cat',
+  'fine_print',
+  'overtime',
+  'borrowed_time',
+  'club_jacket',
 ]);
 
 const SPOTS: Spot[] = [
@@ -103,13 +137,25 @@ const HOME: Record<string, Area> = {
   holiday_luggage: 'carrier',
   mystery_crate: 'carrier',
   pocket_ramp: 'carrier',
+  landing_party: 'roof',
+  matador_cape: 'roof',
+  tailwind: 'roof',
+  fotoradar: 'roof',
+  carpool_lane: 'roof',
+  money_to_burn: 'roof',
+  danger_money: 'carrier',
+  sealed_delivery: 'carrier',
+  packing_peanuts: 'carrier',
+  folding_seat: 'carrier',
+  glovebox: 'bonnet',
+  spare_battery: 'bonnet',
   jump_leads: 'bonnet',
   brick_on_pedal: 'bonnet',
   coffee_thermos: 'bonnet',
 };
 
 /** Must have nothing above them. */
-const NEEDS_SKY = ['storm_umbrella', 'tractor_beam', 'fireworks_rack', 'tesla_coil'];
+const NEEDS_SKY = ['storm_umbrella', 'tractor_beam', 'fireworks_rack', 'tesla_coil', 'money_to_burn', 'airbag_cannon'];
 
 /** What rises above the roof sign, and how high: a storey has to clear it. */
 const TALL_ROOF_GEAR: Array<[string, number]> = [

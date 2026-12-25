@@ -1,4 +1,4 @@
-import { ActiveSlotState } from '../../powers/PowerManager';
+import { ActiveSlotState, isReady } from '../../powers/PowerManager';
 import { powerPicture } from '../PowerPicture';
 
 /** The picture of an ability with a clock that runs down while it recharges, in the HUD or on a touch button. */
@@ -17,14 +17,19 @@ export class AbilityFace {
     this.draw(null);
   }
 
-  update(slot: ActiveSlotState | null, cooldownMult: number): void {
-    if (this.powerId !== (slot?.powerId ?? null)) this.draw(slot);
+  /** `undefined` is a slot the taxi does not have. */
+  update(slot: ActiveSlotState | null | undefined, cooldownMult: number): void {
+    if (this.host.hidden !== (slot === undefined)) this.host.hidden = slot === undefined;
+    if (this.powerId !== (slot?.powerId ?? null)) this.draw(slot ?? null);
     if (!slot) return;
     const cooldown = Math.max(0.1, (slot.def.active?.cooldown ?? 1) * cooldownMult);
     const wait = slot.isActive ? 0 : Math.min(1, slot.cooldownRemaining / cooldown);
-    const state = slot.isActive ? 'running' : wait > 0 ? 'waiting' : 'ready';
+    const state = slot.isActive ? 'running' : isReady(slot) ? 'ready' : 'waiting';
+    // A small lamp for the second use that waits behind the first
+    const spare = String(slot.spare);
+    if (this.host.dataset.spare !== spare) this.host.dataset.spare = spare;
     if (this.host.dataset.state !== state) this.host.dataset.state = state;
-    const clock = `${Math.round(wait * 100)}%`;
+    const clock = `${state === 'waiting' ? Math.round(wait * 100) : 0}%`;
     if (clock !== this.clock) this.host.style.setProperty('--wait', (this.clock = clock));
     const seconds =
       state === 'running'

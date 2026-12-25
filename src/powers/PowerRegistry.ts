@@ -1,5 +1,6 @@
 import { PowerDef } from './PowerTypes';
 import { ACTIVE_POWERS } from './powers/actives';
+import { COMBO_POWERS } from './powers/combos';
 import { CURSED_POWERS } from './powers/cursed';
 import { GEAR_POWERS } from './powers/gear';
 import { STAT_POWERS } from './powers/stats';
@@ -9,6 +10,7 @@ export const ALL_POWERS: readonly PowerDef[] = [
   ...STAT_POWERS,
   ...TRIGGER_POWERS,
   ...GEAR_POWERS,
+  ...COMBO_POWERS,
   ...ACTIVE_POWERS,
   ...CURSED_POWERS,
 ];

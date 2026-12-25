@@ -4,6 +4,7 @@ import { CarCondition } from '../gameplay/CarCondition';
 import { ShiftSummary } from '../gameplay/Shift';
 import { Wallet } from '../gameplay/Wallet';
 import { InputState } from '../input/Actions';
+import { BuildId } from '../powers/builds';
 import { DraftOffer } from '../powers/Draft';
 import { PowerManager } from '../powers/PowerManager';
 import { PowerDef } from '../powers/PowerTypes';
@@ -18,6 +19,7 @@ import {
   renderHighScores,
   renderHowToPlay,
   renderMainMenu,
+  renderNotebook,
   renderPauseMenu,
   renderSettings,
   renderShiftOver,
@@ -31,6 +33,7 @@ export type ActiveScreen =
   | 'pause'
   | 'howToPlay'
   | 'highScores'
+  | 'notebook'
   | 'settings'
   | 'draft'
   | 'shop'
@@ -132,6 +135,10 @@ export class UIManager {
     this.mountScreen('highScores', renderHighScores(this.screenOverlay, scores, this.callbacks));
   }
 
+  showNotebook(found: readonly string[], bests: Readonly<Partial<Record<BuildId, number>>>): void {
+    this.mountScreen('notebook', renderNotebook(this.screenOverlay, found, bests, this.callbacks));
+  }
+
   showSettings(settings: GameSettings, authState: RestrictedAuthState): void {
     this.mountScreen(
       'settings',
@@ -168,6 +175,8 @@ export class UIManager {
     wallet: Wallet;
     condition: CarCondition;
     powerManager: PowerManager;
+    town: readonly BuildId[];
+    buildBests: Readonly<Partial<Record<BuildId, number>>>;
     pendingReplaceOfferId: string | null;
     pendingReplacePower: PowerDef | null;
   }): void {
@@ -204,7 +213,7 @@ export class UIManager {
 
     if (input.uiBack) {
       if (this.activeScreen === 'pause') this.callbacks.onResume();
-      else if (this.activeScreen === 'settings' || this.activeScreen === 'howToPlay' || this.activeScreen === 'highScores') {
+      else if (this.activeScreen === 'notebook' || this.activeScreen === 'settings' || this.activeScreen === 'howToPlay' || this.activeScreen === 'highScores') {
         this.callbacks.onCloseSubscreen();
       } else if (this.activeScreen === 'shop') {
         this.callbacks.onShopLeaveToBreak();

@@ -1,7 +1,9 @@
 import { BALANCE } from '../core/config/balance';
 import { Rng } from '../core/Rng';
 import { PowerManager } from '../powers/PowerManager';
-import { PowerPicker, eligiblePowers } from '../powers/PowerOdds';
+import { BuildId } from '../powers/builds';
+import { dealCards } from '../powers/Draft';
+import { eligiblePowers } from '../powers/PowerOdds';
 import { PowerRegistry, defaultPowerRegistry } from '../powers/PowerRegistry';
 import { PowerDef } from '../powers/PowerTypes';
 import { computePowerPrice } from './Pricing';
@@ -31,19 +33,17 @@ export function generateShopStock(params: {
   rerollIndex: number;
   tier: number;
   powerManager: PowerManager;
+  town?: readonly BuildId[];
   registry?: PowerRegistry;
 }): ShopStockData {
   const registry = params.registry ?? defaultPowerRegistry;
   const rng = new Rng(params.runSeed).fork(`shop:${params.deliveryCount}:${params.rerollIndex}`);
   const shopPriceMult = params.powerManager.stats.get('shop.priceMult');
-  const eligible = eligiblePowers(registry, params.powerManager, params.tier);
-  const picker = new PowerPicker(rng, params.powerManager, params.tier);
   const offers: ShopPowerOffer[] = [];
 
-  // 3 regular power offers
-  for (let i = 0; i < BALANCE.shopPowerOffersCount; i++) {
-    const p = picker.pick(eligible);
-    if (!p) break;
+  // 3 regular power offers, dealt like the cards of a draft
+  const regular = dealCards({ ...params, rng, registry, count: BALANCE.shopPowerOffersCount });
+  for (const [i, p] of regular.entries()) {
     const variance = rng.range(-1, 1);
     offers.push({
       offerId: `offer_${params.deliveryCount}_${params.rerollIndex}_${i}`,
@@ -62,8 +62,9 @@ export function generateShopStock(params: {
 
   // Black market (40% chance of 1 extra Rare or Legendary at +25% price)
   if (rng.chance(BALANCE.shopBlackMarketChance)) {
-    const bmPool = eligible.filter((p) => p.rarity === 'rare' || p.rarity === 'legendary');
-    const bm = picker.pick(bmPool, false);
+    const pool = eligiblePowers(registry, params.powerManager, params.tier, params.town);
+    const bmPool = pool.filter((p) => (p.rarity === 'rare' || p.rarity === 'legendary') && !regular.includes(p));
+    const bm = bmPool.length > 0 ? rng.pick(bmPool) : null;
     if (bm) {
       const variance = rng.range(-1, 1);
       offers.push({

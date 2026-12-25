@@ -32,11 +32,12 @@ export class VehicleStats {
     return {
       topSpeed: Math.min(this.config.speedLimit, topSpeed),
       reverseTopSpeed: this.config.reverseTopSpeed * Math.max(0.7, perfMult),
-      engineForce: this.config.engineForce * pull,
+      // A heavier taxi (Bulldozer Bumper) gets the engine to go with it
+      engineForce: this.config.engineForce * pull * (this.stats.get('car.mass') / this.config.mass),
       reverseForce: this.config.reverseForce * pull,
       slideForce: this.config.slideForce * pull,
       brakeForce: this.config.brakeForce * this.stats.get('car.brake'),
-      grip: Math.min(0.98, this.stats.get('car.grip') * this.rainGripMult),
+      grip: Math.min(this.config.maxGrip, this.stats.get('car.grip') * this.rainGripMult),
       handbrakeGrip: Math.min(0.95, this.stats.get('car.handbrakeGrip') * this.rainGripMult),
       steerMult: this.stats.get('car.steer'),
       mass: this.stats.get('car.mass'),

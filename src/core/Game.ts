@@ -22,9 +22,11 @@ import {
   createActiveFare,
   evaluateFareRewards,
 } from '../gameplay/Fare';
+import { CornerWatch } from '../gameplay/CornerWatch';
 import { PassengerTypeId } from '../gameplay/Passenger';
 import { PassengerSpawner } from '../gameplay/PassengerSpawner';
 import {
+  computeDecay,
   computePickupBonus,
   computeSpeedStyleFractionPerSec,
   computeStyleTarget,
@@ -32,8 +34,10 @@ import {
 import { Shift, ShiftSummary } from '../gameplay/Shift';
 import { InputManager } from '../input/InputManager';
 import { CollisionContactEvent, PhysicsWorld } from '../physics/PhysicsWorld';
+import { BuildId, PowerPair, pairsWith, pickTown, strongestBuild } from '../powers/builds';
 import { DraftOffer, generateDraftOffer } from '../powers/Draft';
-import { PowerManager } from '../powers/PowerManager';
+import { NUMBER_RULES, changeNumber, numberShows } from '../powers/numbers';
+import { LONGER_BOOST, PowerManager } from '../powers/PowerManager';
 import { PowerPicker, eligiblePowers } from '../powers/PowerOdds';
 import { Crash, CrashRelief, IDLE_SENSE, PowerCtx, PowerDef, PowerSense } from '../powers/PowerTypes';
 import { StatSystem } from '../powers/StatSystem';
@@ -89,6 +93,16 @@ function disposeObject3D(root: THREE.Object3D): void {
 /** Unless the map brings a sky of its own. */
 /** Fits between the walls; stopping counts a little further out as well (BALANCE.garageRadius). */
 const GARAGE_MARKER_RADIUS = 3.7;
+/** The clock can stop, but whatever slows it down leaves it at least this much */
+const SLOWEST_CLOCK = 0.4;
+const SLOW_WORLD = 0.4;
+/** km/h at which a car that gets hit is a wreck */
+const WRECK_KMH = 50;
+/** A Party Bus picks up everyone within this many metres */
+const PARTY_RADIUS = 60;
+const BORROWED_TIME = { above: 45, perSecond: 3 };
+/** Time Is Money: dollars per second, how much dearer every ten seconds bought make it, and the smallest wallet it takes */
+const TIME_SHOP = { price: 4, growth: 1.25, seconds: 5, minWallet: 25 };
 const DEFAULT_FOG_COLOR = 0x9bd4f8;
 const DEFAULT_SKY_LIGHT: SkyLight = { sky: 0xd9f2ff, ground: 0x5c6b4d, strength: 0.85 };
 
@@ -154,6 +168,18 @@ export class Game {
   /** Seconds left of a push from a power other than nitro */
   private surgeTimer = 0;
   private clockStopped = false;
+  /** How fast the town and the clock run while the taxi keeps its pace */
+  private worldPace = 1;
+  /** Seconds left of a moment in which the town is slow */
+  private slowTimer = 0;
+  /** Seconds bought with Time Is Money in this shift */
+  private secondsBought = 0;
+  private readonly corners = new CornerWatch();
+  /** Builds whose powers are dealt in this shift */
+  private town: BuildId[] = [];
+  private pairsFound: PowerPair[] = [];
+  /** Pairs completed on a menu screen, to be shown once the taxi drives again */
+  private pairsToShow: Array<{ pair: PowerPair; isNew: boolean }> = [];
   private readonly sense: PowerSense = { ...IDLE_SENSE };
 
   // Draft & shop UI state
@@ -171,6 +197,8 @@ export class Game {
   // Route caching (§8.4: recompute every 0.5s for GPS minimap)
   private routeWaypoints: Array<{ x: number; y: number; z: number }> = [];
   private routeRecomputeTimer = 0;
+  /** Where the route leads */
+  private goal: { x: number; z: number } | null = null;
 
   // Stop progress HUD display
   private stopProgress = 0;
@@ -248,6 +276,10 @@ export class Game {
       onOpenHighScores: () => {
         this.audio.playClick();
         this.ui.showHighScores(this.storage.highScores);
+      },
+      onOpenNotebook: () => {
+        this.audio.playClick();
+        this.ui.showNotebook(this.storage.pairs, this.storage.buildBests);
       },
       onCloseSubscreen: () => {
         this.audio.playClick();
@@ -335,6 +367,7 @@ export class Game {
     this.input.touch.setFullscreenState(initialFsState);
     this.ui.hud.showAbilitiesOn(this.input.touch.abilityButtons, '');
     this.events.on('power:activated', () => this.input.touch.buzz(35));
+    this.powerManager.onActivated = (ev) => this.events.emit('power:activated', ev);
 
     // 3. Build initial selected map world, physics, vehicle, traffic, peds, & debug panel
     this.loadMap(this.storage.settings.selectedMap);
@@ -367,7 +400,7 @@ export class Game {
 
     // 10. Start main loop & show Main Menu
     this.loop = new Loop({
-      fixedUpdate: (dt, realDt) => this.fixedUpdate(dt, realDt),
+      fixedUpdate: (dt) => this.fixedUpdate(dt),
       render: (alpha, realDt) => this.renderFrame(alpha, realDt),
     });
 
@@ -470,6 +503,7 @@ export class Game {
     );
     const { paved } = this.city;
     this.vehicle.isPavedAt = (x, z) => paved.isPaved(x, z);
+    this.vehicle.isOffRoadCar = this.powerManager.has('local_knowledge');
     this.blood.moveTo(this.map.heightMap);
     this.vehicleVisual = new VehicleVisual(this.vehicle, this.events, this.blood.stains);
     this.vehicleVisual.rumble = this.rumble;
@@ -511,6 +545,7 @@ export class Game {
       steering: () => this.input.state.steer,
       locatePart: (powerId, piece, into) => this.vehicleVisual.locatePart(powerId, piece, into),
       shake: (intensity, seconds) => this.chaseCam.addShake(intensity, seconds),
+      onWreck: (car) => this.onCarWrecked(car),
       snapCamera: () => this.chaseCam.snapToVehicle(this.vehicle),
     });
     this.scene.add(this.powerWorld.group);
@@ -547,6 +582,7 @@ export class Game {
             const res = this.powerManager.acquire(id, this.makePowerCtx());
             if (res.ok) {
               this.syncPowerFlags();
+              this.notePairs(id, res.stacks);
               this.ui.hud.showPopup(`GIVEN: ${id.toUpperCase()}`, '#00e5ff');
             }
           },
@@ -669,7 +705,9 @@ export class Game {
 
   /** Everything a power has switched on goes back to normal, and what it put on the road goes away. */
   private stopPowerEffects(): void {
-    this.loop.timeScale = 1.0;
+    this.worldPace = 1;
+    this.slowTimer = 0;
+    this.corners.reset();
     this.nitroActive = false;
     this.surgeTimer = 0;
     this.clockStopped = false;
@@ -700,6 +738,10 @@ export class Game {
 
     this.stopPowerEffects();
     Object.assign(this.sense, IDLE_SENSE);
+    this.town = pickTown(this.rng.fork('town'));
+    this.pairsFound = [];
+    this.pairsToShow = [];
+    this.secondsBought = 0;
     this.draftCountThisShift = 0;
     this.draftRerollsRemaining = Math.round(this.stats.get('draft.rerolls'));
     this.draftOnlyRare = false;
@@ -752,7 +794,8 @@ export class Game {
 
   private makePowerCtx(): PowerCtx {
     return {
-      addTime: (s, reason) => this.grantTime(s, reason ?? ''),
+      addTime: (s, reason) => this.grantPowerTime(s, reason),
+      addCappedTime: (powerId, s, reason) => this.grantPowerTime(this.powerManager.rationTime(powerId, s), reason),
       subtractTime: (s) => {
         this.shift.timer.subtract(s);
         this.ui.hud.showTimeFloat(-s);
@@ -807,11 +850,17 @@ export class Game {
         this.powerFx.shockwave(p.x, p.y, p.z, radius);
         this.chaseCam.addShake(0.8, 0.35);
         this.audio.playPower('boom');
-        return this.traffic.pushTrafficAround(p.x, p.z, radius, force);
+        const blasted = this.traffic.pushTrafficAround(p.x, p.z, radius, force);
+        this.powerWorld.wreckAll(blasted);
+        return blasted.length;
       },
       setGhost: (enabled) => this.vehicle.setGhost(enabled),
-      setTimeScale: (scale) => {
-        this.loop.timeScale = scale;
+      setWorldPace: (pace) => {
+        this.worldPace = pace;
+      },
+      slowWorld: (powerId, seconds) => {
+        const saved = 1 - SLOW_WORLD;
+        this.slowTimer = Math.max(this.slowTimer, this.powerManager.rationTime(powerId, seconds * saved) / saved);
       },
       setNitroActive: (enabled) => {
         this.nitroActive = enabled;
@@ -822,9 +871,7 @@ export class Game {
         this.vehicle.hop(heightMeters);
         this.audio.playPower('hydraulics');
       },
-      surge: (seconds) => {
-        this.surgeTimer = Math.max(this.surgeTimer, seconds);
-      },
+      surge: (seconds) => this.surge(seconds),
       bounceOff: () => this.vehicle.bounceOff(),
       setClockStopped: (stopped) => {
         this.clockStopped = stopped;
@@ -840,10 +887,43 @@ export class Game {
       playSound: (sound) => this.audio.playPower(sound),
       counter: (key) => this.powerManager.getCounter(key),
       setCounter: (key, value) => this.powerManager.setCounter(key, value),
+      gain: (number, amount) => changeNumber(this.powerManager, number, amount),
+      curseBite: this.powerManager.bite,
+      curses: this.powerManager.curseCount,
       sense: this.sense,
       world: this.powerWorld,
       rng: this.rng,
     };
+  }
+
+  private surge(seconds: number): void {
+    if (this.powerManager.has('tailwind')) {
+      seconds *= LONGER_BOOST;
+      changeNumber(this.powerManager, 'momentum', 1);
+      // A small push is lost behind a big one, so it makes the big one last longer instead
+      const big = ['rocket_booster', 'nitro_tank'].map((id) => this.powerManager.getSlot(id)).find((s) => s?.isActive);
+      if (big) {
+        big.activeRemaining += seconds;
+        return;
+      }
+    }
+    this.surgeTimer = Math.max(this.surgeTimer, seconds);
+  }
+
+  /** Powers give a little less time with every tier, like the passengers do. */
+  private grantPowerTime(seconds: number, reason = ''): number {
+    const granted = Math.max(0, seconds) * computeDecay(this.shift.tier);
+    this.grantTime(granted, reason);
+    return granted;
+  }
+
+  private onCarWrecked({ x, y, z }: { x: number; y: number; z: number }): void {
+    // On a break nothing counts
+    if (this.state !== 'Driving') return;
+    changeNumber(this.powerManager, 'scrap', 1);
+    this.grantCash(BALANCE.wreckCash);
+    this.events.emit('car:wrecked', { x, y, z });
+    this.powerManager.dispatch('car:wrecked', { x, y, z }, this.makePowerCtx());
   }
 
   /** What powers get to know about the shift, looked at once per step. */
@@ -860,27 +940,50 @@ export class Game {
     sense.fares = shift.activeFares.length;
     sense.parUsed = shift.activeFares.reduce((most, f) => Math.max(most, f.elapsed / f.parTime), 0);
     sense.event = shift.difficulty.activeEvent?.kind ?? null;
+    sense.stunt = shift.style.activeStuntMult;
   }
 
   /** Mystery Crate: gear only, because an ability would need a free slot. */
   private grantRandomPowers(count: number): PowerDef[] {
-    const pool = eligiblePowers(this.powerManager.registry, this.powerManager, this.shift.tier).filter(
+    const pool = eligiblePowers(this.powerManager.registry, this.powerManager, this.shift.tier, this.town).filter(
       (p) => !p.active && p.id !== 'mystery_crate'
     );
     const picker = new PowerPicker(this.rng, this.powerManager, this.shift.tier);
     const found: PowerDef[] = [];
     for (let i = 0; i < count; i++) {
-      const power = picker.pick(pool);
+      const power = picker.pick(pool, picker.leaning(null));
       if (power) found.push(power);
     }
-    for (const power of found) this.powerManager.acquire(power.id, this.makePowerCtx());
+    for (const power of found) {
+      const { stacks } = this.powerManager.acquire(power.id, this.makePowerCtx());
+      this.notePairs(power.id, stacks);
+    }
     this.syncPowerFlags();
     return found;
+  }
+
+  /** Remembers the pairs that a new power completes. */
+  private notePairs(powerId: string, stacks: number): void {
+    if (stacks !== 1) return;
+    for (const pair of pairsWith(powerId, (id) => this.powerManager.has(id))) {
+      const isNew = this.storage.addPair(pair.id);
+      if (isNew) this.pairsFound.push(pair);
+      this.pairsToShow.push({ pair, isNew });
+    }
+  }
+
+  private showPairs(): void {
+    for (const { pair, isNew } of this.pairsToShow) {
+      this.ui.hud.showPair(pair, isNew);
+      this.audio.playPower(isNew ? 'page' : 'ding');
+    }
+    this.pairsToShow = [];
   }
 
   /** Tells the other systems about powers that change how they work. */
   private syncPowerFlags(): void {
     this.vehicle.hasRollCage = this.powerManager.has('roll_cage');
+    this.vehicle.isOffRoadCar = this.powerManager.has('local_knowledge');
     this.vehicle.hasBulldozer = this.powerManager.has('bulldozer_bumper');
     this.vehicle.hasPaddedBumper = this.powerManager.has('blast_shield');
     // Higher on its new legs, so that they show in the wheel arches
@@ -888,7 +991,7 @@ export class Game {
     const disco = this.powerManager.has('disco_ball');
     this.shift.style.comboWindow = BALANCE.styleComboWindow * (disco ? BALANCE.discoComboWindowMult : 1);
     this.shift.style.comboMax = disco ? BALANCE.discoComboMax : BALANCE.styleComboMax;
-    this.vehicleVisual.parts.setOwned(this.powerManager.getOwnedList());
+    this.vehicleVisual.parts.setOwned(this.powerManager);
   }
 
   private grantTime(seconds: number, reason: string): void {
@@ -912,11 +1015,11 @@ export class Game {
     });
   }
 
-  private fixedUpdate(dt: number, realDt: number): void {
+  private fixedUpdate(dt: number): void {
     this.input.forwardSpeed = this.vehicle.forwardSpeed;
-    const input = this.input.update(realDt);
+    const input = this.input.update(dt);
     this.input.touch.setForwardSpeed(this.vehicle.forwardSpeed);
-    this.timeSec += realDt;
+    this.timeSec += dt;
 
     // Menu navigation when paused/menu/draft/shop/shiftOver
     if (
@@ -936,7 +1039,7 @@ export class Game {
 
     // ShiftIntro (3-2-1): keep suspension active with controls locked so car sits planted
     if (this.state === 'ShiftIntro') {
-      this.stateTimer -= realDt;
+      this.stateTimer -= dt;
       this.vehicle.step(dt, input, { allowControl: false, boost: null });
       this.peds.beforeStep(this.vehicle, dt);
       this.physics.step(dt);
@@ -961,7 +1064,7 @@ export class Game {
       this.physics.step(dt);
       this.vehicle.syncFromBody();
       this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
-      if (this.shift.breakMode.tickExit(realDt)) {
+      if (this.shift.breakMode.tickExit(dt)) {
         this.shift.timer.setFrozen(!this.shift.firstPickupMade);
         this.audio.playPickupChime();
         this.ui.hud.showPopup('BACK TO WORK!', '#00e676', true);
@@ -973,7 +1076,7 @@ export class Game {
 
     // ShiftEnding (2s car coasts to stop before Shift Over)
     if (this.state === 'ShiftEnding') {
-      this.stateTimer -= realDt;
+      this.stateTimer -= dt;
       this.vehicle.step(dt, input, { allowControl: false, boost: null });
       this.peds.beforeStep(this.vehicle, dt);
       this.physics.step(dt);
@@ -1000,6 +1103,7 @@ export class Game {
     }
 
     const powerCtx = this.makePowerCtx();
+    if (this.pairsToShow.length > 0) this.showPairs();
 
     // Blinkers (Z / X)
     if (input.indicatorLeft) {
@@ -1013,7 +1117,7 @@ export class Game {
       this.events.emit('vehicle:blinker', { side });
     }
     if (this.vehicle.blinker !== 'off') {
-      this.blinkerTickAccum += realDt;
+      this.blinkerTickAccum += dt;
       if (this.blinkerTickAccum >= 0.45) {
         this.blinkerTickAccum = 0;
         this.audio.playBlinkerTick();
@@ -1039,33 +1143,24 @@ export class Game {
       this.events.emit('vehicle:horn', { loud });
     }
 
-    // Active abilities (Q / E / Shift for Nitro) — frozen in Break mode (§8.5)
+    // Active abilities (Q / E / F / Shift for Nitro) — frozen in Break mode (§8.5)
     if (!inBreak) {
-      if (input.ability1) {
-        const res = this.powerManager.tryActivateSlot(0, powerCtx);
-        if (res.activated && res.powerId) {
-          this.events.emit('power:activated', { powerId: res.powerId, slot: 0, duration: res.duration ?? 0 });
-        }
-      }
-      if (input.ability2) {
-        const res = this.powerManager.tryActivateSlot(1, powerCtx);
-        if (res.activated && res.powerId) {
-          this.events.emit('power:activated', { powerId: res.powerId, slot: 1, duration: res.duration ?? 0 });
-        }
-      }
-      if (input.boost) {
-        const { activated, duration } = this.powerManager.tryActivateNitroByBoostKey(powerCtx);
-        const slot = this.powerManager.activeSlots.findIndex((s) => s?.powerId === 'nitro_tank');
-        if (activated) this.events.emit('power:activated', { powerId: 'nitro_tank', slot, duration: duration ?? 0 });
-      }
+      [input.ability1, input.ability2, input.ability3].forEach((pressed, slot) => {
+        if (pressed) this.powerManager.tryActivateSlot(slot, powerCtx);
+      });
+      if (input.boost) this.powerManager.tryActivateNitroByBoostKey(powerCtx);
     }
 
-    // 1. Powers tick (realDt so bullet time lasts 4 real seconds; frozen during Break)
+    // 1. Powers tick (at the taxi's pace, so bullet time lasts 4 real seconds; frozen during Break)
     this.updateSense();
     const recharging = this.powerManager.activeSlots.map((slot) => (slot && slot.cooldownRemaining > 0 ? slot : null));
-    this.powerManager.tick(realDt, powerCtx, inBreak);
+    this.powerManager.tick(dt, powerCtx, inBreak);
     if (recharging.some((slot) => slot && slot.cooldownRemaining <= 0)) this.input.touch.buzz([12, 60, 12]);
-    this.surgeTimer = Math.max(0, this.surgeTimer - realDt);
+    this.surgeTimer = Math.max(0, this.surgeTimer - dt);
+    this.slowTimer = Math.max(0, this.slowTimer - dt);
+    // Bullet time holds back the town and the clock, not the taxi
+    const pace = Math.min(this.worldPace, this.slowTimer > 0 ? SLOW_WORLD : 1);
+    const townDt = dt * pace;
 
     // 2. Vehicle step
     this.vehicleStats.perfMult = this.shift.condition.performanceMult;
@@ -1073,8 +1168,8 @@ export class Game {
     if (input.turnAround) {
       this.vehicle.turnAround180();
     }
-    const stuckThrottle = !inBreak && this.powerManager.isCurseActive('brick_on_pedal') && input.brake < 0.1;
-    const pedals = stuckThrottle ? { ...input, throttle: 1 } : input;
+    const brick = !inBreak && input.brake < 0.1 ? this.powerManager.curseBite('brick_on_pedal') : 0;
+    const pedals = brick > input.throttle ? { ...input, throttle: brick } : input;
     const { driftOut, autoReset, manualReset } = this.vehicle.step(dt, pedals, {
       allowControl: true,
       boost: this.powerWorld.rocketOn ? 'rocket' : this.nitroActive ? 'nitro' : this.surgeTimer > 0 ? 'surge' : null,
@@ -1094,13 +1189,13 @@ export class Game {
     }
 
     // 3. Traffic lights & Traffic AI step
-    this.lights.update(dt);
+    this.lights.update(townDt);
     const targetTraffic =
       BALANCE.trafficBaseCount *
       this.shift.difficulty.trafficDensityMultiplier *
       this.stats.get('traffic.density') *
       (this.map.trafficScale ?? 1);
-    const nearMisses = this.traffic.update(dt, this.vehicle, targetTraffic, this.rng, !inBreak);
+    const nearMisses = this.traffic.update(townDt, this.vehicle, targetTraffic, this.rng, !inBreak);
     this.powerWorld.update(dt, inBreak ? this.withoutPay(powerCtx) : powerCtx);
 
     // 4. Physics step + contacts (wake nearby kinematic traffic & clamp catapult spikes)
@@ -1119,7 +1214,7 @@ export class Game {
     // 6. Pedestrians (hitting one damages the car in Break mode too §8.5!)
     this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
     const pedRes = this.peds.update(
-      dt,
+      townDt,
       this.vehicle,
       inBreak ? [] : this.spawner.waiting,
       inBreak
@@ -1142,13 +1237,13 @@ export class Game {
 
     // 7. Gameplay systems
     if (inBreak) {
-      this.updateBreakGarageCheck(realDt);
+      this.updateBreakGarageCheck(dt);
     } else {
-      this.updateDrivingGameplay(dt, realDt, driftOut, nearMisses, powerCtx);
+      this.updateDrivingGameplay(dt, pace, driftOut, nearMisses, powerCtx);
     }
 
     // 8. Navigation route update
-    this.updateNavigation(realDt, inBreak);
+    this.updateNavigation(dt, inBreak);
   }
 
   private processContacts(
@@ -1194,6 +1289,8 @@ export class Game {
             this.vehicle.mass
           );
         }
+        const car = this.traffic.getCarById(other.id);
+        if (car && (bulldozer || this.vehicle.preImpactVelocity.length() * 3.6 >= WRECK_KMH)) this.powerWorld.wreck(car);
         const hit = this.shift.safety.recordTrafficHit(impulse, strict, bulldozer);
         if (hit) {
           this.onVehicleCrash('traffic', impulse, hit.penalty, hit.carDamage, inBreak, powerCtx);
@@ -1238,6 +1335,8 @@ export class Game {
     this.applyCarDamage(carDamage, kind);
 
     if (!inBreak) {
+      this.powerManager.onCrash();
+      this.corners.reset();
       const lostCombo = this.shift.style.breakCombo();
       if (lostCombo > 1) this.events.emit('style:comboBreak', { lostCombo });
 
@@ -1260,7 +1359,8 @@ export class Game {
   /** During a break the clock stands still, so powers still help but earn nothing. */
   private withoutPay(ctx: PowerCtx): PowerCtx {
     const nothing = () => {};
-    return { ...ctx, addCash: nothing, addStyle: nothing, addTime: nothing };
+    const none = () => 0;
+    return { ...ctx, addCash: nothing, addStyle: nothing, gain: nothing, addTime: none, addCappedTime: none };
   }
 
   private processPedestrianImpacts(
@@ -1365,12 +1465,14 @@ export class Game {
 
   private updateDrivingGameplay(
     dt: number,
-    realDt: number,
+    /** How fast the town runs compared to the taxi */
+    pace: number,
     driftOut: ReturnType<ArcadeVehicle['step']>['driftOut'],
     nearMisses: ReturnType<TrafficManager['update']>,
     powerCtx: PowerCtx
   ): void {
     const styleMult = this.stats.get('style.mult') * this.shift.difficulty.rainStyleMultiplier;
+    const townDt = dt * pace;
 
     // 1. Style & Safety & Delivery combo ticks
     this.shift.style.tick(dt);
@@ -1395,7 +1497,10 @@ export class Game {
     }
 
     if (driftOut.isAirborne) {
-      this.shift.style.addContinuous('air', BALANCE.styleAirPerSec * dt, styleMult, dt);
+      const { style } = this.shift;
+      style.addContinuous('air', BALANCE.styleAirPerSec * dt, styleMult, dt);
+      const points = BALANCE.styleAirPerSec * dt * styleMult * style.comboMult * style.activeStuntMult;
+      for (const f of this.shift.activeFares) f.stylePoints += points;
       this.powerManager.dispatch('style:airTick', { dt, height: this.vehicle.currPosition.y }, powerCtx);
     }
 
@@ -1444,6 +1549,17 @@ export class Game {
       this.ui.hud.showPopup(award.label, '#ffea00');
     }
 
+    // A bend at speed, close to what the tires can hold
+    const { x: vx, z: vz } = this.vehicle.velocity;
+    const cornerKmh = this.corners.tick(dt, vx, vz, !driftOut.isAirborne);
+    if (cornerKmh !== null) {
+      const ev = { speedKmh: cornerKmh };
+      powerCtx.addStyleRating(BALANCE.cornerStyleRating, `CORNER ${Math.round(cornerKmh)} KM/H`);
+      changeNumber(this.powerManager, 'momentum', NUMBER_RULES.momentumPerCorner);
+      this.events.emit('style:corner', ev);
+      this.powerManager.dispatch('style:corner', ev, powerCtx);
+    }
+
     // 3. Near misses (+5% style rating per near miss)
     for (const nm of nearMisses) {
       this.audio.playNearMiss();
@@ -1460,6 +1576,7 @@ export class Game {
         addFareStyleFraction(f, BALANCE.styleNearMissRatingBonus * nearMissMult);
       }
       this.ui.hud.showPopup(award.label, '#00e5ff');
+      changeNumber(this.powerManager, 'nerve', 1);
       this.events.emit('style:nearMiss', nm);
       this.powerManager.dispatch('style:nearMiss', nm, powerCtx);
     }
@@ -1548,7 +1665,8 @@ export class Game {
 
     // 5. Waiting passenger spawner
     this.spawner.update({
-      dt,
+      dt: townDt,
+      inGroups: this.powerManager.has('party_bus'),
       playerX: this.vehicle.currPosition.x,
       playerZ: this.vehicle.currPosition.z,
       tier: this.shift.tier,
@@ -1566,21 +1684,24 @@ export class Game {
     const maxFares = this.maxFares();
     const beam = this.powerManager.has('tractor_beam');
     const ejector = this.powerManager.has('ejector_seat');
-    const pickupHold = beam ? BALANCE.flyingStopHoldDuration : BALANCE.stopHoldDuration;
-    const dropoffHold = ejector ? BALANCE.flyingStopHoldDuration : BALANCE.stopHoldDuration;
+    const flyover = this.powerManager.has('first_class') && this.sense.airborne;
+    const inPassing = flyover || (this.powerManager.has('slide_in_service') && this.sense.drifting);
+    const pickupHold = beam || inPassing ? BALANCE.flyingStopHoldDuration : BALANCE.stopHoldDuration;
+    const dropoffHold = ejector || inPassing ? BALANCE.flyingStopHoldDuration : BALANCE.stopHoldDuration;
 
     // Check pickups if cab has room
     if (this.shift.activeFares.length < maxFares) {
       const pickupRad = this.stats.get('pickup.radius');
       for (const wp of this.spawner.waiting) {
         const dist = Math.hypot(wp.x - this.vehicle.currPosition.x, wp.z - this.vehicle.currPosition.z);
-        if (dist <= pickupRad && (beam || this.vehicle.speed <= maxStopSpd)) {
-          wp.stopHoldTimer += realDt;
+        if (dist <= pickupRad && (beam || inPassing || this.vehicle.speed <= maxStopSpd)) {
+          wp.stopHoldTimer += dt;
           this.stopProgress = Math.min(1, wp.stopHoldTimer / pickupHold);
           this.stopLabel = `PICKING UP ${wp.type.emoji} ${wp.type.name.toUpperCase()}...`;
           if (wp.stopHoldTimer >= pickupHold) {
-            if (beam) this.powerWorld.beamUp(wp.x, wp.y, wp.z);
+            if (beam || inPassing) this.powerWorld.beamUp(wp.x, wp.y, wp.z);
             this.pickupPassenger(wp.id, powerCtx);
+            if (this.powerManager.has('party_bus')) this.boardNearby(wp, powerCtx);
             break;
           }
         } else {
@@ -1592,7 +1713,7 @@ export class Game {
     // Check active fares (patience + drop-off)
     for (let i = this.shift.activeFares.length - 1; i >= 0; i--) {
       const fare = this.shift.activeFares[i];
-      fare.elapsed += dt;
+      fare.elapsed += townDt;
 
       // Check patience expiry (§8.2)
       if (fare.elapsed >= fare.patienceMax) {
@@ -1608,16 +1729,18 @@ export class Game {
         fare.destinationX - this.vehicle.currPosition.x,
         fare.destinationZ - this.vehicle.currPosition.z
       );
-      if (dist <= this.stats.get('dropoff.radius') && (ejector || this.vehicle.speed <= maxStopSpd)) {
-        fare.stopHoldTimer += realDt;
+      if (dist <= this.stats.get('dropoff.radius') && (ejector || inPassing || this.vehicle.speed <= maxStopSpd)) {
+        fare.stopHoldTimer += dt;
         this.stopProgress = Math.min(1, fare.stopHoldTimer / dropoffHold);
         this.stopLabel = `DROPPING OFF AT ${fare.destinationName.toUpperCase()}...`;
         if (fare.stopHoldTimer >= dropoffHold) {
+          if (ejector || inPassing) this.powerWorld.eject(fare.destinationX, fare.destinationZ);
           if (ejector) {
-            this.powerWorld.eject(fare.destinationX, fare.destinationZ);
             this.powerManager.setCounter('ejector_seat', this.powerManager.getCounter('ejector_seat') + 1);
           }
+          this.powerManager.setCounter('first_class', flyover ? 1 : 0);
           this.deliverFare(i, powerCtx);
+          this.powerManager.setCounter('first_class', 0);
           if (this.state !== 'Driving') return; // Draft opened!
         }
       } else {
@@ -1629,7 +1752,7 @@ export class Game {
     const roadWorksCandidates = this.map.graph.edges
       .filter((e) => e.roadType === 'street' && !e.isShortcut)
       .map((e) => e.id);
-    const evChange = this.shift.difficulty.tick(dt, this.rng, roadWorksCandidates);
+    const evChange = this.shift.difficulty.tick(townDt, this.rng, roadWorksCandidates);
     if (evChange.started) {
       const ev = evChange.started;
       if (ev.kind === 'roadWorks') {
@@ -1647,13 +1770,14 @@ export class Game {
       this.events.emit('event:end', { kind: evChange.ended.kind });
     }
 
-    // 8. Shift Timer tick (§8.1, §9) — scaled by timeScale (Flux Capacitor bullet time!)
-    const drain = this.clockStopped ? 0 : this.stats.get('timer.drainRate');
+    // 8. Shift Timer tick (§8.1, §9)
+    const stopped = this.clockStopped || (this.powerManager.has('frequent_flyer') && this.sense.airborne);
+    const drain = stopped ? 0 : Math.max(SLOWEST_CLOCK, this.stats.get('timer.drainRate') * pace);
     const hitZero = this.shift.timer.tick(dt, drain);
 
     // Low timer warning tick
     if (this.shift.timer.remaining <= BALANCE.lowTimeWarningSeconds && this.shift.timer.remaining > 0) {
-      this.lowTimeTickAccum += realDt;
+      this.lowTimeTickAccum += dt;
       if (this.lowTimeTickAccum >= 1.0) {
         this.lowTimeTickAccum = 0;
         this.audio.playTimerTick();
@@ -1668,6 +1792,8 @@ export class Game {
         this.audio.playPickupChime();
         this.ui.hud.showPopup('⏳ SECOND SHIFT +20s!', '#00e5ff', true);
         this.events.emit('timer:zero', { prevented: true });
+      } else if (this.buyTime()) {
+        this.events.emit('timer:zero', { prevented: true });
       } else {
         this.events.emit('timer:zero', { prevented: false });
         this.stopPowerEffects();
@@ -1675,6 +1801,31 @@ export class Game {
         this.ui.hud.showPopup("TIME'S UP!", '#ff3d57', true);
         this.setState('ShiftEnding');
       }
+    }
+  }
+
+  /** Time Is Money: the wallet pays for a few more seconds. False when it is too thin. */
+  private buyTime(): boolean {
+    const { wallet } = this.shift;
+    if (!this.powerManager.has('time_is_money') || wallet.balance < TIME_SHOP.minWallet) return false;
+    const price = TIME_SHOP.price * TIME_SHOP.growth ** (this.secondsBought / 10);
+    const seconds = Math.min(TIME_SHOP.seconds, wallet.balance / price);
+    const cost = Math.max(1, Math.round(seconds * price));
+    if (!wallet.spend(cost)) return false;
+    this.secondsBought += seconds;
+    this.emitWalletChange(-cost);
+    this.grantTime(seconds, 'Time Is Money');
+    this.audio.playPower('cash');
+    this.ui.hud.showPopup(`⌛ +${seconds.toFixed(1)}s FOR $${cost}`, '#c5e1a5');
+    return true;
+  }
+
+  /** Party Bus: the others who wait close by get on as well. */
+  private boardNearby(at: { x: number; z: number }, powerCtx: PowerCtx): void {
+    const nearby = this.spawner.waiting.filter((w) => Math.hypot(w.x - at.x, w.z - at.z) <= PARTY_RADIUS);
+    for (const wp of nearby.slice(0, this.maxFares() - this.shift.activeFares.length)) {
+      this.powerWorld.beamUp(wp.x, wp.y, wp.z);
+      this.pickupPassenger(wp.id, powerCtx);
     }
   }
 
@@ -1736,6 +1887,8 @@ export class Game {
       routeLength: fare.routeLength,
       pickupBonus,
     };
+    const { powerManager } = this;
+    changeNumber(powerManager, 'wrap', 1 + powerManager.getStacks('bubble_wrap') + powerManager.getStacks('extra_layer'));
     this.events.emit('fare:pickup', ev);
     this.powerManager.dispatch('fare:pickup', ev, powerCtx);
   }
@@ -1749,14 +1902,9 @@ export class Game {
       tier: this.shift.tier,
       deliveriesCompleted: this.shift.deliveries,
       deliveryComboMult: this.shift.deliveryComboMult,
-      safetyPenaltyStatMult: this.stats.get('safety.penaltyMult'),
-      deliveryTimeStatMult: this.stats.get('timer.deliveryMult'),
-      cashStatMult: this.stats.get('score.cashMult'),
-      tipStatMult: this.stats.get('score.tipMult'),
-      daredevilCurseActive: this.powerManager.isCurseActive('daredevil_license'),
-      extraStyleWeight: this.powerManager.has('daredevil_license') ? 0.3 : 0,
-      celebrityChauffeurOwned: this.powerManager.has('celebrity_chauffeur'),
-      midasMeterOwned: this.powerManager.has('midas_meter'),
+      powers: this.powerManager,
+      sense: this.sense,
+      others: this.shift.activeFares.length,
     });
 
     this.grantCash(rewards.cash);
@@ -1802,12 +1950,41 @@ export class Game {
     };
     this.events.emit('fare:delivered', ev);
     this.powerManager.dispatch('fare:delivered', ev, powerCtx);
+    this.settleNumbers();
+    this.payOutSpareTime();
 
     this.routeRecomputeTimer = 0;
 
     if (triggerDraft) {
       this.openPowerDraft();
     }
+  }
+
+  /** What the numbers are worth at a drop-off by themselves; then those of a single ride start again. */
+  private settleNumbers(): void {
+    const { powerManager } = this;
+    const count = (id: 'miles' | 'wrap') => (numberShows(powerManager, id) ? Math.floor(powerManager.getCounter(id)) : 0);
+    const { milesCashMax, wrapSeconds, wrapSecondsMax } = NUMBER_RULES;
+    const miles = Math.min(milesCashMax, count('miles'));
+    if (miles > 0) {
+      this.grantCash(miles);
+      this.ui.hud.showPopup(`🪽 ${count('miles')} MILES +$${miles}`, '#4fc3f7');
+    }
+    this.grantPowerTime(wrapSeconds * Math.min(wrapSecondsMax, count('wrap')), 'Wrap');
+    powerManager.onDropoff();
+  }
+
+  /** Nobody can hoard time for ever: what is too much for the clock turns into money. */
+  private payOutSpareTime(): void {
+    const borrowed = this.powerManager.has('borrowed_time');
+    const above = borrowed ? BORROWED_TIME.above : BALANCE.payOutTimeAbove;
+    const dollars = Math.floor(
+      (this.shift.timer.remaining - above) * (borrowed ? BORROWED_TIME.perSecond : BALANCE.payOutPerSecond)
+    );
+    if (dollars < 1) return;
+    this.shift.timer.subtract(this.shift.timer.remaining - above);
+    this.grantCash(dollars);
+    this.ui.hud.showPopup(`⏱️ SPARE TIME +$${dollars}`, '#ffe082');
   }
 
   private hasSpecialAudioFareOnBoard(): boolean {
@@ -1844,6 +2021,7 @@ export class Game {
       tier: this.shift.tier,
       draftNumber: this.draftCountThisShift,
       onlyRare: this.draftOnlyRare,
+      town: this.town,
     });
     this.audio.playDraftCardFlip();
     const ev = { tier: this.shift.tier, deliveryNumber: this.shift.deliveries };
@@ -1878,6 +2056,7 @@ export class Game {
     if (res.ok) {
       this.audio.playShopPurchase();
       this.syncPowerFlags();
+      this.notePairs(powerId, res.stacks);
       this.events.emit('draft:pick', { powerId, stacks: res.stacks });
       this.ui.hud.showPopup(`${def.icon} ${def.name.toUpperCase()}!`, '#ffcc00');
       this.currentDraftOffer = null;
@@ -1895,6 +2074,7 @@ export class Game {
       tier: this.shift.tier,
       draftNumber: this.draftCountThisShift,
       onlyRare: this.draftOnlyRare,
+      town: this.town,
     });
     this.ui.showDraft(this.currentDraftOffer, this.powerManager, this.draftRerollsRemaining, null);
   }
@@ -1988,6 +2168,8 @@ export class Game {
       wallet: this.shift.wallet,
       condition: this.shift.condition,
       powerManager: this.powerManager,
+      town: this.town,
+      buildBests: this.storage.buildBests,
       pendingReplaceOfferId: this.pendingShopReplaceOfferId,
       pendingReplacePower: this.pendingShopReplacePower,
     });
@@ -2005,6 +2187,7 @@ export class Game {
       deliveryCount: this.shift.deliveries,
       tier: this.shift.tier,
       powerManager: this.powerManager,
+      town: this.town,
     });
     const offer = stock.offers.find((o) => o.offerId === offerId);
     if (!offer) return;
@@ -2029,6 +2212,7 @@ export class Game {
     if (res.ok) {
       this.shift.itemsBought += 1;
       this.syncPowerFlags();
+      this.notePairs(offer.power.id, this.powerManager.getStacks(offer.power.id));
       this.audio.playShopPurchase();
       this.events.emit('shop:purchase', { kind: 'power', cost: res.cost, label: res.label ?? '' });
     }
@@ -2076,6 +2260,7 @@ export class Game {
       tier: this.shift.tier,
       wallet: this.shift.wallet,
       powerManager: this.powerManager,
+      town: this.town,
     });
     if (res.ok) {
       this.audio.playDraftCardFlip();
@@ -2119,6 +2304,7 @@ export class Game {
       }
     }
 
+    this.goal = goalX === null || goalZ === null ? null : { x: goalX, z: goalZ };
     if (goalX === null || goalZ === null) {
       this.routeWaypoints = [];
       return;
@@ -2136,7 +2322,9 @@ export class Game {
   /** Where the GPS route leads from here: 0 = straight ahead, positive = to the right. Null without a route. */
   private bearingOfRoute(): number | null {
     const { currPosition: p, forwardDir: f, rightDir: r } = this.vehicle;
+    const straight = this.powerManager.has('local_knowledge') ? this.goal : null;
     const ahead =
+      straight ??
       this.routeWaypoints.find((w) => Math.hypot(w.x - p.x, w.z - p.z) > 16) ??
       this.routeWaypoints[this.routeWaypoints.length - 1];
     if (!ahead) return null;
@@ -2160,6 +2348,7 @@ export class Game {
   }
 
   private finishShift(): void {
+    const build = strongestBuild(this.powerManager.getOwnedList());
     const summary: ShiftSummary = {
       seed: this.shift.seed,
       score: this.shift.score,
@@ -2182,6 +2371,8 @@ export class Game {
         icon: o.def.icon,
         stacks: o.stacks,
       })),
+      build,
+      pairsFound: this.pairsFound,
     };
 
     const { isNewBest } = this.storage.recordShift({
@@ -2190,6 +2381,7 @@ export class Game {
       seed: summary.seed,
       timeSurvived: summary.timeSurvived,
       mapId: this.activeMapId,
+      build,
     });
 
     this.events.emit('shift:end', {
@@ -2203,7 +2395,7 @@ export class Game {
   }
 
   private maxFares(): number {
-    return this.powerManager.has('double_booking') ? 2 : 1;
+    return 1 + ['double_booking', 'folding_seat', 'party_bus'].filter((id) => this.powerManager.has(id)).length;
   }
 
   private debugSpawnPassenger(type: PassengerTypeId): void {
@@ -2365,6 +2557,7 @@ export class Game {
         {
           shift: this.shift,
           powerManager: this.powerManager,
+          sense: this.sense,
           speedMs: this.vehicle.speed,
           blinker: this.vehicle.blinker,
           blinkerLit: Math.sin(this.timeSec * 14) > 0,

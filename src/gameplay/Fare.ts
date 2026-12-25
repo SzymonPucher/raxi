@@ -1,4 +1,6 @@
 import { BALANCE } from '../core/config/balance';
+import type { PowerManager } from '../powers/PowerManager';
+import type { PowerSense } from '../powers/PowerTypes';
 import { PassengerTypeDef, TripLengthCategory } from './Passenger';
 import {
   ComputedRatings,
@@ -74,25 +76,6 @@ export function addFareStyleFraction(fare: ActiveFare, ratingFraction: number): 
   return points;
 }
 
-export function evaluateFareRatings(
-  fare: ActiveFare,
-  safetyPenaltyStatMult: number,
-  daredevilCurseActive: boolean,
-  extraStyleWeight: number
-): ComputedRatings {
-  return computeRatings({
-    routeLength: fare.routeLength,
-    parTime: fare.parTime,
-    actualTime: fare.elapsed,
-    stylePoints: fare.stylePoints,
-    safetyPenaltySum: fare.safetyPenalties,
-    safetyPenaltyStatMult,
-    passenger: fare.passenger,
-    daredevilCurseActive,
-    extraStyleWeight,
-  });
-}
-
 export interface FareRewardPreview {
   ratings: ComputedRatings;
   rewards: DeliveryRewardResult;
@@ -100,41 +83,49 @@ export interface FareRewardPreview {
   midasTriple: boolean;
 }
 
-export function evaluateFareRewards(params: {
+export interface FareRewardSituation {
   fare: ActiveFare;
   tier: number;
   deliveriesCompleted: number;
   deliveryComboMult: number;
-  safetyPenaltyStatMult: number;
-  deliveryTimeStatMult: number;
-  cashStatMult: number;
-  tipStatMult: number;
-  daredevilCurseActive: boolean;
-  extraStyleWeight: number;
-  celebrityChauffeurOwned: boolean;
-  midasMeterOwned: boolean;
+  powers: PowerManager;
+  sense: PowerSense;
+  /** Passengers who stay on board */
+  others: number;
+  /** How many other deliveries come first */
   deliveryOrderOffset?: number;
-}): FareRewardPreview {
-  const ratings = evaluateFareRatings(
-    params.fare,
-    params.safetyPenaltyStatMult,
-    params.daredevilCurseActive,
-    params.extraStyleWeight
-  );
-  const perfectDrive = isFarePerfectDrive(params.fare);
-  const nextDeliveryNum = params.deliveriesCompleted + 1 + (params.deliveryOrderOffset ?? 0);
-  const midasTriple = params.midasMeterOwned && nextDeliveryNum % 3 === 0;
+}
+
+/** What a passenger would pay and how they would rate the ride if it ended now. */
+export function evaluateFareRewards(now: FareRewardSituation): FareRewardPreview {
+  const { fare, powers } = now;
+  const { stats } = powers;
+  const perfectDrive = isFarePerfectDrive(fare);
+  const ratings = computeRatings({
+    routeLength: fare.routeLength,
+    parTime: fare.parTime,
+    actualTime: fare.elapsed,
+    stylePoints: fare.stylePoints,
+    safetyPenaltySum: fare.safetyPenalties,
+    safetyPenaltyStatMult: stats.get('safety.penaltyMult'),
+    passenger: fare.passenger,
+    safetyLoss: powers.curseBite('daredevil_license'),
+    extraStyleWeight: powers.has('daredevil_license') ? 0.3 : 0,
+    qualityBonus: perfectDrive ? 0.08 * powers.getStacks('smooth_operator') : 0,
+  });
+  const nextDeliveryNum = now.deliveriesCompleted + 1 + (now.deliveryOrderOffset ?? 0);
+  const midasTriple = powers.has('midas_meter') && nextDeliveryNum % 3 === 0;
   const rewards = computeDeliveryRewards({
-    routeLength: params.fare.routeLength,
-    tier: params.tier,
+    routeLength: fare.routeLength,
+    tier: now.tier,
     ratings,
-    passenger: params.fare.passenger,
-    comboMult: params.deliveryComboMult,
-    deliveryTimeStatMult: params.deliveryTimeStatMult,
-    cashStatMult: params.cashStatMult,
-    tipStatMult: params.tipStatMult,
+    passenger: fare.passenger,
+    comboMult: now.deliveryComboMult,
+    deliveryTimeStatMult: stats.get('timer.deliveryMult'),
+    cashStatMult: stats.get('score.cashMult') * powers.dropoffFactor(now.sense, now.others),
+    tipStatMult: stats.get('score.tipMult'),
     perfectDrive,
-    celebrityChauffeurOwned: params.celebrityChauffeurOwned,
+    celebrityChauffeurOwned: powers.has('celebrity_chauffeur'),
     midasTriple,
   });
   return { ratings, rewards, perfectDrive, midasTriple };

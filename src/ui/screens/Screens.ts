@@ -3,6 +3,7 @@ import { RestrictedAuthState } from '../../auth/RestrictedAuth';
 import { BALANCE } from '../../core/config/balance';
 import { FullscreenState } from '../../core/FullscreenManager';
 import { ShiftSummary } from '../../gameplay/Shift';
+import { BUILDS, BuildId, PAIRS } from '../../powers/builds';
 import { DraftOffer } from '../../powers/Draft';
 import { PowerManager } from '../../powers/PowerManager';
 import { PowerDef } from '../../powers/PowerTypes';
@@ -11,6 +12,7 @@ import { Shop } from '../../shop/Shop';
 import { CarCondition } from '../../gameplay/CarCondition';
 import { Wallet } from '../../gameplay/Wallet';
 import { AVAILABLE_MAPS, MapId, getMapMeta } from '../../world/MapRegistry';
+import { defaultPowerRegistry } from '../../powers/PowerRegistry';
 import { powerPicture } from '../PowerPicture';
 import { powerCardFace } from './PowerCard';
 
@@ -59,6 +61,7 @@ export interface ScreenCallbacks {
   onOpenSettings(from: 'main' | 'pause'): void;
   onOpenHowToPlay(): void;
   onOpenHighScores(): void;
+  onOpenNotebook(): void;
   onCloseSubscreen(): void;
   onToggleFullscreen(): void;
   onUpdateSettings(patch: Partial<GameSettings>): void;
@@ -81,6 +84,78 @@ function powerPill(power: { id: string; name: string; icon: string }, stacks: nu
 
 function slotButton(key: string, power: PowerDef | undefined): string {
   return `<button class="raxi-btn slot-swap">${power ? powerPicture(power) : ''}Replace ${key}: ${power?.name ?? 'Empty'}</button>`;
+}
+
+const ABILITY_KEYS = ['Q', 'E', 'F'];
+
+/** Asks which ability has to make room for a new one. `choose` gets the slot, or -1 for none. */
+function renderSlotChoice(
+  container: HTMLElement,
+  power: PowerDef,
+  powerManager: PowerManager,
+  choose: (slot: number) => void
+): HTMLElement[] {
+  const slots = powerManager.activeSlots;
+  container.innerHTML = `
+    <div class="screen-panel cards-panel narrow">
+      <h2>REPLACE AN ABILITY</h2>
+      <div class="raxi-checker"></div>
+      <p class="screen-subtitle">There is no room for <b>${power.name}</b>. Pick which ability has to go:</p>
+      <div class="slot-swap-new">${powerPicture(power)}</div>
+      <div class="btn-stack">
+        ${slots.map((slot, i) => slotButton(ABILITY_KEYS[i], slot?.def)).join('')}
+        <button class="raxi-btn danger">Cancel</button>
+      </div>
+    </div>
+  `;
+  const btns = Array.from(container.querySelectorAll<HTMLElement>('button'));
+  btns.forEach((btn, i) => (btn.onclick = () => choose(i < slots.length ? i : -1)));
+  return btns;
+}
+
+/** Best score of every build played so far, best first. */
+function buildWall(bests: Readonly<Partial<Record<BuildId, number>>>): string {
+  const rows = (Object.entries(bests) as Array<[BuildId, number]>).sort((a, b) => b[1] - a[1]);
+  if (rows.length === 0) return '';
+  const plates = rows.map(([id, score]) => {
+    const { icon, name, color } = BUILDS[id];
+    return `<div class="build-plate" style="--build:${color}"><span>${icon} ${name}</span><b>$${score.toLocaleString()}</b></div>`;
+  });
+  return `<div class="shop-section-title">BEST SHIFTS ON THE GARAGE WALL</div><div class="build-wall">${plates.join('')}</div>`;
+}
+
+/** The pairs of powers found so far, and a blank page for each one that is still out there. */
+export function renderNotebook(
+  container: HTMLElement,
+  found: readonly string[],
+  bests: Readonly<Partial<Record<BuildId, number>>>,
+  cb: ScreenCallbacks
+): HTMLElement[] {
+  const pages = PAIRS.map((pair) => {
+    if (!found.includes(pair.id)) return '<div class="notebook-page blank"><span>?</span></div>';
+    const powers = pair.powers.map((id) => defaultPowerRegistry.get(id)!);
+    return `
+      <div class="notebook-page">
+        <div class="notebook-pictures">${powers.map((p) => powerPicture(p)).join('')}</div>
+        <div class="notebook-name">${pair.name}</div>
+        <div class="notebook-powers">${powers.map((p) => p.name).join(' + ')}</div>
+        <div class="notebook-text">${pair.text}</div>
+      </div>`;
+  });
+  const count = PAIRS.filter((p) => found.includes(p.id)).length;
+  container.innerHTML = `
+    <div class="screen-panel cards-panel">
+      <h2 style="text-align:center">📓 NOTEBOOK</h2>
+      <div class="raxi-checker"></div>
+      <p class="screen-subtitle" style="text-align:center">Some powers do more together. You have found <b>${count} of ${PAIRS.length}</b> pairs.</p>
+      <div class="notebook">${pages.join('')}</div>
+      ${buildWall(bests)}
+      <div class="btn-row"><button class="raxi-btn primary">BACK</button></div>
+    </div>
+  `;
+  const btns = Array.from(container.querySelectorAll<HTMLElement>('button'));
+  btns[0].onclick = () => cb.onCloseSubscreen();
+  return btns;
 }
 
 const DEFAULT_FULLSCREEN_STATE: FullscreenState = {
@@ -160,6 +235,7 @@ export function renderMainMenu(
         <button class="raxi-btn primary" data-act="new">🚖 NEW SHIFT</button>
         <button type="button" class="raxi-btn btn-home-fullscreen${fs.isFullscreen ? ' active-fs' : ''}${hideHomeFs ? ' hidden' : ''}" id="btn-home-fullscreen" data-act="fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}">${fs.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ ENABLE FULLSCREEN'}</button>
         <button class="raxi-btn" data-act="how">📖 HOW TO PLAY</button>
+        <button class="raxi-btn" data-act="notebook">📓 NOTEBOOK</button>
         <button class="raxi-btn" data-act="scores">🏆 HIGH SCORES</button>
         <button class="raxi-btn" data-act="settings">⚙️ SETTINGS</button>
       </div>
@@ -179,13 +255,15 @@ export function renderMainMenu(
   const howBtn = container.querySelector<HTMLElement>('[data-act="how"]')!;
   const scoresBtn = container.querySelector<HTMLElement>('[data-act="scores"]')!;
   const settingsBtn = container.querySelector<HTMLElement>('[data-act="settings"]')!;
+  const notebookBtn = container.querySelector<HTMLElement>('[data-act="notebook"]')!;
+  notebookBtn.onclick = () => cb.onOpenNotebook();
   newBtn.onclick = () => cb.onNewShift();
   fsBtn.onclick = () => cb.onToggleFullscreen();
   howBtn.onclick = () => cb.onOpenHowToPlay();
   scoresBtn.onclick = () => cb.onOpenHighScores();
   settingsBtn.onclick = () => cb.onOpenSettings('main');
 
-  return [...mapCards, newBtn, ...(hideHomeFs ? [] : [fsBtn]), howBtn, scoresBtn, settingsBtn];
+  return [...mapCards, newBtn, ...(hideHomeFs ? [] : [fsBtn]), howBtn, notebookBtn, scoresBtn, settingsBtn];
 }
 
 export function renderPauseMenu(
@@ -229,7 +307,8 @@ export function renderHowToPlay(container: HTMLElement, cb: ScreenCallbacks): HT
         <div>
           <h3 style="color:var(--taxi-yellow);margin:0 0 6px">🚖 THE SHIFT</h3>
           <p>You start with <b>90 seconds</b>. Stop inside a colored ring (🟢 Short, 🟡 Medium, 🔴 Long) to pick up a passenger, then race to the glowing green beam!</p>
-          <p>Every <b>3 deliveries</b> triggers a <b>Power Draft</b> (pick 1 of 3 roguelike powers). When the shift timer hits 0, your run ends.</p>
+          <p>After rides 1, 3, 5, 7 and 9, and then after every third one, you pick 1 of 3 cards in a <b>Power Draft</b>. Some powers do much more together, so look at the coloured words. When the shift timer hits 0, your run ends.</p>
+          <p>Arrive with more than <b>3:00</b> on the clock and the rest is paid out in cash. A bend taken fast, close to the limit of the tires, earns extra style.</p>
           <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">👵 PASSENGER TYPES</h3>
           <p>Each passenger values Speed, Style, and Safety differently! <b>Grandma</b> cares most about safety — avoid collisions for a clean trip, bonus time &amp; extra tips!</p>
           <p>Watch out for <b>pedestrians</b>: running someone over costs 3% car condition and is a big safety hit. A garage repair also washes off the blood.</p>
@@ -241,7 +320,7 @@ export function renderHowToPlay(container: HTMLElement, cb: ScreenCallbacks): HT
           <table class="raxi-table">
             <tr><td><b>W/S/A/D</b> · <b>RT/LT + LS</b></td><td>Drive &amp; Steer</td></tr>
             <tr><td><b>Space</b> · <b>A</b></td><td>Drift Mode (tight corner slide!)</td></tr>
-            <tr><td><b>Q / E / Shift</b> · <b>X / Y / B</b></td><td>Power 1 / Power 2 / Nitro (LB/RB also Powers)</td></tr>
+            <tr><td><b>Q / E / F / Shift</b> · <b>X / Y / RB / B</b></td><td>Power 1 / 2 / 3 / Nitro (LB is also Power 1)</td></tr>
             <tr><td><b>Z / X</b> · <b>D-Pad ←/→</b></td><td>Left / Right Blinker</td></tr>
             <tr><td><b>H / C</b> · <b>L3 / R3</b></td><td>Horn / Look Back (<b>RS</b> Orbit Cam)</td></tr>
             <tr><td><kbd>T</kbd> · <b>D-Pad ↓</b></td><td>180° Turn (&lt;10 km/h)</td></tr>
@@ -547,26 +626,9 @@ export function renderDraftScreen(
   cb: ScreenCallbacks
 ): HTMLElement[] {
   if (pendingReplacePower) {
-    const slot0 = powerManager.activeSlots[0];
-    const slot1 = powerManager.activeSlots[1];
-    container.innerHTML = `
-      <div class="screen-panel cards-panel narrow">
-        <h2>REPLACE ACTIVE SLOT</h2>
-        <div class="raxi-checker"></div>
-        <p class="screen-subtitle">Both active slots are full! Pick which ability to replace with <b>${pendingReplacePower.name}</b>:</p>
-        <div class="slot-swap-new">${powerPicture(pendingReplacePower)}</div>
-        <div class="btn-stack">
-          ${slotButton('Q', slot0?.def)}
-          ${slotButton('E', slot1?.def)}
-          <button class="raxi-btn danger">Cancel</button>
-        </div>
-      </div>
-    `;
-    const btns = Array.from(container.querySelectorAll<HTMLElement>('button'));
-    btns[0].onclick = () => cb.onPickDraftPower(pendingReplacePower.id, 0);
-    btns[1].onclick = () => cb.onPickDraftPower(pendingReplacePower.id, 1);
-    btns[2].onclick = () => cb.onPickDraftPower('', -1);
-    return btns;
+    return renderSlotChoice(container, pendingReplacePower, powerManager, (slot) =>
+      cb.onPickDraftPower(slot < 0 ? '' : pendingReplacePower.id, slot)
+    );
   }
 
   const allCards: PowerDef[] = [...offer.cards];
@@ -620,6 +682,8 @@ export function renderShopScreen(
     wallet: Wallet;
     condition: CarCondition;
     powerManager: PowerManager;
+    town: readonly BuildId[];
+    buildBests: Readonly<Partial<Record<BuildId, number>>>;
     pendingReplaceOfferId: string | null;
     pendingReplacePower: PowerDef | null;
   },
@@ -628,26 +692,10 @@ export function renderShopScreen(
   const { shop, wallet, condition, powerManager } = params;
 
   if (params.pendingReplaceOfferId && params.pendingReplacePower) {
-    const slot0 = powerManager.activeSlots[0];
-    const slot1 = powerManager.activeSlots[1];
-    container.innerHTML = `
-      <div class="screen-panel cards-panel narrow">
-        <h2>REPLACE ACTIVE SLOT</h2>
-        <div class="raxi-checker"></div>
-        <p class="screen-subtitle">Replace which slot with <b>${params.pendingReplacePower.name}</b>?</p>
-        <div class="slot-swap-new">${powerPicture(params.pendingReplacePower)}</div>
-        <div class="btn-stack">
-          ${slotButton('Q', slot0?.def)}
-          ${slotButton('E', slot1?.def)}
-          <button class="raxi-btn danger">Cancel</button>
-        </div>
-      </div>
-    `;
-    const btns = Array.from(container.querySelectorAll<HTMLElement>('button'));
-    btns[0].onclick = () => cb.onBuyShopOffer(params.pendingReplaceOfferId!, 0);
-    btns[1].onclick = () => cb.onBuyShopOffer(params.pendingReplaceOfferId!, 1);
-    btns[2].onclick = () => cb.onBuyShopOffer('', -1);
-    return btns;
+    const offerId = params.pendingReplaceOfferId;
+    return renderSlotChoice(container, params.pendingReplacePower, powerManager, (slot) =>
+      cb.onBuyShopOffer(slot < 0 ? '' : offerId, slot)
+    );
   }
 
   const stock = shop.getStock({
@@ -655,6 +703,7 @@ export function renderShopScreen(
     deliveryCount: params.deliveryCount,
     tier: params.tier,
     powerManager,
+    town: params.town,
   });
 
   const rep25Cost = shop.getRepairCost(condition, 25, powerManager);
@@ -719,6 +768,7 @@ export function renderShopScreen(
       </div>
 
       ${ownedHtml ? `<div class="shop-section-title">ON YOUR TAXI</div><div class="power-pills">${ownedHtml}</div>` : ''}
+      ${buildWall(params.buildBests)}
 
       <div class="btn-row">
         <button class="raxi-btn" id="shop-leave">🚗 LEAVE GARAGE (STAY IN BREAK)</button>
@@ -768,6 +818,11 @@ export function renderShiftOver(
     summary.powersTaken.map((p) => powerPill(p, p.stacks)).join('') ||
     '<span style="color:var(--text-muted)">None</span>';
 
+  const build = summary.build && BUILDS[summary.build];
+  const pairsHtml = summary.pairsFound
+    .map((p) => `<div class="build-plate" style="--build:var(--taxi-yellow)"><span>📓 ${p.name}</span><small>${p.text}</small></div>`)
+    .join('');
+
   const top5 = highScores
     .slice(0, 5)
     .map((h, i) => {
@@ -784,6 +839,7 @@ export function renderShiftOver(
         ${isNewBest ? '<div style="color:#00e676;font-weight:900;font-size:16px;margin-top:4px">🏆 NEW HIGH SCORE!</div>' : ''}
         <div style="margin-top:6px"><span class="map-pill">${getMapIcon(activeMapId)} ${activeMeta.name}</span></div>
         <div style="font-family:var(--font-display);font-size:56px;color:#fff;margin:6px 0">$${summary.score.toLocaleString()}</div>
+        ${build ? `<div class="shift-build" style="--build:${build.color}">${build.icon} A ${build.name.toUpperCase()} SHIFT</div>` : ''}
         <div style="font-size:12px;color:var(--text-muted)">Run Seed: <code>${summary.seed}</code> • Time Survived: ${Math.round(summary.timeSurvived)}s</div>
       </div>
       <div class="raxi-checker"></div>
@@ -799,6 +855,7 @@ export function renderShiftOver(
         <div class="stat-box"><div class="stat-box-val">${summary.pedestriansHit} / ${summary.ruleViolations}</div><div class="stat-box-label">Run Over / Rule Hits</div></div>
       </div>
 
+      ${pairsHtml ? `<div class="shop-section-title">NEW IN YOUR NOTEBOOK</div><div class="build-wall">${pairsHtml}</div>` : ''}
       <div class="shop-section-title">POWERS TAKEN</div>
       <div class="power-pills">${powersHtml}</div>
 

@@ -7,11 +7,12 @@ export function clamp(v: number, min: number, max: number): number {
 }
 
 export function computeTier(totalDeliveries: number): number {
-  return Math.floor(Math.max(0, totalDeliveries) / BALANCE.deliveriesPerDraft);
+  return Math.floor(Math.max(0, totalDeliveries) / BALANCE.deliveriesPerTier);
 }
 
 export function computeDecay(tier: number): number {
-  return Math.pow(BALANCE.decayBase, Math.max(0, tier));
+  const late = Math.max(0, tier - BALANCE.decayLateTier);
+  return BALANCE.decayBase ** (Math.max(0, tier) - late) * BALANCE.decayLateBase ** late;
 }
 
 export function computeVPar(tier: number): number {
@@ -20,7 +21,7 @@ export function computeVPar(tier: number): number {
 
 export function computeParTime(routeLength: number, tier: number, parMult = 1.0): number {
   const vPar = computeVPar(tier);
-  return (BALANCE.parTimeOffset + routeLength / vPar) * parMult;
+  return (BALANCE.parTimeOffset + routeLength / vPar) * parMult * BALANCE.rideTimeMult;
 }
 
 export function computePickupBonus(
@@ -33,6 +34,7 @@ export function computePickupBonus(
   return (
     (BALANCE.pickupBonusBase + BALANCE.pickupBonusPerMeter * routeLength) *
     decay *
+    BALANCE.rideTimeMult *
     pickupStatMult *
     passengerPickupMult
   );
@@ -46,8 +48,11 @@ export interface RatingInputs {
   safetyPenaltySum: number;
   safetyPenaltyStatMult: number;
   passenger: PassengerTypeDef;
-  daredevilCurseActive?: boolean;
   extraStyleWeight?: number;
+  /** Added to the quality of the ride, on a scale of 0 to 1 */
+  qualityBonus?: number;
+  /** Share of the Daredevil License's curse: 1 takes all of the safety rating */
+  safetyLoss?: number;
 }
 
 export interface ComputedRatings {
@@ -56,6 +61,8 @@ export interface ComputedRatings {
   safetyRating: number;
   quality: number;
   grade: Grade;
+  /** What style beyond 100% adds to the cash, as a share of it */
+  styleTip: number;
 }
 
 export function computeStyleTarget(routeLength: number): number {
@@ -80,10 +87,11 @@ export function computeSpeedStyleFractionPerSec(speedMs: number): number {
 export function computeRatings(inp: RatingInputs): ComputedRatings {
   const speedRating = clamp((1.5 * inp.parTime - inp.actualTime) / Math.max(1, inp.parTime), 0, 1);
   const styleTarget = computeStyleTarget(inp.routeLength);
-  const styleRating = clamp(inp.stylePoints / styleTarget, 0, 1);
-  const safetyRating = inp.daredevilCurseActive
-    ? 0
-    : clamp(1 - inp.safetyPenaltySum * inp.safetyPenaltyStatMult, 0, 1);
+  const style = inp.stylePoints / styleTarget;
+  const styleRating = clamp(style, 0, 1);
+  const styleTip = clamp((style - 1) * BALANCE.styleTipPerExtra, 0, BALANCE.styleTipMax);
+  const safetyRating =
+    clamp(1 - inp.safetyPenaltySum * inp.safetyPenaltyStatMult, 0, 1) * (1 - (inp.safetyLoss ?? 0));
 
   let wSpeed = inp.passenger.weights.speed;
   let wStyle = inp.passenger.weights.style + (inp.extraStyleWeight ?? 0);
@@ -95,10 +103,10 @@ export function computeRatings(inp: RatingInputs): ComputedRatings {
     wSafety /= wSum;
   }
 
-  const quality = clamp(wSpeed * speedRating + wStyle * styleRating + wSafety * safetyRating, 0, 1);
+  const quality = clamp(wSpeed * speedRating + wStyle * styleRating + wSafety * safetyRating + (inp.qualityBonus ?? 0), 0, 1);
   const grade = gradeFromQuality(quality);
 
-  return { speedRating, styleRating, safetyRating, quality, grade };
+  return { speedRating, styleRating, safetyRating, quality, grade, styleTip };
 }
 
 export function gradeFromQuality(q: number): Grade {
@@ -137,6 +145,7 @@ export function computeDeliveryRewards(inp: DeliveryRewardInput): DeliveryReward
   // §8.2a & §9.3: Grandma uses safetyRating as timeQ instead of Q
   const timeQ = isGrandma ? inp.ratings.safetyRating : inp.ratings.quality;
   let deliveryTimeBonus =
+    BALANCE.rideTimeMult *
     BALANCE.deliveryBonusPerMeter *
     inp.routeLength *
     (BALANCE.deliveryBonusMinFactor + BALANCE.deliveryBonusQualityFactor * timeQ) *
@@ -161,7 +170,7 @@ export function computeDeliveryRewards(inp: DeliveryRewardInput): DeliveryReward
     typeMult = 4.0; // Celebrity Chauffeur (#28)
   }
 
-  let cash = (baseFare + tip) * inp.comboMult * typeMult * inp.cashStatMult;
+  let cash = (baseFare + tip) * inp.comboMult * typeMult * inp.cashStatMult * (1 + inp.ratings.styleTip);
 
   if (inp.midasTriple) {
     cash *= 3;

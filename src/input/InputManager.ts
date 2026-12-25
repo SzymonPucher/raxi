@@ -38,6 +38,7 @@ export class InputManager {
         partial.boost ||
         partial.ability1 ||
         partial.ability2 ||
+        partial.ability3 ||
         partial.horn ||
         partial.indicatorLeft ||
         partial.indicatorRight ||
@@ -85,6 +86,7 @@ export class InputManager {
       merged.boost = merged.boost || Boolean(partial.boost);
       merged.ability1 = merged.ability1 || Boolean(partial.ability1);
       merged.ability2 = merged.ability2 || Boolean(partial.ability2);
+      merged.ability3 = merged.ability3 || Boolean(partial.ability3);
       merged.horn = merged.horn || Boolean(partial.horn);
       merged.indicatorLeft = merged.indicatorLeft || Boolean(partial.indicatorLeft);
       merged.indicatorRight = merged.indicatorRight || Boolean(partial.indicatorRight);

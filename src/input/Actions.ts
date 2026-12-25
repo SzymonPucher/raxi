@@ -6,6 +6,7 @@ export interface InputState {
   boost: boolean;
   ability1: boolean;
   ability2: boolean;
+  ability3: boolean;
   horn: boolean;
   indicatorLeft: boolean; // edge-triggered
   indicatorRight: boolean; // edge-triggered
@@ -40,6 +41,7 @@ export function createEmptyInputState(): InputState {
     boost: false,
     ability1: false,
     ability2: false,
+    ability3: false,
     horn: false,
     indicatorLeft: false,
     indicatorRight: false,

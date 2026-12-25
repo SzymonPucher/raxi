@@ -72,6 +72,39 @@ export const POWER_SOUNDS: Record<PowerSound, (tools: SoundTools) => void> = {
     });
     for (let i = 0; i < 14; i++) tone(2000 + Math.random() * 1600, 2600, 0.05, 'triangle', 0.07, 0.6 + i * 0.05);
   },
+  camera: ({ tone, noise }) => {
+    noise(0.03, 4200, 0.2, 'highpass');
+    noise(0.05, 2400, 0.16, 'bandpass', 0.07, 2);
+    tone(2600, 7200, 0.5, 'sine', 0.03, 0.12);
+  },
+  clank: ({ tone, noise }) => {
+    noise(0.04, 1800, 0.22, 'bandpass', 0, 3);
+    tone(523, 518, 0.32, 'triangle', 0.13);
+    tone(523 * 2.76, 523 * 2.74, 0.2, 'sine', 0.07);
+    tone(523 * 5.4, 523 * 5.3, 0.09, 'sine', 0.04);
+  },
+  swish: ({ noise }) => {
+    noise(0.22, 1500, 0.2, 'bandpass', 0, 1.5);
+    noise(0.16, 3600, 0.12, 'bandpass', 0.06, 2);
+  },
+  sizzle: ({ noise, tone }) => {
+    noise(0.9, 5200, 0.13, 'highpass');
+    for (let i = 0; i < 9; i++) noise(0.03, 2600 + Math.random() * 2600, 0.16, 'bandpass', Math.random() * 0.8, 6);
+    tone(90, 220, 0.5, 'sawtooth', 0.07);
+  },
+  boing: ({ tone }) => {
+    for (let i = 0; i < 4; i++) tone(170 + i * 34, 330 + i * 44, 0.1, 'triangle', 0.2 - i * 0.04, i * 0.09);
+  },
+  meow: ({ tone }) => {
+    tone(520, 880, 0.16, 'sawtooth', 0.08);
+    tone(880, 470, 0.34, 'sawtooth', 0.08, 0.15);
+    tone(1040, 1760, 0.16, 'sine', 0.05);
+    tone(1760, 940, 0.34, 'sine', 0.05, 0.15);
+  },
+  page: ({ noise, tone }) => {
+    noise(0.2, 2800, 0.16, 'bandpass', 0, 1);
+    [0, 4, 7, 12].forEach((step, i) => tone(659 * SEMITONE ** step, 659 * SEMITONE ** step, 0.3, 'triangle', 0.12, 0.14 + i * 0.09));
+  },
   zap: ({ tone, noise }) => {
     noise(0.22, 3800, 0.26, 'highpass');
     noise(0.12, 900, 0.3);

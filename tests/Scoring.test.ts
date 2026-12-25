@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/core/config/balance';
-import { addFareStyleFraction, createActiveFare, evaluateFareRatings, evaluateFareRewards } from '../src/gameplay/Fare';
+import { type ActiveFare, addFareStyleFraction, createActiveFare, evaluateFareRewards } from '../src/gameplay/Fare';
 import { PASSENGER_TYPES } from '../src/gameplay/Passenger';
 import {
+  computeDecay,
   computeDeliveryRewards,
   computeParTime,
   computePickupBonus,
@@ -10,15 +11,19 @@ import {
   computeSpeedStyleFractionPerSec,
   gradeFromQuality,
 } from '../src/gameplay/Scoring';
+import { PowerManager } from '../src/powers/PowerManager';
+import { IDLE_SENSE } from '../src/powers/PowerTypes';
+import { StatSystem } from '../src/powers/StatSystem';
 
 describe('Scoring formulas (§9)', () => {
   it('matches pickup bonus and par time formulas', () => {
-    // 600m at tier 0 => 4 + 0.02 * 600 = 16s
-    expect(computePickupBonus(600, 0)).toBeCloseTo(16, 4);
-    // tier 1 => * 0.95
-    expect(computePickupBonus(600, 1)).toBeCloseTo(15.2, 4);
-    // parTime at tier 0: 5 + 600 / 15 = 45s
-    expect(computeParTime(600, 0)).toBeCloseTo(45, 4);
+    // 600m at tier 0 => (4 + 0.02 * 600) * 1.04 = 16.64s
+    expect(computePickupBonus(600, 0)).toBeCloseTo(16.64, 4);
+    // tier 1 => a little less
+    expect(computeDecay(1)).toBeLessThan(1);
+    expect(computePickupBonus(600, 1)).toBeCloseTo(16.64 * computeDecay(1), 4);
+    // parTime at tier 0: (5 + 600 / 15) * 1.04 = 46.8s
+    expect(computeParTime(600, 0)).toBeCloseTo(46.8, 4);
   });
 
   it('computes grades from quality thresholds accurately', () => {
@@ -91,7 +96,7 @@ describe('Scoring formulas (§9)', () => {
       safetyPenaltySum: 0,
       safetyPenaltyStatMult: 1,
       passenger: regular,
-      daredevilCurseActive: true,
+      safetyLoss: 1,
       extraStyleWeight: 0.3,
     });
     expect(ratings.safetyRating).toBe(0);
@@ -144,20 +149,16 @@ describe('Scoring formulas (§9)', () => {
       patienceStatMult: 1,
     });
 
+    const powers = new PowerManager(new StatSystem());
     const evalCash = () =>
       evaluateFareRewards({
         fare,
         tier: 0,
         deliveriesCompleted: 0,
         deliveryComboMult: 1,
-        safetyPenaltyStatMult: 1,
-        deliveryTimeStatMult: 1,
-        cashStatMult: 1,
-        tipStatMult: 1,
-        daredevilCurseActive: false,
-        extraStyleWeight: 0,
-        celebrityChauffeurOwned: false,
-        midasMeterOwned: false,
+        powers,
+        sense: IDLE_SENSE,
+        others: 0,
       }).rewards.cash;
 
     const initialCash = evalCash();
@@ -188,6 +189,10 @@ describe('Scoring formulas (§9)', () => {
     // At 216 km/h (60 m/s): (0.25 * (216 - 100) + 1) = 30% per 5s
     expect(computeSpeedStyleFractionPerSec(216 / 3.6) * 5).toBeCloseTo(0.3, 6);
 
+    const powers = new PowerManager(new StatSystem());
+    const styleOf = (fare: ActiveFare) =>
+      evaluateFareRewards({ fare, tier: 0, deliveriesCompleted: 0, deliveryComboMult: 1, powers, sense: IDLE_SENSE, others: 0 }).ratings.styleRating;
+
     // Verify fare styleRating increases consistently across route lengths
     for (const routeLength of [250, 600, 1500]) {
       const fare = createActiveFare({
@@ -205,19 +210,19 @@ describe('Scoring formulas (§9)', () => {
 
       // Near miss => +5%
       addFareStyleFraction(fare, BALANCE.styleNearMissRatingBonus);
-      expect(evaluateFareRatings(fare, 1, false, 0).styleRating).toBeCloseTo(0.05, 5);
+      expect(styleOf(fare)).toBeCloseTo(0.05, 5);
 
       // 5s at 90 km/h => +0%
       addFareStyleFraction(fare, computeSpeedStyleFractionPerSec(90 / 3.6) * 5);
-      expect(evaluateFareRatings(fare, 1, false, 0).styleRating).toBeCloseTo(0.05, 5);
+      expect(styleOf(fare)).toBeCloseTo(0.05, 5);
 
       // 5s at 100 km/h => +1% (total 6%)
       addFareStyleFraction(fare, computeSpeedStyleFractionPerSec(100 / 3.6) * 5);
-      expect(evaluateFareRatings(fare, 1, false, 0).styleRating).toBeCloseTo(0.06, 5);
+      expect(styleOf(fare)).toBeCloseTo(0.06, 5);
 
       // 5s at 216 km/h => +30% (total 36%)
       addFareStyleFraction(fare, computeSpeedStyleFractionPerSec(60) * 5);
-      expect(evaluateFareRatings(fare, 1, false, 0).styleRating).toBeCloseTo(0.36, 5);
+      expect(styleOf(fare)).toBeCloseTo(0.36, 5);
     }
   });
 });

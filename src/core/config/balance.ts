@@ -5,11 +5,18 @@ export const BALANCE = {
   shiftEndingSeconds: 2,
   breakExitCountdown: 1,
   minTimeForBreak: 5,
-  deliveriesPerDraft: 3,
+  deliveriesPerTier: 3,
+  wreckCash: 1, // dollars for every car wrecked
+  payOutTimeAbove: 180, // seconds on the clock; at a drop-off the rest turns into money
+  payOutPerSecond: 1, // dollars
   lowTimeWarningSeconds: 10,
 
   // Timer & scoring formulas (§9)
-  decayBase: 0.95,
+  decayBase: 0.95, // time bonuses shrink to this share with every tier
+  decayLateBase: 0.9, // and faster from the tier after this one on
+  decayLateTier: 4,
+  rideTimeMult: 1.04, // par time and ride bonuses, for the extra seconds the slower take-off costs at every stop
+  powerTimeCap: 30, // seconds; one power gives no more between two drop-offs
   pickupBonusBase: 4,
   pickupBonusPerMeter: 0.02,
   deliveryBonusPerMeter: 0.025,
@@ -35,7 +42,9 @@ export const BALANCE = {
   // Delivery combo
   deliveryComboWindow: 8, // seconds
   deliveryComboStep: 0.25,
-  deliveryComboMax: 3.0,
+  deliveryComboMax: 2.0,
+  deliveryComboMaxChained: 3.0, // Chain Reaction
+  deliveryComboWindowChained: 15,
 
   // Pickup & drop-off (§8.3)
   pickupRadius: 6,
@@ -84,6 +93,12 @@ export const BALANCE = {
   styleSpeedBasePctPer5s: 1, // +1% per 5s at 100 km/h
   styleSpeedSlopePerKmh: 0.25, // +0.25% per 5s per km/h above 100
   styleSpeedIntervalSec: 5,
+  styleTipPerExtra: 0.15, // cash per full rating of style beyond 100%
+  styleTipMax: 0.75,
+  cornerMinKmh: 120, // a bend at this speed or more is an event of its own
+  cornerMinAccel: 12, // m/s² sideways; the tires hold about 19
+  cornerMinSeconds: 0.6,
+  cornerStyleRating: 0.08,
   styleTwoWheelsPoints: 40,
   styleBigJumpPoints: 50,
   styleSpin360Points: 80,
@@ -174,6 +189,8 @@ export const BALANCE = {
   // Draft (§10.2)
   draftBaseChoices: 3,
   draftBaseRerolls: 1,
+  draftEarlyRides: [1, 3, 5, 7, 9], // then after every third ride
+  draftLaterEvery: 3,
   draftSkipTimeBonus: 10,
   draftRarityBase: {
     common: 60,
@@ -182,11 +199,11 @@ export const BALANCE = {
     legendary: 2,
   },
   draftTierRarityShift: 3, // +3% from common toward higher rarities per tier
-  draftSynergyWeightMult: 1.5,
-  draftStackWeightMult: 2,
+  draftOwnedBuildMax: 3, // every card owned of a build adds 1 to the weight of its others, up to this many
+  draftLegendaryFrom: 4, // cards of the main build that make its legendary more likely
+  draftLegendaryMult: 4,
   draftCurseMinTier: 2,
   draftCurseChance: 0.45,
-  maxActiveSlots: 2,
 
   // Shop (§8.7)
   shopPowerOffersCount: 3,
@@ -197,6 +214,7 @@ export const BALANCE = {
     legendary: 550,
     cursed: 350,
   },
+  shopPurchaseGrowth: 1.25, // every power bought makes the next one dearer
   shopPriceVariance: 0.15,
   shopPriceTierSlope: 0.05,
   shopBlackMarketChance: 0.4,
