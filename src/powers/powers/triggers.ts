@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { BALANCE } from '../../core/config/balance';
 import { PowerDef } from '../PowerTypes';
 
@@ -67,7 +68,7 @@ export const TRIGGER_POWERS: PowerDef[] = [
     hooks: {
       'style:nearMiss': (ctx) => {
         ctx.addCappedTime('rush_hour_hero', 0.3 + 0.1 * ctx.counter('nerve'), 'Near Miss');
-        ctx.addStyleRating(BALANCE.styleNearMissRatingBonus, 'RUSH HERO');
+        ctx.addStyleRating(BALANCE.styleNearMissRatingBonus, t('RUSH HERO'));
       },
     },
   },
@@ -86,7 +87,7 @@ export const TRIGGER_POWERS: PowerDef[] = [
         const saved = ev.parTime - ev.actualTime;
         if (saved > 0.5) {
           const bonus = ctx.addTime(saved * 0.5, 'Time Bank');
-          ctx.showPopup(`TIME BANK +${bonus.toFixed(1)}s`, '#00e5ff');
+          ctx.showPopup(t('TIME BANK +{bonus}s', { bonus: bonus.toFixed(1) }), '#00e5ff');
         }
       },
     },
@@ -116,7 +117,7 @@ export const TRIGGER_POWERS: PowerDef[] = [
     hooks: {
       'style:jumpLand': (ctx) => {
         ctx.activateStuntBoost();
-        ctx.showPopup('STUNT SHOW ×1.5!', '#ffea00');
+        ctx.showPopup(t('STUNT SHOW ×1.5!'), '#ffea00');
       },
     },
   },

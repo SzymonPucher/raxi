@@ -1,3 +1,4 @@
+import { msg, setLanguage, t } from '../i18n';
 import * as THREE from 'three';
 import { AudioManager } from '../audio/AudioManager';
 import { RestrictedAuthManager } from '../auth/RestrictedAuth';
@@ -31,6 +32,7 @@ import {
   computeSpeedStyleFractionPerSec,
   computeStyleTarget,
 } from '../gameplay/Scoring';
+import { DifficultyEventKind } from '../gameplay/Difficulty';
 import { Shift, ShiftSummary } from '../gameplay/Shift';
 import { InputManager } from '../input/InputManager';
 import { CollisionContactEvent, PhysicsWorld } from '../physics/PhysicsWorld';
@@ -103,6 +105,11 @@ const PARTY_RADIUS = 60;
 const BORROWED_TIME = { above: 45, perSecond: 3 };
 /** Time Is Money: dollars per second, how much dearer every ten seconds bought make it, and the smallest wallet it takes */
 const TIME_SHOP = { price: 4, growth: 1.25, seconds: 5, minWallet: 25 };
+const EVENT_STARTS: Record<DifficultyEventKind, string> = {
+  rushHour: msg('EVENT: RUSH HOUR!'),
+  rain: msg('EVENT: RAIN!'),
+  roadWorks: msg('EVENT: ROAD WORKS!'),
+};
 const DEFAULT_FOG_COLOR = 0x9bd4f8;
 const DEFAULT_SKY_LIGHT: SkyLight = { sky: 0xd9f2ff, ground: 0x5c6b4d, strength: 0.85 };
 
@@ -192,7 +199,7 @@ export class Game {
   private pendingShopReplacePower: PowerDef | null = null;
   private garageStopTimer = 0;
   private garageCooldown = 0;
-  private settingsReturnTo: 'main' | 'pause' = 'main';
+  private subscreenReturnTo: 'main' | 'pause' = 'main';
 
   // Route caching (§8.4: recompute every 0.5s for GPS minimap)
   private routeWaypoints: Array<{ x: number; y: number; z: number }> = [];
@@ -247,6 +254,11 @@ export class Game {
         if (this.loadingMapId) return;
         this.audio.unlock();
         this.audio.playClick();
+        if (this.storage.offerHowTo) {
+          this.storage.markHowToOffered();
+          this.ui.showHowToOffer();
+          return;
+        }
         this.startNewShift();
       },
       onSelectMap: (mapId) => {
@@ -266,11 +278,13 @@ export class Game {
       },
       onOpenSettings: (from) => {
         this.audio.playClick();
-        this.settingsReturnTo = from;
+        this.subscreenReturnTo = from;
         this.ui.showSettings(this.storage.settings, this.restrictedAuth.getState());
       },
-      onOpenHowToPlay: () => {
+      onOpenHowToPlay: (from) => {
         this.audio.playClick();
+        this.subscreenReturnTo = from;
+        this.storage.markHowToOffered();
         this.ui.showHowToPlay();
       },
       onOpenHighScores: () => {
@@ -283,7 +297,7 @@ export class Game {
       },
       onCloseSubscreen: () => {
         this.audio.playClick();
-        if (this.state === 'Paused' && this.settingsReturnTo === 'pause') {
+        if (this.state === 'Paused' && this.subscreenReturnTo === 'pause') {
           this.ui.showPause();
         } else {
           this.ui.showMainMenu(this.storage.stats, this.activeMapId);
@@ -292,6 +306,14 @@ export class Game {
       onToggleFullscreen: () => {
         this.audio.unlock();
         this.fullscreen.toggle();
+      },
+      onSetLanguage: (language) => {
+        this.audio.playClick();
+        this.storage.updateSettings({ language });
+        setLanguage(language);
+        this.ui.hud.refreshLanguage();
+        this.input.touch.refreshLanguage();
+        this.ui.showMainMenu(this.storage.stats, this.activeMapId, undefined, language);
       },
       onUpdateSettings: (patch) => {
         this.applySettings(patch);
@@ -818,7 +840,7 @@ export class Game {
       },
       addStyle: (pts, label) => {
         const mult = this.stats.get('style.mult') * this.shift.difficulty.rainStyleMultiplier;
-        const award = this.shift.style.addEvent('power', pts, mult, label ?? 'BONUS');
+        const award = this.shift.style.addEvent('power', pts, mult, label ?? t('BONUS'));
         for (const f of this.shift.activeFares) f.stylePoints += award.points;
         this.ui.hud.showPopup(award.label, '#00e5ff');
       },
@@ -1048,9 +1070,9 @@ export class Game {
       if (this.stateTimer <= 0) {
         this.vehicle.drift.reset();
         this.audio.playPickupChime();
-        this.ui.hud.showPopup('GO!!', '#00e676', true);
+        this.ui.hud.showPopup(t('GO!!'), '#00e676', true);
         if (!this.shift.firstPickupMade) {
-          this.ui.hud.showPopup('Pick up a passenger to start the clock', '#00e5ff');
+          this.ui.hud.showPopup(t('Pick up a passenger to start the clock'), '#00e5ff');
         }
         this.setState('Driving');
       }
@@ -1067,7 +1089,7 @@ export class Game {
       if (this.shift.breakMode.tickExit(dt)) {
         this.shift.timer.setFrozen(!this.shift.firstPickupMade);
         this.audio.playPickupChime();
-        this.ui.hud.showPopup('BACK TO WORK!', '#00e676', true);
+        this.ui.hud.showPopup(t('BACK TO WORK!'), '#00e676', true);
         this.events.emit('break:end', {});
         this.setState('Driving');
       }
@@ -1184,7 +1206,7 @@ export class Game {
           this.ui.hud.showTimeFloat(-BALANCE.resetTimePenalty);
         }
         this.applyCarDamage(BALANCE.damageFlipReset, 'flip');
-        this.ui.hud.showPopup('CAR RESET!', '#ff9100');
+        this.ui.hud.showPopup(t('CAR RESET!'), '#ff9100');
       }
     }
 
@@ -1269,7 +1291,7 @@ export class Game {
             this.events.emit('style:propSmash', { x, y, z });
             this.powerManager.dispatch('style:propSmash', { x, y, z }, powerCtx);
             const mult = this.stats.get('style.mult') * this.shift.difficulty.rainStyleMultiplier;
-            const award = this.shift.style.addEvent('prop', BALANCE.styleBreakPropPoints, mult, 'SMASH');
+            const award = this.shift.style.addEvent('prop', BALANCE.styleBreakPropPoints, mult, t('SMASH'));
             for (const f of this.shift.activeFares) f.stylePoints += award.points;
             this.ui.hud.showPopup(award.label, '#ffd600');
             this.maybePlaySpecialAccident();
@@ -1378,7 +1400,7 @@ export class Game {
         if (!inBreak) {
           this.grantTime(hit.bonusTimeSeconds, 'OneWheel Bonus');
           this.audio.playPickupChime();
-          this.ui.hud.showPopup(`🛞 ONEWHEEL BONUS! +${hit.bonusTimeSeconds}s!`, '#00e676', true);
+          this.ui.hud.showPopup(t('🛞 ONEWHEEL BONUS! +{seconds}s!', { seconds: hit.bonusTimeSeconds }), '#00e676', true);
         }
         continue;
       }
@@ -1402,7 +1424,7 @@ export class Game {
           f.accidents += 1;
         }
         this.shift.style.breakCombo();
-        this.ui.hud.showPopup(hit.wasPassenger ? 'YOU RAN OVER YOUR FARE' : 'PEDESTRIAN RUN OVER', '#ff3d57');
+        this.ui.hud.showPopup(hit.wasPassenger ? t('YOU RAN OVER YOUR FARE') : t('PEDESTRIAN RUN OVER'), '#ff3d57');
         this.speakPassenger('angry');
         this.maybePlaySpecialAccident();
       }
@@ -1514,19 +1536,19 @@ export class Game {
           'landing',
           BALANCE.styleCleanLandingBonus,
           styleMult,
-          `AIRTIME ${l.airtime.toFixed(1)}s`
+          t('AIRTIME {airtime}s', { airtime: l.airtime.toFixed(1) })
         );
         for (const f of this.shift.activeFares) f.stylePoints += award.points;
         this.ui.hud.showPopup(award.label, '#ffd600');
       }
       if (l.bigJump) {
-        const award = this.shift.style.addEvent('bigJump', BALANCE.styleBigJumpPoints, styleMult, 'BIG JUMP');
+        const award = this.shift.style.addEvent('bigJump', BALANCE.styleBigJumpPoints, styleMult, t('BIG JUMP'));
         for (const f of this.shift.activeFares) f.stylePoints += award.points;
         this.ui.hud.showPopup(award.label, '#00e5ff');
         this.speakPassenger('happy');
       }
       if (l.spun360) {
-        const award = this.shift.style.addEvent('spin360', BALANCE.styleSpin360Points, styleMult, '360 SPIN');
+        const award = this.shift.style.addEvent('spin360', BALANCE.styleSpin360Points, styleMult, t('360 SPIN'));
         for (const f of this.shift.activeFares) f.stylePoints += award.points;
         this.ui.hud.showPopup(award.label, '#ff4081');
       }
@@ -1544,7 +1566,7 @@ export class Game {
     }
 
     if (driftOut.twoWheelAwarded) {
-      const award = this.shift.style.addEvent('twoWheels', BALANCE.styleTwoWheelsPoints, styleMult, 'TWO WHEELS');
+      const award = this.shift.style.addEvent('twoWheels', BALANCE.styleTwoWheelsPoints, styleMult, t('TWO WHEELS'));
       for (const f of this.shift.activeFares) f.stylePoints += award.points;
       this.ui.hud.showPopup(award.label, '#ffea00');
     }
@@ -1554,7 +1576,7 @@ export class Game {
     const cornerKmh = this.corners.tick(dt, vx, vz, !driftOut.isAirborne);
     if (cornerKmh !== null) {
       const ev = { speedKmh: cornerKmh };
-      powerCtx.addStyleRating(BALANCE.cornerStyleRating, `CORNER ${Math.round(cornerKmh)} KM/H`);
+      powerCtx.addStyleRating(BALANCE.cornerStyleRating, t('CORNER {speed} KM/H', { speed: Math.round(cornerKmh) }));
       changeNumber(this.powerManager, 'momentum', NUMBER_RULES.momentumPerCorner);
       this.events.emit('style:corner', ev);
       this.powerManager.dispatch('style:corner', ev, powerCtx);
@@ -1570,7 +1592,7 @@ export class Game {
                 computeStyleTarget(this.shift.activeFares[0].routeLength)
             )
           : BALANCE.styleNearMissPoints;
-      const award = this.shift.style.addEvent('nearMiss', baseRefPoints, styleMult, 'NEAR MISS');
+      const award = this.shift.style.addEvent('nearMiss', baseRefPoints, styleMult, t('NEAR MISS'));
       const nearMissMult = styleMult * this.shift.style.comboMult * this.shift.style.activeStuntMult;
       for (const f of this.shift.activeFares) {
         addFareStyleFraction(f, BALANCE.styleNearMissRatingBonus * nearMissMult);
@@ -1647,7 +1669,7 @@ export class Game {
         'blinkerTurn',
         BALANCE.styleBlinkerTurnBonus,
         styleMult,
-        'SIGNAL TURN'
+        t('SIGNAL TURN')
       );
       for (const f of this.shift.activeFares) f.stylePoints += award.points;
       this.ui.hud.showPopup(award.label, '#00e676');
@@ -1657,7 +1679,7 @@ export class Game {
         if (v.label) f.ruleViolations += 1;
       }
       if (v.label) {
-        this.ui.hud.showPopup(`⚠️ ${v.label}`, '#ff3d57');
+        this.ui.hud.showPopup(`⚠️ ${t(v.label)}`, '#ff3d57');
         this.speakPassenger('ruleBreak');
         this.events.emit('rule:violation', v);
       }
@@ -1697,7 +1719,7 @@ export class Game {
         if (dist <= pickupRad && (beam || inPassing || this.vehicle.speed <= maxStopSpd)) {
           wp.stopHoldTimer += dt;
           this.stopProgress = Math.min(1, wp.stopHoldTimer / pickupHold);
-          this.stopLabel = `PICKING UP ${wp.type.emoji} ${wp.type.name.toUpperCase()}...`;
+          this.stopLabel = t('PICKING UP {who}...', { who: `${wp.type.emoji} ${t(wp.type.name).toUpperCase()}` });
           if (wp.stopHoldTimer >= pickupHold) {
             if (beam || inPassing) this.powerWorld.beamUp(wp.x, wp.y, wp.z);
             this.pickupPassenger(wp.id, powerCtx);
@@ -1720,7 +1742,7 @@ export class Game {
         this.shift.activeFares.splice(i, 1);
         this.shift.wallet.deductPenalty(BALANCE.abandonCashPenalty);
         this.audio.playImpact('light');
-        this.ui.hud.showPopup('PASSENGER BAILED!', '#ff3d57', true);
+        this.ui.hud.showPopup(t('PASSENGER BAILED!'), '#ff3d57', true);
         this.events.emit('fare:expired', { fareId: fare.id, passengerType: fare.passenger.id });
         continue;
       }
@@ -1732,7 +1754,7 @@ export class Game {
       if (dist <= this.stats.get('dropoff.radius') && (ejector || inPassing || this.vehicle.speed <= maxStopSpd)) {
         fare.stopHoldTimer += dt;
         this.stopProgress = Math.min(1, fare.stopHoldTimer / dropoffHold);
-        this.stopLabel = `DROPPING OFF AT ${fare.destinationName.toUpperCase()}...`;
+        this.stopLabel = t('DROPPING OFF AT {place}...', { place: fare.destinationName.toUpperCase() });
         if (fare.stopHoldTimer >= dropoffHold) {
           if (ejector || inPassing) this.powerWorld.eject(fare.destinationX, fare.destinationZ);
           if (ejector) {
@@ -1759,7 +1781,7 @@ export class Game {
         for (const id of ev.blockedEdgeIds) this.map.graph.setEdgeBlocked(id, true);
         this.city.setRoadWorksVisible(ev.blockedEdgeIds);
       }
-      this.ui.hud.showPopup(`EVENT: ${ev.kind.toUpperCase()}!`, '#ff9100', true);
+      this.ui.hud.showPopup(t(EVENT_STARTS[ev.kind]), '#ff9100', true);
       this.events.emit('event:start', { kind: ev.kind, duration: ev.duration });
     }
     if (evChange.ended) {
@@ -1790,7 +1812,7 @@ export class Game {
       if (restored > 0) {
         this.grantTime(restored, 'Second Shift');
         this.audio.playPickupChime();
-        this.ui.hud.showPopup('⏳ SECOND SHIFT +20s!', '#00e5ff', true);
+        this.ui.hud.showPopup(t('⏳ SECOND SHIFT +20s!'), '#00e5ff', true);
         this.events.emit('timer:zero', { prevented: true });
       } else if (this.buyTime()) {
         this.events.emit('timer:zero', { prevented: true });
@@ -1798,7 +1820,7 @@ export class Game {
         this.events.emit('timer:zero', { prevented: false });
         this.stopPowerEffects();
         this.stateTimer = BALANCE.shiftEndingSeconds;
-        this.ui.hud.showPopup("TIME'S UP!", '#ff3d57', true);
+        this.ui.hud.showPopup(t("TIME'S UP!"), '#ff3d57', true);
         this.setState('ShiftEnding');
       }
     }
@@ -1816,7 +1838,7 @@ export class Game {
     this.emitWalletChange(-cost);
     this.grantTime(seconds, 'Time Is Money');
     this.audio.playPower('cash');
-    this.ui.hud.showPopup(`⌛ +${seconds.toFixed(1)}s FOR $${cost}`, '#c5e1a5');
+    this.ui.hud.showPopup(t('⌛ +{seconds}s FOR ${cost}', { seconds: seconds.toFixed(1), cost }), '#c5e1a5');
     return true;
   }
 
@@ -1876,7 +1898,7 @@ export class Game {
     this.audio.playPickupChime();
 
     const line = this.rng.pick(fare.passenger.lines.pickup);
-    this.ui.hud.showSpeech(`${fare.passenger.emoji} ${line}`);
+    this.ui.hud.showSpeech(`${fare.passenger.emoji} ${t(line)}`);
     this.audio.playSpeechBlip('neutral');
     this.routeRecomputeTimer = 0;
 
@@ -1917,10 +1939,10 @@ export class Game {
 
     const isGrandmaPerfect = fare.passenger.id === 'grandma' && perfectDrive;
     const stampText = isGrandmaPerfect
-      ? `GRADE ${ratings.grade}! PERFECT DRIVE! +$${rewards.cash}`
+      ? t('GRADE {grade}! PERFECT DRIVE! +${cash}', { grade: ratings.grade, cash: rewards.cash })
       : midasTriple
-        ? `👑 MIDAS ×3! GRADE ${ratings.grade}! +$${rewards.cash}`
-        : `GRADE ${ratings.grade}! +$${rewards.cash}`;
+        ? t('👑 MIDAS ×3! GRADE {grade}! +${cash}', { grade: ratings.grade, cash: rewards.cash })
+        : t('GRADE {grade}! +${cash}', { grade: ratings.grade, cash: rewards.cash });
     this.ui.hud.showPopup(
       stampText,
       ratings.grade === 'S' ? '#ffd600' : ratings.grade === 'A' ? '#00e676' : '#ffffff',
@@ -1968,7 +1990,7 @@ export class Game {
     const miles = Math.min(milesCashMax, count('miles'));
     if (miles > 0) {
       this.grantCash(miles);
-      this.ui.hud.showPopup(`🪽 ${count('miles')} MILES +$${miles}`, '#4fc3f7');
+      this.ui.hud.showPopup(t('🪽 {miles} MILES +${dollars}', { miles: count('miles'), dollars: miles }), '#4fc3f7');
     }
     this.grantPowerTime(wrapSeconds * Math.min(wrapSecondsMax, count('wrap')), 'Wrap');
     powerManager.onDropoff();
@@ -1984,7 +2006,7 @@ export class Game {
     if (dollars < 1) return;
     this.shift.timer.subtract(this.shift.timer.remaining - above);
     this.grantCash(dollars);
-    this.ui.hud.showPopup(`⏱️ SPARE TIME +$${dollars}`, '#ffe082');
+    this.ui.hud.showPopup(t('⏱️ SPARE TIME +${dollars}', { dollars }), '#ffe082');
   }
 
   private hasSpecialAudioFareOnBoard(): boolean {
@@ -2005,7 +2027,7 @@ export class Game {
     const lines = fare.passenger.lines[kind];
     if (!lines || lines.length === 0) return;
     const text = this.rng.pick(lines);
-    this.ui.hud.showSpeech(`${fare.passenger.emoji} ${text}`);
+    this.ui.hud.showSpeech(`${fare.passenger.emoji} ${t(text)}`);
     this.audio.playSpeechBlip(kind === 'ruleBreak' ? 'angry' : kind);
   }
 
@@ -2058,7 +2080,7 @@ export class Game {
       this.syncPowerFlags();
       this.notePairs(powerId, res.stacks);
       this.events.emit('draft:pick', { powerId, stacks: res.stacks });
-      this.ui.hud.showPopup(`${def.icon} ${def.name.toUpperCase()}!`, '#ffcc00');
+      this.ui.hud.showPopup(`${def.icon} ${t(def.name).toUpperCase()}!`, '#ffcc00');
       this.currentDraftOffer = null;
       this.setState('Driving');
     }
@@ -2101,7 +2123,7 @@ export class Game {
       timeRemaining: this.shift.timer.remaining,
     });
     if (!check.allowed) {
-      this.ui.hud.showPopup(check.reason ?? 'CANNOT START BREAK', '#ff9100');
+      this.ui.hud.showPopup(check.reason ? t(check.reason) : t('CANNOT START BREAK'), '#ff9100');
       return;
     }
 
@@ -2111,7 +2133,7 @@ export class Game {
     this.garageCooldown = 0;
     this.routeRecomputeTimer = 0;
     this.audio.playClick();
-    this.ui.hud.showPopup('BREAK MODE — TIMER FROZEN', '#00e5ff');
+    this.ui.hud.showPopup(t('BREAK MODE — TIMER FROZEN'), '#00e5ff');
     this.events.emit('break:start', {});
     this.setState('Break');
   }
@@ -2136,7 +2158,7 @@ export class Game {
       if (dist <= BALANCE.garageRadius && this.vehicle.speed <= BALANCE.stopSpeedThreshold) {
         this.garageStopTimer += realDt;
         this.stopProgress = Math.min(1, this.garageStopTimer / BALANCE.stopHoldDuration);
-        this.stopLabel = `ENTERING ${g.name.toUpperCase()}...`;
+        this.stopLabel = t('ENTERING {place}...', { place: g.name.toUpperCase() });
         if (this.garageStopTimer >= BALANCE.stopHoldDuration) {
           this.garageStopTimer = 0;
           this.openShop(g.name);
@@ -2550,7 +2572,7 @@ export class Game {
       if (this.state === 'ShiftIntro') {
         countdownText = String(Math.max(1, Math.ceil(this.stateTimer)));
       } else if (this.state === 'BreakEnding') {
-        countdownText = 'BACK TO WORK!';
+        countdownText = t('BACK TO WORK!');
       }
 
       this.ui.hud.update(

@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { Rng } from '../../core/Rng';
 import { PowerDef } from '../PowerTypes';
 
@@ -36,7 +37,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       getDuration: (ctx) => rollNitroDuration(ctx.rng),
       onActivate(ctx) {
         ctx.setNitroActive(true);
-        ctx.showPopup('NITRO BOOST!', '#00e5ff');
+        ctx.showPopup(t('NITRO BOOST!'), '#00e5ff');
       },
       onEnd(ctx) {
         ctx.setNitroActive(false);
@@ -60,7 +61,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       duration: 0.25,
       onActivate(ctx) {
         ctx.hopCar(4.0);
-        ctx.showPopup('HYDRAULIC HOP!', '#ffd600');
+        ctx.showPopup(t('HYDRAULIC HOP!'), '#ffd600');
       },
     },
   },
@@ -79,7 +80,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       duration: 4,
       onActivate(ctx) {
         ctx.setGhost(true);
-        ctx.showPopup('GHOST CAB!', '#b388ff');
+        ctx.showPopup(t('GHOST CAB!'), '#b388ff');
       },
       onEnd(ctx) {
         ctx.setGhost(false);
@@ -102,9 +103,9 @@ export const ACTIVE_POWERS: PowerDef[] = [
       onActivate(ctx) {
         const hitCount = ctx.pushTrafficAround(25, 36);
         if (hitCount > 0) {
-          ctx.addStyle(hitCount * 30, `SHOCKWAVE ×${hitCount}`);
+          ctx.addStyle(hitCount * 30, t('SHOCKWAVE ×{hitCount}', { hitCount }));
         } else {
-          ctx.showPopup('SHOCKWAVE!', '#00e5ff');
+          ctx.showPopup(t('SHOCKWAVE!'), '#00e5ff');
         }
       },
     },
@@ -124,7 +125,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       duration: 4,
       onActivate(ctx) {
         ctx.setWorldPace(0.4);
-        ctx.showPopup('BULLET TIME!', '#00e5ff', true);
+        ctx.showPopup(t('BULLET TIME!'), '#00e5ff', true);
       },
       onEnd(ctx) {
         ctx.setWorldPace(1.0);
@@ -149,7 +150,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       onActivate(ctx) {
         ctx.world.barrelRoll();
         ctx.playSound('whoosh');
-        ctx.addStyle(25, 'BARREL ROLL');
+        ctx.addStyle(25, t('BARREL ROLL'));
       },
     },
   },
@@ -170,7 +171,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       onActivate(ctx) {
         ctx.world.dropRamp();
         ctx.playSound('spring');
-        ctx.showPopup('RAMP AHEAD!', '#ffab40');
+        ctx.showPopup(t('RAMP AHEAD!'), '#ffab40');
       },
     },
   },
@@ -190,7 +191,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       onActivate(ctx) {
         ctx.world.setSiren(true);
         ctx.playSound('siren');
-        ctx.showPopup('MAKE WAY!', '#448aff');
+        ctx.showPopup(t('MAKE WAY!'), '#448aff');
       },
       onEnd(ctx) {
         ctx.world.setSiren(false);
@@ -212,12 +213,12 @@ export const ACTIVE_POWERS: PowerDef[] = [
       duration: 0.7,
       onActivate(ctx) {
         if (!ctx.world.yoinkCarAhead()) {
-          ctx.showPopup('NO CAR AHEAD', '#cfd8dc');
+          ctx.showPopup(t('NO CAR AHEAD'), '#cfd8dc');
           return false;
         }
         ctx.playSound('zap');
         ctx.addCash(5);
-        ctx.addStyle(40, 'YOINK!');
+        ctx.addStyle(40, t('YOINK!'));
         return true;
       },
     },
@@ -238,7 +239,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       onActivate(ctx) {
         ctx.world.bowl();
         ctx.playSound('roll');
-        ctx.showPopup('BOWLING!', '#b39ddb');
+        ctx.showPopup(t('BOWLING!'), '#b39ddb');
       },
     },
   },
@@ -258,7 +259,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       onActivate(ctx) {
         const frozen = ctx.world.freezeTraffic(90, 5);
         ctx.playSound('freeze');
-        ctx.showPopup(frozen > 0 ? `DEEP FREEZE ×${frozen}` : 'DEEP FREEZE!', '#80deea', true);
+        ctx.showPopup(frozen > 0 ? t('DEEP FREEZE ×{frozen}', { frozen }) : t('DEEP FREEZE!'), '#80deea', true);
       },
     },
   },
@@ -279,7 +280,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
       onActivate(ctx) {
         ctx.setClockStopped(true);
         ctx.playSound('alarm');
-        ctx.showPopup('5 MORE SECONDS…', '#b3e5fc', true);
+        ctx.showPopup(t('5 MORE SECONDS…'), '#b3e5fc', true);
       },
       onEnd(ctx) {
         ctx.setClockStopped(false);
@@ -305,7 +306,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
         ctx.setCounter('rocket_booster', 1);
         ctx.world.setRocket(true);
         ctx.playSound('rocket');
-        ctx.showPopup('LIFT-OFF!', '#ff6e40', true);
+        ctx.showPopup(t('LIFT-OFF!'), '#ff6e40', true);
       },
       onEnd(ctx) {
         ctx.setCounter('rocket_booster', 0);
@@ -328,11 +329,11 @@ export const ACTIVE_POWERS: PowerDef[] = [
       duration: 0.6,
       onActivate(ctx) {
         if (!ctx.world.wormhole(150)) {
-          ctx.showPopup('ALREADY THERE', '#cfd8dc');
+          ctx.showPopup(t('ALREADY THERE'), '#cfd8dc');
           return false;
         }
         ctx.playSound('whoosh');
-        ctx.showPopup('WORMHOLE!', '#b388ff', true);
+        ctx.showPopup(t('WORMHOLE!'), '#b388ff', true);
         return true;
       },
     },
@@ -357,7 +358,7 @@ export const ACTIVE_POWERS: PowerDef[] = [
         ctx.setCounter('monster_raxi', 1);
         ctx.world.setMonster(true);
         ctx.playSound('boom');
-        ctx.showPopup('MONSTER RAXI!', '#76ff03', true);
+        ctx.showPopup(t('MONSTER RAXI!'), '#76ff03', true);
       },
       onEnd(ctx) {
         ctx.setCounter('monster_raxi', 0);

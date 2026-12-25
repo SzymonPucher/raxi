@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { BALANCE } from '../../core/config/balance';
 import { PowerCtx, PowerDef } from '../PowerTypes';
 import { CASH_GREEN, countDown, faster, meter } from './helpers';
@@ -6,7 +7,7 @@ import { CASH_GREEN, countDown, faster, meter } from './helpers';
 function stoke(ctx: PowerCtx): void {
   ctx.setCounter('kopciuch_stove', Math.min(3, ctx.counter('kopciuch_stove') + 1));
   ctx.setCounter('kopciuch_stove:burn', 6);
-  ctx.showPopup('MORE FUEL!', '#ff9e40');
+  ctx.showPopup(t('MORE FUEL!'), '#ff9e40');
 }
 
 /** Simple gear bolted onto the taxi. */
@@ -43,7 +44,7 @@ const COMMON_GEAR: PowerDef[] = [
         const interest = Math.round(Math.min(15, ctx.sense.wallet * 0.05) * stacks);
         if (interest <= 0) return;
         ctx.addCash(interest);
-        ctx.showPopup(`🐷 INTEREST +$${interest}`, '#ff9ec4');
+        ctx.showPopup(t('🐷 INTEREST +${interest}', { interest }), '#ff9ec4');
       },
     },
   },
@@ -197,7 +198,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
         const viewers = Math.floor(ctx.counter('nerve') / 2);
         ctx.setCounter('dashcam', viewers);
         ctx.addCash(1 + viewers);
-        ctx.showPopup(viewers >= 4 ? `📹 GOING VIRAL +$${1 + viewers}` : `📹 +$${1 + viewers}`, CASH_GREEN);
+        ctx.showPopup(viewers >= 4 ? t('📹 GOING VIRAL +${viewers}', { viewers: 1 + viewers }) : `📹 +$${1 + viewers}`, CASH_GREEN);
       },
     },
   },
@@ -227,7 +228,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
         ctx.setCounter('flint_tires', 0);
         if (held < 0.6 || heat < 1) return;
         ctx.surge(0.2 * heat);
-        ctx.showPopup(['', 'SPARK!', 'SUPER SPARK!', 'ULTRA SPARK!'][level], ['', '#4fc3f7', '#ffab40', '#d580ff'][level]);
+        ctx.showPopup(['', t('SPARK!'), t('SUPER SPARK!'), t('ULTRA SPARK!')][level], ['', '#4fc3f7', '#ffab40', '#d580ff'][level]);
       }
     },
   },
@@ -257,7 +258,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
       ctx.setCounter('windsock:rest', 3);
       ctx.surge(1.5);
       ctx.playSound('whoosh');
-      ctx.showPopup('SLINGSHOT!', '#80d8ff');
+      ctx.showPopup(t('SLINGSHOT!'), '#80d8ff');
     },
   },
   {
@@ -286,7 +287,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
       ctx.setCounter('last_orders_bell', ringing);
       if (!ringing) return;
       ctx.playSound('bell');
-      ctx.showPopup('LAST ORDERS!', '#ffd54f', true);
+      ctx.showPopup(t('LAST ORDERS!'), '#ffd54f', true);
     },
   },
   {
@@ -343,14 +344,14 @@ const UNCOMMON_GEAR: PowerDef[] = [
         if (ev.routeLength <= BALANCE.passengerMediumDist) return;
         ctx.setCounter('holiday_luggage', 1);
         const seconds = ctx.addTime(5, 'Holiday Luggage');
-        ctx.showPopup(`🧳 LONG HAUL +${seconds.toFixed(1)}s`, '#ffcc80');
+        ctx.showPopup(t('🧳 LONG HAUL +{seconds}s', { seconds: seconds.toFixed(1) }), '#ffcc80');
       },
       'fare:delivered': (ctx, ev) => {
         if (ev.routeLength <= BALANCE.passengerMediumDist) return;
         ctx.setCounter('holiday_luggage', 0);
         const extra = Math.round(ev.cash * 0.5);
         ctx.addCash(extra);
-        ctx.showPopup(`🧳 LONG HAUL +$${extra}`, '#ffcc80');
+        ctx.showPopup(t('🧳 LONG HAUL +${extra}', { extra }), '#ffcc80');
       },
     },
   },
@@ -374,7 +375,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
         const stars = good ? Math.min(10, before + 1) : Math.max(0, before - 2);
         ctx.setCounter('five_star_rating', stars);
         if (good) ctx.showPopup('★'.repeat(stars), '#ffd600');
-        else if (before > 0) ctx.showPopup('STARS LOST', '#ff8a80');
+        else if (before > 0) ctx.showPopup(t('STARS LOST'), '#ff8a80');
       },
     },
   },
@@ -441,7 +442,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
     softenCrash: (ctx, crash) => {
       if (crash.kind !== 'traffic' || crash.speedKmh < 70) return null;
       ctx.world.ramThrough();
-      ctx.addStyle(10, 'RAM');
+      ctx.addStyle(10, t('RAM'));
       ctx.setCounter('bison_horns', ctx.counter('bison_horns') + 1);
       return { damage: 0, penalty: 0, shrugOff: true };
     },
@@ -498,7 +499,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
       // Leaning on a wall is one long bounce, and shakes loose no more than one
       if (ctx.counter('pinball_bumpers:rest') <= 0) {
         ctx.gain('scrap', 1);
-        ctx.addStyle(10, 'BUMPER');
+        ctx.addStyle(10, t('BUMPER'));
       }
       ctx.setCounter('pinball_bumpers:rest', 2);
       ctx.setCounter('pinball_bumpers', ctx.counter('pinball_bumpers') + 1);
@@ -529,7 +530,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
       } else if (ctx.world.punchCarAhead()) {
         ctx.setCounter('spring_fist', 6);
         ctx.playSound('spring');
-        ctx.addStyle(15, 'K.O.');
+        ctx.addStyle(15, t('K.O.'));
       }
     },
   },
@@ -573,7 +574,7 @@ const UNCOMMON_GEAR: PowerDef[] = [
         ctx.world.fireworks(6);
         const seconds = ctx.addTime(6, 'Fireworks');
         ctx.rechargeAbilities();
-        ctx.showPopup(`🎆 FIREWORKS +${seconds.toFixed(1)}s`, '#ff80ab', true);
+        ctx.showPopup(t('🎆 FIREWORKS +{seconds}s', { seconds: seconds.toFixed(1) }), '#ff80ab', true);
       },
     },
   },
@@ -630,15 +631,15 @@ function payOut(ctx: PowerCtx): void {
     case BANDIT_PRIZES.wrench:
       ctx.repairCar(12);
       ctx.playSound('cash');
-      ctx.showPopup('🔧🔧🔧 +12% REPAIR', '#b0bec5');
+      ctx.showPopup(t('🔧🔧🔧 +12% REPAIR'), '#b0bec5');
       break;
     case BANDIT_PRIZES.seven:
       ctx.addCash(100);
       ctx.playSound('jackpot');
-      ctx.showPopup('7️⃣7️⃣7️⃣ JACKPOT +$100', '#ffd600', true);
+      ctx.showPopup(t('7️⃣7️⃣7️⃣ JACKPOT +$100'), '#ffd600', true);
       break;
     default:
-      ctx.showPopup('🍋🍋🍋 NOTHING', '#cfd8dc');
+      ctx.showPopup(t('🍋🍋🍋 NOTHING'), '#cfd8dc');
   }
 }
 
@@ -694,7 +695,7 @@ const RARE_GEAR: PowerDef[] = [
         if (ducks <= 0) return;
         ctx.setCounter('duck_squad', ducks - 1);
         ctx.playSound('quack');
-        ctx.showPopup('DUCK DOWN!', '#ffeb3b');
+        ctx.showPopup(t('DUCK DOWN!'), '#ffeb3b');
       },
     },
   },
@@ -749,7 +750,7 @@ const RARE_GEAR: PowerDef[] = [
         if (!ctx.rng.chance(0.35)) return;
         ctx.rechargeAbilities();
         ctx.playSound('ding');
-        ctx.showPopup('ONE MORE TIME!', '#b2ebf2');
+        ctx.showPopup(t('ONE MORE TIME!'), '#b2ebf2');
       },
     },
   },
@@ -776,7 +777,7 @@ const RARE_GEAR: PowerDef[] = [
       if (!ctx.world.zapNearestCar(16)) return;
       ctx.setCounter('tesla_coil', 0);
       ctx.playSound('zap');
-      ctx.addStyle(10, 'ZAP');
+      ctx.addStyle(10, t('ZAP'));
     },
   },
   {
@@ -804,7 +805,7 @@ const RARE_GEAR: PowerDef[] = [
     icon: '🎁',
     onAcquire: (ctx) => {
       for (const found of ctx.grantRandomPowers(2)) {
-        ctx.showPopup(`${found.icon} ${found.name.toUpperCase()}!`, '#ffcc00');
+        ctx.showPopup(`${found.icon} ${t(found.name).toUpperCase()}!`, '#ffcc00');
       }
     },
   },
@@ -824,7 +825,7 @@ const RARE_GEAR: PowerDef[] = [
         if (share <= 0) return;
         ctx.addCash(share);
         ctx.setCounter('mini_raxi', ctx.counter('mini_raxi') + 1);
-        ctx.showPopup(`🚕 MINI RAXI +$${share}`, '#ffd600');
+        ctx.showPopup(t('🚕 MINI RAXI +${share}', { share }), '#ffd600');
       },
     },
   },

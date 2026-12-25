@@ -2628,3 +2628,347 @@ body.touch-mode .mobile-fs-prompt {
     animation: none !important;
   }
 }
+
+/* Main menu: the language, in the corner */
+.main-menu-panel {
+  position: relative;
+}
+.lang-switch {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 99px;
+  background: rgba(8, 12, 18, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.lang-btn {
+  min-width: 38px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--text-muted);
+  font: 800 12px var(--font-body);
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+.lang-btn.active {
+  background: var(--taxi-yellow);
+  color: #111;
+}
+.lang-btn:hover,
+.lang-btn.focused {
+  border-color: #fff;
+  outline: none;
+}
+
+.screen-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  color: var(--taxi-yellow);
+}
+
+/* How to play: tabs on top, below them a list of cards with moving pictures */
+.howto-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 940px;
+  max-height: 860px;
+  padding: 16px 0 0;
+  overflow: hidden;
+}
+.howto-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+}
+.howto-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1.1;
+  color: var(--taxi-yellow);
+}
+.howto-count {
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: rgba(255, 204, 0, 0.14);
+  color: var(--taxi-yellow);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.howto-close {
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: #232c3b;
+  color: #fff;
+  font-size: 17px;
+  cursor: pointer;
+}
+.howto-close:hover {
+  background: var(--taxi-yellow);
+  color: #111;
+}
+.howto-tabs {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 12px 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.howto-tabs button,
+.howto-variants button {
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 99px;
+  background: rgba(35, 44, 59, 0.9);
+  color: var(--text-main);
+  font: 700 13px var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.howto-variants button {
+  flex: 0 0 auto;
+}
+.howto-tabs button:hover,
+.howto-variants button:hover {
+  border-color: #fff;
+}
+.howto-tabs button.active,
+.howto-variants button.active {
+  background: var(--taxi-yellow);
+  border-color: var(--taxi-yellow);
+  color: #111;
+}
+.howto-feed {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.howto-card {
+  margin-bottom: 14px;
+  padding: 14px 16px 16px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(27, 34, 48, 0.75);
+  transition: border-color 0.25s;
+}
+.howto-card.current {
+  border-color: rgba(255, 204, 0, 0.7);
+}
+.howto-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 0.5px;
+}
+.howto-number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--taxi-yellow);
+  color: #111;
+  font-size: 17px;
+}
+.howto-variants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.howto-body {
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  gap: 18px;
+  align-items: center;
+}
+.howto-screen {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 11px;
+  border: 2px solid #0b0f15;
+}
+.howto-screen canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #10151d;
+}
+.howto-screen figcaption {
+  min-height: 34px;
+  padding: 8px 12px 9px;
+  background: #0b0f15;
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.howto-screen figcaption.good {
+  color: var(--accent-green);
+}
+.howto-screen figcaption.bad {
+  color: #ff7086;
+}
+.howto-progress {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.howto-progress i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--taxi-yellow);
+}
+.howto-card ul {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.howto-card li {
+  padding-left: 14px;
+  border-left: 3px solid rgba(255, 204, 0, 0.55);
+}
+.howto-card strong {
+  color: var(--taxi-yellow);
+}
+.howto-card strong.green {
+  color: var(--accent-green);
+}
+.howto-card strong.red {
+  color: #ff7086;
+}
+.howto-card kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid #5a6980;
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  background: #2b3648;
+  font: 700 12px var(--font-body);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .howto-body {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+@media (max-width: 720px), (max-height: 480px) {
+  .screen-overlay:has(> .howto-panel) {
+    padding: 8px;
+  }
+  .howto-panel {
+    padding-top: 8px;
+    border-width: 2px;
+  }
+  .howto-head,
+  .howto-tabs,
+  .howto-feed {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .howto-head h2 {
+    font-size: 22px;
+  }
+  .howto-close {
+    width: 36px;
+    height: 36px;
+  }
+  .howto-tabs {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+  .howto-card {
+    padding: 10px 12px 12px;
+  }
+  .howto-card h3 {
+    font-size: 19px;
+  }
+  .howto-card ul {
+    font-size: 13.5px;
+  }
+}
+@media (max-width: 480px) {
+  /* No room beside the logo */
+  .lang-switch {
+    position: static;
+    width: fit-content;
+    margin: -8px auto 8px;
+  }
+}
+/* A phone held sideways: the tabs take the place of the title, so that a whole picture fits */
+@media (max-height: 480px) and (min-width: 721px) {
+  .howto-panel {
+    position: relative;
+  }
+  .howto-head h2,
+  .howto-count {
+    display: none;
+  }
+  .howto-close {
+    position: absolute;
+    top: 6px;
+    right: 10px;
+  }
+  .howto-tabs {
+    margin-right: 48px;
+    padding-top: 0;
+    border-bottom: 0;
+  }
+  .howto-feed {
+    padding-top: 2px;
+  }
+  .howto-card h3 {
+    float: left;
+    margin: 0 14px 8px 0;
+  }
+  .howto-variants {
+    flex-wrap: nowrap;
+    margin-bottom: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .howto-body {
+    clear: both;
+    grid-template-columns: calc((100vh - 172px) * 16 / 9) 1fr;
+  }
+}
+
+/* "HAMULEC" is longer than "BRAKE" */
+html[lang='pl'] .touch-btn-brake {
+  font-size: 11.5px;
+}

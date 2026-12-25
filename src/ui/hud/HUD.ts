@@ -1,4 +1,5 @@
 import { BALANCE } from '../../core/config/balance';
+import { msg, t } from '../../i18n';
 import { FullscreenState } from '../../core/FullscreenManager';
 import { ActiveDifficultyEvent } from '../../gameplay/Difficulty';
 import { ActiveFare, evaluateFareRewards, getFarePatienceFraction } from '../../gameplay/Fare';
@@ -49,12 +50,52 @@ export interface LocationLabel {
 }
 
 const DISTRICT_LABELS: Record<string, string> = {
-  downtown: 'Downtown',
-  residential: 'Residential',
-  docks: 'Industrial / Docks',
-  park: 'Park',
-  outskirts: 'Outskirts',
+  downtown: msg('Downtown'),
+  residential: msg('Residential'),
+  docks: msg('Industrial / Docks'),
+  park: msg('Park'),
+  outskirts: msg('Outskirts'),
 };
+
+const EVENT_BANNERS: Record<ActiveDifficultyEvent['kind'], string> = {
+  rushHour: msg('🚗 RUSH HOUR (2× TRAFFIC)'),
+  rain: msg('🌧️ RAINSTORM (−15% GRIP, +30% STYLE)'),
+  roadWorks: msg('🚧 ROAD WORKS (DETOURS ACTIVE)'),
+};
+
+/** Keys and what they do, line by line. */
+const CONTROL_HINTS: Record<'keyboard' | 'gamepad', Array<Array<[keys: string[], action: string]>>> = {
+  keyboard: [
+    [[['WASD'], msg('Drive')], [['Space'], msg('Drift')], [['Shift'], msg('Nitro')]],
+    [[['Q', 'E', 'F'], msg('Powers')], [['Z', 'X'], msg('Blinkers')], [['H'], msg('Horn')]],
+    [
+      [['T'], msg('180° Turn (&lt;10 km/h)')],
+      [['B'], msg('Shop Break')],
+      [['C'], msg('Look Back')],
+      [['R'], msg('Reset')],
+      [['P'], msg('Pause')],
+    ],
+  ],
+  gamepad: [
+    [[['RT', 'LT'], msg('Drive')], [['LS'], msg('Steer')], [['RS'], msg('Camera')], [['A'], msg('Drift')], [['B'], msg('Nitro')]],
+    [[['X', 'Y', 'RB'], msg('Powers')], [['D-Pad ←/→'], msg('Blinkers')], [['L3'], msg('Horn')]],
+    [
+      [['D-Pad ↓'], msg('180° Turn (&lt;10 km/h)')],
+      [['D-Pad ↑'], msg('Shop Break')],
+      [['R3'], msg('Look Back')],
+      [['View'], msg('Reset')],
+      [['Menu'], msg('Pause')],
+    ],
+  ],
+};
+
+function controlsHint(scheme: 'keyboard' | 'gamepad'): string {
+  return CONTROL_HINTS[scheme]
+    .map((line) =>
+      line.map(([keys, action]) => `${keys.map((key) => `<kbd>${key}</kbd>`).join('/')} ${t(action)}`).join(' &nbsp;')
+    )
+    .join('<br/>');
+}
 
 /** The speed lines turn by this many degrees in this many seconds and start again. */
 const SPEEDLINES_ANGLE = 15;
@@ -77,7 +118,7 @@ export function getLocationLabel(
 
   let street: string | null = pedestrianArea?.name ?? null;
   if (proj) {
-    street = proj.edge.name?.trim() || DISTRICT_LABELS[proj.fromNode.district] || null;
+    street = proj.edge.name?.trim() || t(DISTRICT_LABELS[proj.fromNode.district] ?? '') || null;
   }
 
   let landmark: string | null = null;
@@ -99,6 +140,9 @@ export function getLocationLabel(
 export class HUD {
   public readonly root: HTMLDivElement;
   public readonly minimap: Minimap;
+
+  /** What to write again when the language changes */
+  private readonly labels: Array<() => void> = [];
 
   private readonly vignetteEl: HTMLDivElement;
   private readonly speedlinesEl: HTMLDivElement;
@@ -193,7 +237,7 @@ export class HUD {
     this.timerBox.className = 'hud-timer-box';
     this.timerLabel = document.createElement('div');
     this.timerLabel.className = 'hud-timer-label';
-    this.timerLabel.textContent = 'SHIFT TIME';
+    this.timerLabel.textContent = t('SHIFT TIME');
     this.timerValue = document.createElement('div');
     this.timerValue.className = 'hud-timer-value';
     this.timerValue.textContent = '90.0';
@@ -204,13 +248,12 @@ export class HUD {
     this.liveFareBox.style.display = 'none';
     const liveFareLabel = document.createElement('div');
     liveFareLabel.className = 'hud-live-fare-label';
-    liveFareLabel.textContent = 'FARE CASH';
+    this.label(liveFareLabel, msg('FARE CASH'));
     this.liveFareValue = document.createElement('div');
     this.liveFareValue.className = 'hud-live-fare-value';
     this.liveFareValue.textContent = '$0';
     this.liveFareSub = document.createElement('div');
     this.liveFareSub.className = 'hud-live-fare-sub';
-    this.liveFareSub.textContent = 'GRADE S';
     this.liveFareBox.append(liveFareLabel, this.liveFareValue, this.liveFareSub);
 
     topCenterRow.append(this.timerBox, this.liveFareBox);
@@ -234,11 +277,14 @@ export class HUD {
     const scoreCard = document.createElement('div');
     scoreCard.className = 'hud-score-card';
     scoreCard.innerHTML = `
-      <div class="hud-score-row"><span class="hud-score-label">SCORE</span><span class="hud-score-val" id="hud-score">$0</span></div>
-      <div class="hud-score-row"><span class="hud-score-label">WALLET</span><span class="hud-wallet-val" id="hud-wallet">$0</span></div>
-      <div class="hud-combo-badge" id="hud-combo" style="display:none">COMBO ×1.0</div>
+      <div class="hud-score-row"><span class="hud-score-label"></span><span class="hud-score-val" id="hud-score">$0</span></div>
+      <div class="hud-score-row"><span class="hud-score-label"></span><span class="hud-wallet-val" id="hud-wallet">$0</span></div>
+      <div class="hud-combo-badge" id="hud-combo" style="display:none"></div>
       <div class="hud-draft-progress" id="hud-draft-prog"></div>
     `;
+    const [scoreLabel, walletLabel] = scoreCard.querySelectorAll<HTMLElement>('.hud-score-label');
+    this.label(scoreLabel, msg('SCORE'));
+    this.label(walletLabel, msg('WALLET'));
     this.scoreVal = scoreCard.querySelector('#hud-score')!;
     this.walletVal = scoreCard.querySelector('#hud-wallet')!;
     this.comboBadge = scoreCard.querySelector('#hud-combo')!;
@@ -297,11 +343,7 @@ export class HUD {
 
     this.controlsHintEl = document.createElement('div');
     this.controlsHintEl.className = 'hud-controls-hint';
-    this.controlsHintEl.innerHTML = `
-      <kbd>WASD</kbd> Drive &nbsp;<kbd>Space</kbd> Drift &nbsp;<kbd>Shift</kbd> Nitro<br/>
-      <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>F</kbd> Powers &nbsp;<kbd>Z</kbd>/<kbd>X</kbd> Blinkers &nbsp;<kbd>H</kbd> Horn<br/>
-      <kbd>T</kbd> 180° Turn (&lt;10 km/h) &nbsp;<kbd>B</kbd> Shop Break &nbsp;<kbd>C</kbd> Look Back &nbsp;<kbd>R</kbd> Reset &nbsp;<kbd>P</kbd> Pause
-    `;
+    this.labels.push(() => (this.controlsHintEl.innerHTML = controlsHint(this.lastControlScheme)));
     bottomLeft.append(minimapCol, this.controlsHintEl);
     this.root.appendChild(bottomLeft);
 
@@ -324,12 +366,12 @@ export class HUD {
       <div class="hud-speedo-top">
         <div><span class="hud-speedo-num" id="hud-spd">0</span> <span class="hud-speedo-unit" id="hud-spd-unit">KM/H</span></div>
         <div class="hud-speedo-indicators">
-          <span class="hud-drift-badge" id="hud-drift-badge">DRIFT</span>
+          <span class="hud-drift-badge" id="hud-drift-badge"></span>
           <div class="hud-blinkers"><span id="blk-l">◀</span><span id="blk-r">▶</span></div>
         </div>
       </div>
       <div class="hud-cond-wrap" id="hud-cond-wrap">
-        <div class="hud-cond-label"><span>CAR CONDITION</span><span id="hud-cond-txt">100%</span></div>
+        <div class="hud-cond-label"><span id="hud-cond-label"></span><span id="hud-cond-txt">100%</span></div>
         <div class="hud-bar-track"><div class="hud-bar-fill" id="hud-cond-bar" style="width:100%;background:#00e676"></div></div>
       </div>
     `;
@@ -342,6 +384,8 @@ export class HUD {
     this.condWrapEl = speedo.querySelector('#hud-cond-wrap')!;
     this.condTextEl = speedo.querySelector('#hud-cond-txt')!;
     this.condBarEl = speedo.querySelector('#hud-cond-bar')!;
+    this.label(this.driftBadgeEl, msg('DRIFT'));
+    this.label(speedo.querySelector<HTMLElement>('#hud-cond-label')!, msg('CAR CONDITION'));
 
     bottomRight.append(abilitiesRow, speedo);
     this.root.appendChild(bottomRight);
@@ -351,19 +395,25 @@ export class HUD {
     this.mobileFsPromptEl.id = 'hud-mobile-fs-prompt';
     this.mobileFsPromptEl.className = 'mobile-fs-prompt hidden';
     this.mobileFsPromptEl.setAttribute('role', 'region');
-    this.mobileFsPromptEl.setAttribute('aria-label', 'Fullscreen option');
     this.mobileFsPromptEl.innerHTML = `
       <button type="button" class="mobile-fs-prompt-btn" id="btn-hud-fs-prompt-enter">
         <span class="mobile-fs-prompt-icon" aria-hidden="true">⛶</span>
         <span class="mobile-fs-prompt-text">
-          <strong>Fullscreen Available</strong>
-          <span>Tap for full-screen view</span>
+          <strong></strong>
+          <span></span>
         </span>
       </button>
-      <button type="button" class="mobile-fs-prompt-dismiss" id="btn-hud-fs-prompt-dismiss" aria-label="Dismiss fullscreen prompt" title="Dismiss">✕</button>
+      <button type="button" class="mobile-fs-prompt-dismiss" id="btn-hud-fs-prompt-dismiss">✕</button>
     `;
     const enterBtn = this.mobileFsPromptEl.querySelector<HTMLButtonElement>('#btn-hud-fs-prompt-enter');
     const dismissBtn = this.mobileFsPromptEl.querySelector<HTMLButtonElement>('#btn-hud-fs-prompt-dismiss');
+    this.label(this.mobileFsPromptEl.querySelector<HTMLElement>('strong')!, msg('Fullscreen Available'));
+    this.label(this.mobileFsPromptEl.querySelector<HTMLElement>('strong + span')!, msg('Tap for full-screen view'));
+    this.labels.push(() => {
+      this.mobileFsPromptEl.setAttribute('aria-label', t('Fullscreen option'));
+      dismissBtn?.setAttribute('aria-label', t('Dismiss fullscreen prompt'));
+      if (dismissBtn) dismissBtn.title = t('Dismiss');
+    });
     enterBtn?.addEventListener('click', () => {
       this.hideMobileFullscreenPrompt();
       onToggleFullscreen?.();
@@ -373,6 +423,18 @@ export class HUD {
       this.hideMobileFullscreenPrompt();
     });
     this.root.appendChild(this.mobileFsPromptEl);
+    this.refreshLanguage();
+  }
+
+  private label(el: HTMLElement, source: string): void {
+    this.labels.push(() => (el.textContent = t(source)));
+  }
+
+  /** Writes everything again that is only written when it changes. */
+  refreshLanguage(): void {
+    for (const write of this.labels) write();
+    this.lastDraftDone = this.lastNumbersHtml = this.lastPowersHtml = this.lastFareHtml = this.lastLocKey = '';
+    for (const face of this.abilityFaces.flat()) face.refresh();
   }
 
   private get isTouchMode(): boolean {
@@ -486,8 +548,8 @@ export class HUD {
     const pictures = pair.powers.map((id) => powerPicture(defaultPowerRegistry.get(id)!)).join('');
     el.innerHTML =
       `<div class="hud-pair-pictures">${pictures}</div><div>` +
-      (isNew ? '<div class="hud-pair-label">📓 NEW IN YOUR NOTEBOOK</div>' : '') +
-      `<div class="hud-pair-name">${pair.name}</div>${isNew ? `<div class="hud-pair-text">${pair.text}</div>` : ''}</div>`;
+      (isNew ? '<div class="hud-pair-label">' + t('📓 NEW IN YOUR NOTEBOOK') + '</div>' : '') +
+      `<div class="hud-pair-name">${t(pair.name)}</div>${isNew ? `<div class="hud-pair-text">${t(pair.text)}</div>` : ''}</div>`;
     this.pairBox.appendChild(el);
     setTimeout(() => el.remove(), isNew ? 5200 : 2200);
   }
@@ -518,19 +580,14 @@ export class HUD {
     const snoozing = powerManager.getSlot('snooze_button')?.isActive === true;
     this.timerBox.classList.toggle('frozen', data.inBreakMode || snoozing);
     this.timerLabel.textContent = data.inBreakMode
-      ? 'FROZEN (BREAK)'
+      ? t('FROZEN (BREAK)')
       : snoozing
-        ? '😴 SNOOZING…'
-        : `TIER ${shift.tier} • SHIFT TIME`;
+        ? t('😴 SNOOZING…')
+        : t('TIER {tier} • SHIFT TIME', { tier: shift.tier });
 
     // Banners
     if (data.activeEvent) {
-      const names = {
-        rushHour: '🚗 RUSH HOUR (2× TRAFFIC)',
-        rain: '🌧️ RAINSTORM (−15% GRIP, +30% STYLE)',
-        roadWorks: '🚧 ROAD WORKS (DETOURS ACTIVE)',
-      };
-      this.eventBanner.textContent = `${names[data.activeEvent.kind]} • ${Math.ceil(data.activeEvent.remaining)}s`;
+      this.eventBanner.textContent = `${t(EVENT_BANNERS[data.activeEvent.kind])} • ${Math.ceil(data.activeEvent.remaining)}s`;
       this.eventBanner.style.display = 'block';
     } else {
       this.eventBanner.style.display = 'none';
@@ -547,10 +604,10 @@ export class HUD {
     }
     if (shift.deliveryComboMult > 1.01) {
       this.comboBadge.style.display = 'inline-block';
-      this.comboBadge.textContent = `DELIVERY COMBO ×${shift.deliveryComboMult.toFixed(2)}`;
+      this.comboBadge.textContent = t('DELIVERY COMBO ×{mult}', { mult: shift.deliveryComboMult.toFixed(2) });
     } else if (shift.style.comboCount > 1) {
       this.comboBadge.style.display = 'inline-block';
-      this.comboBadge.textContent = `STYLE COMBO ×${shift.style.comboMult.toFixed(1)}`;
+      this.comboBadge.textContent = t('STYLE COMBO ×{mult}', { mult: shift.style.comboMult.toFixed(1) });
     } else {
       this.comboBadge.style.display = 'none';
     }
@@ -563,7 +620,7 @@ export class HUD {
       for (let i = 0; i < draft.of; i++) {
         dotsHtml += `<span class="draft-dot${i < draft.done ? ' filled' : ''}"></span>`;
       }
-      this.draftProgressEl.innerHTML = `${dotsHtml} <span>next power</span>`;
+      this.draftProgressEl.innerHTML = `${dotsHtml} <span>${t('next power')}</span>`;
     }
 
     // The numbers that the powers on the taxi talk about
@@ -571,7 +628,7 @@ export class HUD {
       .map(({ id, name, icon, color, text }) => {
         const value = Math.floor(powerManager.getCounter(id));
         const state = value === 0 ? ' none' : value >= numberMax(powerManager, id) ? ' full' : '';
-        return `<span class="hud-number${state}" style="--build:${color}" title="${name}: ${text}">${icon}<b>${value}</b><small>${name}</small></span>`;
+        return `<span class="hud-number${state}" style="--build:${color}" title="${t(name)}: ${t(text)}">${icon}<b>${value}</b><small>${t(name)}</small></span>`;
       })
       .join('');
     if (numbersHtml !== this.lastNumbersHtml) this.numbersEl.innerHTML = this.lastNumbersHtml = numbersHtml;
@@ -582,7 +639,7 @@ export class HUD {
       .map(({ def, stacks }) => {
         const badge = def.badge?.(powerManager.getCounter(def.id));
         return (
-          `<span class="hud-power-chip rarity-${def.rarity}" title="${def.name}">${powerPicture(def)}` +
+          `<span class="hud-power-chip rarity-${def.rarity}" title="${t(def.name)}">${powerPicture(def)}` +
           `${stacks > 1 ? `<i class="stacks">×${stacks}</i>` : ''}${badge ? `<i class="badge">${badge}</i>` : ''}</span>`
         );
       })
@@ -657,19 +714,7 @@ export class HUD {
     const scheme = data.controlScheme ?? 'keyboard';
     if (scheme !== this.lastControlScheme) {
       this.lastControlScheme = scheme;
-      if (scheme === 'gamepad') {
-        this.controlsHintEl.innerHTML = `
-          <kbd>RT</kbd>/<kbd>LT</kbd> Drive &nbsp;<kbd>LS</kbd> Steer &nbsp;<kbd>RS</kbd> Camera &nbsp;<kbd>A</kbd> Drift &nbsp;<kbd>B</kbd> Nitro<br/>
-          <kbd>X</kbd>/<kbd>Y</kbd>/<kbd>RB</kbd> Powers &nbsp;<kbd>D-Pad ←/→</kbd> Blinkers &nbsp;<kbd>L3</kbd> Horn<br/>
-          <kbd>D-Pad ↓</kbd> 180° Turn (&lt;10 km/h) &nbsp;<kbd>D-Pad ↑</kbd> Shop &nbsp;<kbd>R3</kbd> Look Back &nbsp;<kbd>View</kbd> Reset &nbsp;<kbd>Menu</kbd> Pause
-        `;
-      } else {
-        this.controlsHintEl.innerHTML = `
-          <kbd>WASD</kbd> Drive &nbsp;<kbd>Space</kbd> Drift &nbsp;<kbd>Shift</kbd> Nitro<br/>
-          <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>F</kbd> Powers &nbsp;<kbd>Z</kbd>/<kbd>X</kbd> Blinkers &nbsp;<kbd>H</kbd> Horn<br/>
-          <kbd>T</kbd> 180° Turn (&lt;10 km/h) &nbsp;<kbd>B</kbd> Shop Break &nbsp;<kbd>C</kbd> Look Back &nbsp;<kbd>R</kbd> Reset &nbsp;<kbd>P</kbd> Pause
-        `;
-      }
+      this.controlsHintEl.innerHTML = controlsHint(scheme);
     }
 
     // Street & Landmark indicator
@@ -721,12 +766,22 @@ export class HUD {
     let liveFareKey = 'hidden';
 
     if (fares.length === 0) {
-      const close = '<button type="button" class="hud-legend-close touch-only" aria-label="Hide for this shift">✕</button>';
+      const close = `<button type="button" class="hud-legend-close touch-only" aria-label="${t('Hide for this shift')}">✕</button>`;
       html = this.legendHidden
         ? ''
         : data.inBreakMode
-        ? `<div class="hud-fare-card">${close}<div class="hud-fare-dest">🔧 GARAGE BREAK</div><div class="hud-fare-sub">Follow the cyan GPS route to any Raxi Garage, or ${touch ? 'tap 🛒' : 'press B'} to resume shift.</div></div>`
-        : `<div class="hud-fare-card">${close}<div class="hud-fare-dest">🚖 LOOKING FOR FARE</div><div class="hud-fare-sub">Stop in a colored ring: 🟢 Short • 🟡 Med • 🔴 Long<br/>${touch ? 'Tap 🛒' : 'Press <b>B</b>'} anytime (empty cab) for Garage Break.</div></div>`;
+          ? `<div class="hud-fare-card">${close}<div class="hud-fare-dest">${t('🔧 GARAGE BREAK')}</div><div class="hud-fare-sub">${
+              touch
+                ? t('Follow the cyan GPS route to any Raxi Garage, or tap 🛒 to resume shift.')
+                : t('Follow the cyan GPS route to any Raxi Garage, or press B to resume shift.')
+            }</div></div>`
+          : `<div class="hud-fare-card">${close}<div class="hud-fare-dest">${t('🚖 LOOKING FOR FARE')}</div><div class="hud-fare-sub">${t(
+              'Stop in a colored ring: 🟢 Short • 🟡 Med • 🔴 Long'
+            )}<br/>${
+              touch
+                ? t('Tap 🛒 anytime (empty cab) for Garage Break.')
+                : t('Press <b>B</b> anytime (empty cab) for Garage Break.')
+            }</div></div>`;
     } else {
       let totalLiveCash = 0;
       let totalLiveTime = 0;
@@ -750,8 +805,11 @@ export class HUD {
         const cashStr = `$${totalLiveCash.toLocaleString()}`;
         const subStr =
           previews.length > 1
-            ? `${previews.length} FARES • +${totalLiveTime.toFixed(1)}s`
-            : `${previews[0].preview.midasTriple ? '👑 ×3 • ' : ''}GRADE ${previews[0].preview.ratings.grade} • +${totalLiveTime.toFixed(1)}s`;
+            ? t('{count} FARES • +{seconds}s', { count: previews.length, seconds: totalLiveTime.toFixed(1) })
+            : `${previews[0].preview.midasTriple ? '👑 ×3 • ' : ''}${t('GRADE {grade} • +{seconds}s', {
+                grade: previews[0].preview.ratings.grade,
+                seconds: totalLiveTime.toFixed(1),
+              })}`;
         liveFareKey = `${cashStr}|${subStr}`;
         if (liveFareKey !== this.lastLiveFareKey) {
           this.liveFareBox.style.display = 'flex';
@@ -770,8 +828,8 @@ export class HUD {
 
           const rulesHtml = isGrandma
             ? `<div class="hud-rules-checklist">
-              <span class="${data.rulesChecklist.redLights === 0 ? 'rule-ok' : 'rule-fail'}">🚦 Lights ${data.rulesChecklist.redLights === 0 ? '✓' : `✗${data.rulesChecklist.redLights}`}</span>
-              <span class="${fare.accidents === 0 ? 'rule-ok' : 'rule-fail'}">🛡️ Safe ${fare.accidents === 0 ? '✓' : `✗${fare.accidents}`}</span>
+              <span class="${data.rulesChecklist.redLights === 0 ? 'rule-ok' : 'rule-fail'}">🚦 ${t('Lights')} ${data.rulesChecklist.redLights === 0 ? '✓' : `✗${data.rulesChecklist.redLights}`}</span>
+              <span class="${fare.accidents === 0 ? 'rule-ok' : 'rule-fail'}">🛡️ ${t('Safe')} ${fare.accidents === 0 ? '✓' : `✗${fare.accidents}`}</span>
             </div>`
             : '';
 
@@ -781,27 +839,27 @@ export class HUD {
               <div class="hud-fare-emoji">${fare.passenger.emoji}</div>
               <div style="min-width:0;flex:1">
                 <div class="hud-fare-dest">${fare.destinationName} (${dist} m)</div>
-                <div class="hud-fare-sub">${fare.passenger.name} • ${fare.passenger.tagline}</div>
+                <div class="hud-fare-sub">${t(fare.passenger.name)} • ${t(fare.passenger.tagline)}</div>
               </div>
               <div class="hud-fare-payout">$${rewards.cash.toLocaleString()}</div>
             </div>
             <div class="hud-bar-row">
-              <span>⚡ SPD ${Math.round(w.speed * 100)}%</span>
+              <span>⚡ ${t('SPD')} ${Math.round(w.speed * 100)}%</span>
               <div class="hud-bar-track"><div class="hud-bar-fill" style="width:${Math.round(ratings.speedRating * 100)}%;background:#29b6f6"></div></div>
               <span>${Math.round(ratings.speedRating * 100)}%</span>
             </div>
             <div class="hud-bar-row">
-              <span>🔥 STY ${Math.round(w.style * 100)}%</span>
+              <span>🔥 ${t('STY')} ${Math.round(w.style * 100)}%</span>
               <div class="hud-bar-track"><div class="hud-bar-fill" style="width:${Math.round(ratings.styleRating * 100)}%;background:#ffab00"></div></div>
               <span>${Math.round(ratings.styleRating * 100)}%</span>
             </div>
             <div class="hud-bar-row">
-              <span>🛡️ SAF ${Math.round(w.safety * 100)}%</span>
+              <span>🛡️ ${t('SAF')} ${Math.round(w.safety * 100)}%</span>
               <div class="hud-bar-track"><div class="hud-bar-fill" style="width:${Math.round(ratings.safetyRating * 100)}%;background:#00e676"></div></div>
               <span>${Math.round(ratings.safetyRating * 100)}%</span>
             </div>
             <div class="hud-bar-row">
-              <span>⌛ PAT</span>
+              <span>⌛ ${t('PAT')}</span>
               <div class="hud-bar-track"><div class="hud-bar-fill" style="width:${pat}%;background:${pat < 25 ? '#ff3d57' : '#cfd8dc'}"></div></div>
               <span>${ratings.grade}</span>
             </div>

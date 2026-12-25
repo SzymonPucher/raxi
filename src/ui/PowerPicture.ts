@@ -22,3 +22,19 @@ export function preloadPowerPictures(): void {
   sheet = new Image();
   sheet.src = sheetUrl;
 }
+
+/** Draws a power's picture on a canvas. Leaves the place empty until the sheet has arrived. */
+export function drawPowerPicture(
+  g: CanvasRenderingContext2D,
+  id: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): void {
+  const place = PLACES.get(id);
+  if (!sheet?.naturalWidth || place === undefined) return;
+  const w = sheet.naturalWidth / columns;
+  const h = sheet.naturalHeight / rows;
+  g.drawImage(sheet, (place % columns) * w, Math.floor(place / columns) * h, w, h, x, y, width, height);
+}

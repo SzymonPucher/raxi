@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import * as THREE from 'three';
 import { PowerFx } from '../../fx/PowerFx';
 import { PhysicsWorld } from '../../physics/PhysicsWorld';
@@ -415,8 +416,8 @@ export class PowerWorld implements PowerWorldActions {
     this.updateBall(dt, ctx);
     this.smashIce(dt, ctx);
     if (vehicle.isMonster) this.flatten(dt, ctx);
-    if (this.rocket) this.plough(dt, ctx, 'BLAST OFF');
-    else if (ctx.counter('meltdown') && !vehicle.isGhost && !vehicle.isAboveTraffic) this.plough(dt, ctx, 'MELTED');
+    if (this.rocket) this.plough(dt, ctx, t('BLAST OFF'));
+    else if (ctx.counter('meltdown') && !vehicle.isGhost && !vehicle.isAboveTraffic) this.plough(dt, ctx, t('MELTED'));
     if (powers.has('wrecking_ball')) this.swingBall(dt, ctx);
     this.topple(dt, ctx);
     this.launchFireworks(dt);
@@ -442,7 +443,7 @@ export class PowerWorld implements PowerWorldActions {
       fx.glitter(p.x, p.y + 0.6, p.z, 5);
       if (this.coins.left === 0) {
         const seconds = ctx.addTime(ALL_COINS_SECONDS, 'Coin Trail');
-        ctx.showPopup(`🪙 ALL COINS +${seconds.toFixed(1)}s`, '#ffd740');
+        ctx.showPopup(t('🪙 ALL COINS +{seconds}s', { seconds: seconds.toFixed(1) }), '#ffd740');
       }
     }
     if (this.coins.left !== ctx.counter('coin_trail')) ctx.setCounter('coin_trail', this.coins.left);
@@ -452,7 +453,7 @@ export class PowerWorld implements PowerWorldActions {
       ctx.gain('momentum', GATE_MOMENTUM);
       ctx.surge(1);
       ctx.playSound('ding');
-      ctx.showPopup(`⛩️ TIME GATE +${seconds.toFixed(1)}s`, '#69f0ae');
+      ctx.showPopup(t('⛩️ TIME GATE +{seconds}s', { seconds: seconds.toFixed(1) }), '#69f0ae');
       fx.glow.burst(p.x, p.y + 0.8, p.z, 30, 12, {
         life: 0.6,
         size: 0.8,
@@ -474,13 +475,13 @@ export class PowerWorld implements PowerWorldActions {
     this.wreckAll(cars);
     const { fx } = this.host;
     ctx.addCash(hits * CAR_CASH);
-    ctx.addStyle(hits * 20, 'BOWLED');
+    ctx.addStyle(hits * 20, t('BOWLED'));
     ctx.playSound('crunch');
     fx.smack(this.ball.x, this.ball.y + 0.6, this.ball.z);
     if (before < STRIKE && this.ball.pins >= STRIKE) {
       ctx.addCash(STRIKE_CASH);
       ctx.playSound('jackpot');
-      ctx.showPopup(`🎳 STRIKE! +$${STRIKE_CASH}`, '#ffd600', true);
+      ctx.showPopup(t('🎳 STRIKE! +${cash}', { cash: STRIKE_CASH }), '#ffd600', true);
       fx.confetti(this.ball.x, this.ball.y + 1, this.ball.z, 24);
     }
   }
@@ -500,7 +501,7 @@ export class PowerWorld implements PowerWorldActions {
       this.wreck(car, false);
       car.despawn();
       ctx.addCash(CAR_CASH);
-      ctx.addStyle(15, 'ICE BREAKER');
+      ctx.addStyle(15, t('ICE BREAKER'));
       ctx.playSound('freeze');
       this.host.shake(0.3, 0.15);
     }
@@ -518,7 +519,7 @@ export class PowerWorld implements PowerWorldActions {
       this.wreck(car, false);
       vehicle.hop(0.35);
       ctx.addCash(CAR_CASH);
-      ctx.addStyle(25, 'CRUSHED');
+      ctx.addStyle(25, t('CRUSHED'));
       ctx.playSound('crunch');
       fx.dustRing(car.x, car.z, 4.5, 1.4);
       fx.glow.burst(car.x, car.y, car.z, 10, 7, { life: 0.4, size: 0.5, color: 0xffecb3, endColor: 0xff6d00, gravity: 14, stretch: 4 }, 3);
@@ -554,7 +555,7 @@ export class PowerWorld implements PowerWorldActions {
       );
       fx.smack(at.x, at.y + 0.3, at.z);
       ctx.playSound('clank');
-      if (this.wreck(car)) ctx.addStyle(15, 'WRECKING BALL');
+      if (this.wreck(car)) ctx.addStyle(15, t('WRECKING BALL'));
     }
   }
 
@@ -575,7 +576,7 @@ export class PowerWorld implements PowerWorldActions {
       next.launch((dx / d) * 9, 4.5, (dz / d) * 9, { x: (dz / d) * 3, y: 1, z: (-dx / d) * 3 });
       this.host.fx.smack(next.x, next.y + 0.3, next.z);
       ctx.playSound('crunch');
-      if (this.wreck(next, false)) ctx.showPopup('DOMINO!', '#ffe082');
+      if (this.wreck(next, false)) ctx.showPopup(t('DOMINO!'), '#ffe082');
     }
   }
 

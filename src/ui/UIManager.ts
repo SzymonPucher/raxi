@@ -8,16 +8,18 @@ import { BuildId } from '../powers/builds';
 import { DraftOffer } from '../powers/Draft';
 import { PowerManager } from '../powers/PowerManager';
 import { PowerDef } from '../powers/PowerTypes';
+import { Language } from '../i18n';
 import { GameSettings, HighScoreEntry, PersistentStats } from '../save/Storage';
 import { Shop } from '../shop/Shop';
 import { MapId } from '../world/MapRegistry';
 import { HUD } from './hud/HUD';
+import { HowToPlay } from './howto/HowToPlay';
 import {
   ScreenCallbacks,
   markMapLoading,
   renderDraftScreen,
   renderHighScores,
-  renderHowToPlay,
+  renderHowToOffer,
   renderMainMenu,
   renderNotebook,
   renderPauseMenu,
@@ -31,6 +33,7 @@ export type ActiveScreen =
   | 'none'
   | 'main'
   | 'pause'
+  | 'howToOffer'
   | 'howToPlay'
   | 'highScores'
   | 'notebook'
@@ -46,6 +49,7 @@ export class UIManager {
   public readonly hud: HUD;
   public activeScreen: ActiveScreen = 'none';
   private readonly screenOverlay: HTMLDivElement;
+  private howTo: HowToPlay | null = null;
   private focusables: HTMLElement[] = [];
   private focusIdx = 0;
   private fullscreenState: FullscreenState = {
@@ -99,7 +103,7 @@ export class UIManager {
     this.applyFocusVisual();
   }
 
-  showMainMenu(stats: PersistentStats, selectedMap: MapId, focusMapId?: MapId): void {
+  showMainMenu(stats: PersistentStats, selectedMap: MapId, focusMapId?: MapId, focusLanguage?: Language): void {
     this.hud.setVisible(false);
     const focusables = renderMainMenu(
       this.screenOverlay,
@@ -113,6 +117,7 @@ export class UIManager {
       const cardIdx = focusables.findIndex((el) => el.dataset.mapId === focusMapId);
       if (cardIdx >= 0) initialIdx = cardIdx;
     }
+    if (focusLanguage) initialIdx = focusables.findIndex((el) => el.dataset.lang === focusLanguage);
     this.mountScreen('main', focusables, initialIdx >= 0 ? initialIdx : 0);
   }
 
@@ -128,7 +133,12 @@ export class UIManager {
   }
 
   showHowToPlay(): void {
-    this.mountScreen('howToPlay', renderHowToPlay(this.screenOverlay, this.callbacks));
+    this.howTo = new HowToPlay(this.screenOverlay, () => this.callbacks.onCloseSubscreen());
+    this.mountScreen('howToPlay', []); // It has its own way around with keys and pad
+  }
+
+  showHowToOffer(): void {
+    this.mountScreen('howToOffer', renderHowToOffer(this.screenOverlay, this.callbacks));
   }
 
   showHighScores(scores: readonly HighScoreEntry[]): void {
@@ -215,9 +225,16 @@ export class UIManager {
       if (this.activeScreen === 'pause') this.callbacks.onResume();
       else if (this.activeScreen === 'notebook' || this.activeScreen === 'settings' || this.activeScreen === 'howToPlay' || this.activeScreen === 'highScores') {
         this.callbacks.onCloseSubscreen();
+      } else if (this.activeScreen === 'howToOffer') {
+        this.callbacks.onQuitToMenu();
       } else if (this.activeScreen === 'shop') {
         this.callbacks.onShopLeaveToBreak();
       }
+      return;
+    }
+
+    if (this.activeScreen === 'howToPlay') {
+      this.howTo?.handleInput(input);
       return;
     }
 

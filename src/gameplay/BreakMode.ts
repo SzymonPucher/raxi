@@ -1,3 +1,4 @@
+import { msg } from '../i18n';
 import { BALANCE } from '../core/config/balance';
 
 export interface BreakStartCheck {
@@ -25,15 +26,15 @@ export class BreakMode {
     inDraft: boolean;
     timeRemaining: number;
   }): BreakStartCheck {
-    if (this.active) return { allowed: false, reason: 'Already on break' };
+    if (this.active) return { allowed: false, reason: msg('Already on break') };
     if (params.hasActivePassenger) {
-      return { allowed: false, reason: 'Drop off passenger first!' };
+      return { allowed: false, reason: msg('Drop off passenger first!') };
     }
     if (params.inDraft) {
-      return { allowed: false, reason: 'Finish power draft first!' };
+      return { allowed: false, reason: msg('Finish power draft first!') };
     }
     if (params.timeRemaining <= BALANCE.minTimeForBreak) {
-      return { allowed: false, reason: 'Too little time left!' };
+      return { allowed: false, reason: msg('Too little time left!') };
     }
     return { allowed: true };
   }

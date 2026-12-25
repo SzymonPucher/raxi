@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { ActiveSlotState, isReady } from '../../powers/PowerManager';
 import { powerPicture } from '../PowerPicture';
 
@@ -36,8 +37,13 @@ export class AbilityFace {
         ? `${slot.activeRemaining.toFixed(1)}s`
         : state === 'waiting'
           ? `${Math.ceil(slot.cooldownRemaining)}s`
-          : slot.def.name;
+          : t(slot.def.name);
     if (seconds !== this.seconds) this.label.textContent = this.seconds = seconds;
+  }
+
+  /** Draws it again on the next update, for a new language. */
+  refresh(): void {
+    this.powerId = undefined;
   }
 
   private draw(slot: ActiveSlotState | null): void {
@@ -51,6 +57,6 @@ export class AbilityFace {
       `<span class="ability-key">${this.key}${this.key && this.powerId === 'nitro_tank' ? '<i>/SHFT</i>' : ''}</span>` +
       '<span class="ability-name"></span>';
     this.label = this.host.querySelector('.ability-name')!;
-    this.label.textContent = this.seconds = slot ? slot.def.name : 'Empty';
+    this.label.textContent = this.seconds = t(slot ? slot.def.name : 'Empty');
   }
 }

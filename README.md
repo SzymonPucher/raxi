@@ -11,6 +11,8 @@
 - **Shop Break & Car Condition**: Freeze the shift clock when empty (`B`), drive into any of 4 Raxi Garages to repair damage and wash the car, cleanse curses, or buy seeded stock powers.
 - **Pedestrians who get run over**: limp bodies that fold over the bonnet, fly over the roof or end up under the wheels, with blood on the road, on the car and on their clothes.
 - **Sound**: a four-cylinder taxi engine simulated from its physics, with start-up, six gears, rev limiter and misfires when damaged; tire screech, and full SFX. There is no background music.
+- **English and Polish**: the game follows the browser's language at first, and the EN / PL switch on the main menu changes it.
+- **How to play**: seven topics with moving pictures, in the main menu and the pause menu, and offered before the very first shift.
 
 ## Controls
 | Action | Key |
@@ -38,6 +40,11 @@ npm test           # Vitest unit test suite
 npm run lint       # ESLint check
 npm run build      # Production static build -> dist/ (deployable to itch.io / GitHub Pages)
 ```
+
+### Texts, Polish and the how-to section
+English texts stay in the code, inside `t('…')` from `src/i18n`, or `msg('…')` if they are kept in a table and translated later. The English text is the key of its translation: `src/i18n/pl.ts` holds the menus, HUD and messages, `plPowers.ts` the cards and `plHowTo.ts` the how-to section. Values go in as `{name}`. `tests/I18n.test.ts` fails when a text has no translation, when a translation is left over, or when a placeholder, a tag or a card's number differs. The loading screen in `index.html` has its two languages side by side, because it shows before the game's code has loaded.
+
+The how-to section is in `src/ui/howto/`: `topics.ts` has the topics and what to remember (its numbers come from `BALANCE`), the `…Scenes.ts` files draw the moving pictures with the shapes in `Painter.ts`.
 
 ### Vehicle models
 The taxi and all traffic cars are modelled in Blender 5.x. `blender/build_vehicles.py` builds every car and writes both `blender/vehicles.blend` and the `src/assets/models/vehicles.glb` the game loads:

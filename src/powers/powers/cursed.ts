@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { PowerDef } from '../PowerTypes';
 
 /**
@@ -28,7 +29,7 @@ export const CURSED_POWERS: PowerDef[] = [
           if (ev.kind === 'traffic' || ev.kind === 'wall') {
             const seconds = 2 * ctx.curseBite;
             ctx.subtractTime(seconds);
-            ctx.showPopup(`GLASS CANNON −${seconds}s!`, '#ff3d00');
+            ctx.showPopup(t('GLASS CANNON −{seconds}s!', { seconds }), '#ff3d00');
           }
         },
       },
@@ -161,7 +162,7 @@ export const CURSED_POWERS: PowerDef[] = [
         ctx.setCounter('fake_mustache', ctx.counter('fake_mustache') + 1);
         const fine = ctx.takeCash(12 * ctx.curseBite);
         ctx.playSound('alarm');
-        ctx.showPopup(fine > 0 ? `👮 FINE −$${fine}` : '👮 JUST A WARNING', '#ff5252');
+        ctx.showPopup(fine > 0 ? t('👮 FINE −${fine}', { fine }) : t('👮 JUST A WARNING'), '#ff5252');
       },
     },
   },
@@ -199,7 +200,7 @@ export const CURSED_POWERS: PowerDef[] = [
         ctx.damageCar(15 * ctx.curseBite);
         const seconds = 5 * ctx.curseBite;
         ctx.subtractTime(seconds);
-        ctx.showPopup(`💥 BOOM! −${seconds}s`, '#ff3d00', true);
+        ctx.showPopup(t('💥 BOOM! −{seconds}s', { seconds }), '#ff3d00', true);
       },
     },
   },

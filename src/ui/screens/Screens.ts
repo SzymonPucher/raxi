@@ -1,3 +1,4 @@
+import { LANGUAGES, Language, getLanguage, t } from '../../i18n';
 import garageOwnerUrl from '../../assets/garage-owner.svg';
 import { RestrictedAuthState } from '../../auth/RestrictedAuth';
 import { BALANCE } from '../../core/config/balance';
@@ -30,7 +31,7 @@ export function markMapLoading(container: HTMLElement, mapId: MapId, state: 'loa
   top.querySelector('.map-card-badge')?.remove();
   const badge = document.createElement('span');
   badge.className = `map-card-badge ${state}`;
-  badge.textContent = state === 'loading' ? 'LOADING…' : 'FAILED, TRY AGAIN';
+  badge.textContent = state === 'loading' ? t('LOADING…') : t('FAILED, TRY AGAIN');
   top.append(badge);
   card.setAttribute('aria-busy', String(state === 'loading'));
   const start = container.querySelector<HTMLButtonElement>('[data-act="new"]');
@@ -59,7 +60,8 @@ export interface ScreenCallbacks {
   onRestartShift(): void;
   onQuitToMenu(): void;
   onOpenSettings(from: 'main' | 'pause'): void;
-  onOpenHowToPlay(): void;
+  onOpenHowToPlay(from: 'main' | 'pause'): void;
+  onSetLanguage(language: Language): void;
   onOpenHighScores(): void;
   onOpenNotebook(): void;
   onCloseSubscreen(): void;
@@ -79,11 +81,11 @@ export interface ScreenCallbacks {
 }
 
 function powerPill(power: { id: string; name: string; icon: string }, stacks: number, note = ''): string {
-  return `<span class="power-pill">${powerPicture(power)}${power.name}${stacks > 1 ? ` ×${stacks}` : ''}${note}</span>`;
+  return `<span class="power-pill">${powerPicture(power)}${t(power.name)}${stacks > 1 ? ` ×${stacks}` : ''}${note}</span>`;
 }
 
 function slotButton(key: string, power: PowerDef | undefined): string {
-  return `<button class="raxi-btn slot-swap">${power ? powerPicture(power) : ''}Replace ${key}: ${power?.name ?? 'Empty'}</button>`;
+  return `<button class="raxi-btn slot-swap">${power ? powerPicture(power) : ''}${t('Replace {key}: {power}', { key, power: t(power?.name ?? 'Empty') })}</button>`;
 }
 
 const ABILITY_KEYS = ['Q', 'E', 'F'];
@@ -98,13 +100,13 @@ function renderSlotChoice(
   const slots = powerManager.activeSlots;
   container.innerHTML = `
     <div class="screen-panel cards-panel narrow">
-      <h2>REPLACE AN ABILITY</h2>
+      <h2>${t('REPLACE AN ABILITY')}</h2>
       <div class="raxi-checker"></div>
-      <p class="screen-subtitle">There is no room for <b>${power.name}</b>. Pick which ability has to go:</p>
+      <p class="screen-subtitle">${t('There is no room for <b>{power}</b>. Pick which ability has to go:', { power: t(power.name) })}</p>
       <div class="slot-swap-new">${powerPicture(power)}</div>
       <div class="btn-stack">
         ${slots.map((slot, i) => slotButton(ABILITY_KEYS[i], slot?.def)).join('')}
-        <button class="raxi-btn danger">Cancel</button>
+        <button class="raxi-btn danger">${t('Cancel')}</button>
       </div>
     </div>
   `;
@@ -119,9 +121,9 @@ function buildWall(bests: Readonly<Partial<Record<BuildId, number>>>): string {
   if (rows.length === 0) return '';
   const plates = rows.map(([id, score]) => {
     const { icon, name, color } = BUILDS[id];
-    return `<div class="build-plate" style="--build:${color}"><span>${icon} ${name}</span><b>$${score.toLocaleString()}</b></div>`;
+    return `<div class="build-plate" style="--build:${color}"><span>${icon} ${t(name)}</span><b>$${score.toLocaleString()}</b></div>`;
   });
-  return `<div class="shop-section-title">BEST SHIFTS ON THE GARAGE WALL</div><div class="build-wall">${plates.join('')}</div>`;
+  return `<div class="shop-section-title">${t('BEST SHIFTS ON THE GARAGE WALL')}</div><div class="build-wall">${plates.join('')}</div>`;
 }
 
 /** The pairs of powers found so far, and a blank page for each one that is still out there. */
@@ -137,20 +139,20 @@ export function renderNotebook(
     return `
       <div class="notebook-page">
         <div class="notebook-pictures">${powers.map((p) => powerPicture(p)).join('')}</div>
-        <div class="notebook-name">${pair.name}</div>
-        <div class="notebook-powers">${powers.map((p) => p.name).join(' + ')}</div>
-        <div class="notebook-text">${pair.text}</div>
+        <div class="notebook-name">${t(pair.name)}</div>
+        <div class="notebook-powers">${powers.map((p) => t(p.name)).join(' + ')}</div>
+        <div class="notebook-text">${t(pair.text)}</div>
       </div>`;
   });
   const count = PAIRS.filter((p) => found.includes(p.id)).length;
   container.innerHTML = `
     <div class="screen-panel cards-panel">
-      <h2 style="text-align:center">📓 NOTEBOOK</h2>
+      <h2 style="text-align:center">${t('📓 NOTEBOOK')}</h2>
       <div class="raxi-checker"></div>
-      <p class="screen-subtitle" style="text-align:center">Some powers do more together. You have found <b>${count} of ${PAIRS.length}</b> pairs.</p>
+      <p class="screen-subtitle" style="text-align:center">${t('Some powers do more together. You have found <b>{count} of {all}</b> pairs.', { count, all: PAIRS.length })}</p>
       <div class="notebook">${pages.join('')}</div>
       ${buildWall(bests)}
-      <div class="btn-row"><button class="raxi-btn primary">BACK</button></div>
+      <div class="btn-row"><button class="raxi-btn primary">${t('BACK')}</button></div>
     </div>
   `;
   const btns = Array.from(container.querySelectorAll<HTMLElement>('button'));
@@ -173,14 +175,14 @@ export function updateScreenFullscreenButtons(
     homeBtn.classList.toggle('hidden', !state.isSupported || state.isStandalone);
     homeBtn.classList.toggle('active-fs', state.isFullscreen);
     homeBtn.setAttribute('aria-pressed', state.isFullscreen ? 'true' : 'false');
-    homeBtn.textContent = state.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ ENABLE FULLSCREEN';
+    homeBtn.textContent = state.isFullscreen ? t('⛶ EXIT FULLSCREEN') : t('⛶ ENABLE FULLSCREEN');
   }
 
   const pauseBtn = container.querySelector<HTMLButtonElement>('#btn-pause-fullscreen');
   if (pauseBtn) {
     pauseBtn.classList.toggle('hidden', !state.isSupported);
     pauseBtn.setAttribute('aria-pressed', state.isFullscreen ? 'true' : 'false');
-    pauseBtn.textContent = state.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ FULLSCREEN';
+    pauseBtn.textContent = state.isFullscreen ? t('⛶ EXIT FULLSCREEN') : t('⛶ FULLSCREEN');
   }
 
   const menuRow = container.querySelector<HTMLElement>('#s-fullscreen-row');
@@ -191,7 +193,7 @@ export function updateScreenFullscreenButtons(
   if (menuBtn) {
     menuBtn.classList.toggle('hidden', !state.isSupported);
     menuBtn.setAttribute('aria-pressed', state.isFullscreen ? 'true' : 'false');
-    menuBtn.textContent = state.isFullscreen ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+    menuBtn.textContent = state.isFullscreen ? t('EXIT FULLSCREEN') : t('FULLSCREEN');
   }
 }
 
@@ -214,33 +216,43 @@ export function renderMainMenu(
         aria-pressed="${active ? 'true' : 'false'}"
       >
         <div class="map-card-top">
-          <span class="map-card-title">${getMapIcon(m.id)} ${m.name}</span>
-          ${active ? '<span class="map-card-badge">SELECTED</span>' : ''}
+          <span class="map-card-title">${getMapIcon(m.id)} ${t(m.name)}</span>
+          ${active ? `<span class="map-card-badge">${t('SELECTED')}</span>` : ''}
         </div>
-        <div class="map-card-sub">${m.subtitle}</div>
+        <div class="map-card-sub">${t(m.subtitle)}</div>
       </button>
     `;
   }).join('');
 
+  const languages = LANGUAGES.map(({ id, label }) => {
+    const active = id === getLanguage();
+    return `<button type="button" class="lang-btn${active ? ' active' : ''}" data-lang="${id}" lang="${id}" title="${label}" aria-pressed="${active}">${id.toUpperCase()}</button>`;
+  }).join('');
+
   container.innerHTML = `
     <div class="screen-panel narrow main-menu-panel">
+      <div class="lang-switch" role="group" aria-label="${t('Language')}">${languages}</div>
       <h1 class="raxi-logo">RAXI</h1>
       <div class="raxi-checker"></div>
-      <p class="screen-subtitle">Roguelike Arcade Taxi • Pick up, drift, draft powers, survive the shift!</p>
+      <p class="screen-subtitle">${t('Roguelike Arcade Taxi • Pick up, drift, draft powers, survive the shift!')}</p>
       <div class="map-selector-section">
-        <div class="map-selector-label">SELECT CITY MAP</div>
+        <div class="map-selector-label">${t('SELECT CITY MAP')}</div>
         <div class="map-selector-grid">${mapCardsHtml}</div>
       </div>
       <div class="btn-stack">
-        <button class="raxi-btn primary" data-act="new">🚖 NEW SHIFT</button>
-        <button type="button" class="raxi-btn btn-home-fullscreen${fs.isFullscreen ? ' active-fs' : ''}${hideHomeFs ? ' hidden' : ''}" id="btn-home-fullscreen" data-act="fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}">${fs.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ ENABLE FULLSCREEN'}</button>
-        <button class="raxi-btn" data-act="how">📖 HOW TO PLAY</button>
-        <button class="raxi-btn" data-act="notebook">📓 NOTEBOOK</button>
-        <button class="raxi-btn" data-act="scores">🏆 HIGH SCORES</button>
-        <button class="raxi-btn" data-act="settings">⚙️ SETTINGS</button>
+        <button class="raxi-btn primary" data-act="new">${t('🚖 NEW SHIFT')}</button>
+        <button type="button" class="raxi-btn btn-home-fullscreen${fs.isFullscreen ? ' active-fs' : ''}${hideHomeFs ? ' hidden' : ''}" id="btn-home-fullscreen" data-act="fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}">${fs.isFullscreen ? t('⛶ EXIT FULLSCREEN') : t('⛶ ENABLE FULLSCREEN')}</button>
+        <button class="raxi-btn" data-act="how">${t('📖 HOW TO PLAY')}</button>
+        <button class="raxi-btn" data-act="notebook">${t('📓 NOTEBOOK')}</button>
+        <button class="raxi-btn" data-act="scores">${t('🏆 HIGH SCORES')}</button>
+        <button class="raxi-btn" data-act="settings">${t('⚙️ SETTINGS')}</button>
       </div>
       <div class="screen-subtitle" style="margin-top:16px;font-size:12px">
-        Best Score: <b>$${stats.bestScore.toLocaleString()}</b> • Shifts: ${stats.shifts} • Deliveries: ${stats.totalDeliveries}
+        ${t('Best Score: <b>${score}</b> • Shifts: {shifts} • Deliveries: {deliveries}', {
+          score: stats.bestScore.toLocaleString(),
+          shifts: stats.shifts,
+          deliveries: stats.totalDeliveries,
+        })}
       </div>
     </div>
   `;
@@ -259,11 +271,13 @@ export function renderMainMenu(
   notebookBtn.onclick = () => cb.onOpenNotebook();
   newBtn.onclick = () => cb.onNewShift();
   fsBtn.onclick = () => cb.onToggleFullscreen();
-  howBtn.onclick = () => cb.onOpenHowToPlay();
+  howBtn.onclick = () => cb.onOpenHowToPlay('main');
+  const langBtns = Array.from(container.querySelectorAll<HTMLElement>('.lang-btn'));
+  langBtns.forEach((btn) => (btn.onclick = () => cb.onSetLanguage(btn.dataset.lang as Language)));
   scoresBtn.onclick = () => cb.onOpenHighScores();
   settingsBtn.onclick = () => cb.onOpenSettings('main');
 
-  return [...mapCards, newBtn, ...(hideHomeFs ? [] : [fsBtn]), howBtn, notebookBtn, scoresBtn, settingsBtn];
+  return [...mapCards, newBtn, ...(hideHomeFs ? [] : [fsBtn]), howBtn, notebookBtn, scoresBtn, settingsBtn, ...langBtns];
 }
 
 export function renderPauseMenu(
@@ -274,14 +288,15 @@ export function renderPauseMenu(
   const fs = fullscreenState;
   container.innerHTML = `
     <div class="screen-panel narrow">
-      <h2 style="font-family:var(--font-display);font-size:40px;color:var(--taxi-yellow);margin:0">PAUSED</h2>
+      <h2 style="font-family:var(--font-display);font-size:40px;color:var(--taxi-yellow);margin:0">${t('PAUSED')}</h2>
       <div class="raxi-checker"></div>
       <div class="btn-stack">
-        <button class="raxi-btn primary" data-act="resume">▶ RESUME</button>
-        <button class="raxi-btn" data-act="restart">🔄 RESTART SHIFT</button>
-        <button type="button" class="raxi-btn${!fs.isSupported ? ' hidden' : ''}" id="btn-pause-fullscreen" data-act="fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}">${fs.isFullscreen ? '⛶ EXIT FULLSCREEN' : '⛶ FULLSCREEN'}</button>
-        <button class="raxi-btn" data-act="settings">⚙️ SETTINGS</button>
-        <button class="raxi-btn danger" data-act="quit">🚪 MAIN MENU</button>
+        <button class="raxi-btn primary" data-act="resume">${t('▶ RESUME')}</button>
+        <button class="raxi-btn" data-act="restart">${t('🔄 RESTART SHIFT')}</button>
+        <button type="button" class="raxi-btn${!fs.isSupported ? ' hidden' : ''}" id="btn-pause-fullscreen" data-act="fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}">${fs.isFullscreen ? t('⛶ EXIT FULLSCREEN') : t('⛶ FULLSCREEN')}</button>
+        <button class="raxi-btn" data-act="how">${t('📖 HOW TO PLAY')}</button>
+        <button class="raxi-btn" data-act="settings">${t('⚙️ SETTINGS')}</button>
+        <button class="raxi-btn danger" data-act="quit">${t('🚪 MAIN MENU')}</button>
       </div>
     </div>
   `;
@@ -293,51 +308,30 @@ export function renderPauseMenu(
   resumeBtn.onclick = () => cb.onResume();
   restartBtn.onclick = () => cb.onRestartShift();
   fsBtn.onclick = () => cb.onToggleFullscreen();
+  const howBtn = container.querySelector<HTMLElement>('[data-act="how"]')!;
+  howBtn.onclick = () => cb.onOpenHowToPlay('pause');
   settingsBtn.onclick = () => cb.onOpenSettings('pause');
   quitBtn.onclick = () => cb.onQuitToMenu();
-  return [resumeBtn, restartBtn, ...(fs.isSupported ? [fsBtn] : []), settingsBtn, quitBtn];
+  return [resumeBtn, restartBtn, ...(fs.isSupported ? [fsBtn] : []), howBtn, settingsBtn, quitBtn];
 }
 
-export function renderHowToPlay(container: HTMLElement, cb: ScreenCallbacks): HTMLElement[] {
+/** Asked once, before the first shift ever. */
+export function renderHowToOffer(container: HTMLElement, cb: ScreenCallbacks): HTMLElement[] {
   container.innerHTML = `
-    <div class="screen-panel">
-      <h2 style="font-family:var(--font-display);font-size:34px;color:var(--taxi-yellow);margin:0">HOW TO PLAY</h2>
+    <div class="screen-panel narrow">
+      <h2 class="screen-title">${t('FIRST SHIFT?')}</h2>
       <div class="raxi-checker"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;font-size:13px;line-height:1.55">
-        <div>
-          <h3 style="color:var(--taxi-yellow);margin:0 0 6px">🚖 THE SHIFT</h3>
-          <p>You start with <b>90 seconds</b>. Stop inside a colored ring (🟢 Short, 🟡 Medium, 🔴 Long) to pick up a passenger, then race to the glowing green beam!</p>
-          <p>After rides 1, 3, 5, 7 and 9, and then after every third one, you pick 1 of 3 cards in a <b>Power Draft</b>. Some powers do much more together, so look at the coloured words. When the shift timer hits 0, your run ends.</p>
-          <p>Arrive with more than <b>3:00</b> on the clock and the rest is paid out in cash. A bend taken fast, close to the limit of the tires, earns extra style.</p>
-          <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">👵 PASSENGER TYPES</h3>
-          <p>Each passenger values Speed, Style, and Safety differently! <b>Grandma</b> cares most about safety — avoid collisions for a clean trip, bonus time &amp; extra tips!</p>
-          <p>Watch out for <b>pedestrians</b>: running someone over costs 3% car condition and is a big safety hit. A garage repair also washes off the blood.</p>
-        </div>
-        <div>
-          <h3 style="color:var(--taxi-yellow);margin:0 0 6px">🔧 GARAGE BREAKS</h3>
-          <p>With no passenger on board, press <b>B</b> to enter <b>Break Mode</b>: the shift timer freezes! Follow the cyan GPS route to any of the 4 <b>Raxi Garages</b> to spend your wallet on powers, repairs, or cleansing curses.</p>
-          <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">⌨️ CONTROLS &amp; 🎮 XBOX</h3>
-          <table class="raxi-table">
-            <tr><td><b>W/S/A/D</b> · <b>RT/LT + LS</b></td><td>Drive &amp; Steer</td></tr>
-            <tr><td><b>Space</b> · <b>A</b></td><td>Drift Mode (tight corner slide!)</td></tr>
-            <tr><td><b>Q / E / F / Shift</b> · <b>X / Y / RB / B</b></td><td>Power 1 / 2 / 3 / Nitro (LB is also Power 1)</td></tr>
-            <tr><td><b>Z / X</b> · <b>D-Pad ←/→</b></td><td>Left / Right Blinker</td></tr>
-            <tr><td><b>H / C</b> · <b>L3 / R3</b></td><td>Horn / Look Back (<b>RS</b> Orbit Cam)</td></tr>
-            <tr><td><kbd>T</kbd> · <b>D-Pad ↓</b></td><td>180° Turn (&lt;10 km/h)</td></tr>
-            <tr><td><b>B / R / Esc</b> · <b>↑ / View / Menu</b></td><td>Shop Break / Reset / Pause</td></tr>
-          </table>
-          <div class="touch-only">
-            <h3 style="color:var(--taxi-yellow);margin:12px 0 6px">📱 TOUCH</h3>
-            <p>Your right thumb never has to leave the screen. Slide from <b>GAS</b> to <b>BRAKE</b> to slow down, up to <b>DRIFT</b> to slide with the gas down, or over a <b>power</b> to fire it. The brake reverses once you have stopped.</p>
-          </div>
-        </div>
+      <p class="screen-subtitle">${t('Seven short moving pictures show how to drive, earn and stay on the clock. You can find them in the menu later, too.')}</p>
+      <div class="btn-stack">
+        <button class="raxi-btn primary" data-act="how">${t('📖 SHOW ME HOW')}</button>
+        <button class="raxi-btn" data-act="new">${t('🚖 JUST DRIVE')}</button>
       </div>
-      <div class="btn-row"><button class="raxi-btn primary">BACK</button></div>
     </div>
   `;
-  const btns = Array.from(container.querySelectorAll<HTMLElement>('button'));
-  btns[0].onclick = () => cb.onCloseSubscreen();
-  return btns;
+  const [howBtn, newBtn] = Array.from(container.querySelectorAll<HTMLElement>('button'));
+  howBtn.onclick = () => cb.onOpenHowToPlay('main');
+  newBtn.onclick = () => cb.onNewShift();
+  return [howBtn, newBtn];
 }
 
 export function renderHighScores(
@@ -347,23 +341,23 @@ export function renderHighScores(
 ): HTMLElement[] {
   const rows =
     scores.length === 0
-      ? `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No completed shifts yet — hit the road!</td></tr>`
+      ? `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">${t('No completed shifts yet — hit the road!')}</td></tr>`
       : scores
           .map((s, i) => {
             const mapId: MapId = s.mapId ?? 'mikolow';
             const meta = getMapMeta(mapId);
-            return `<tr><td>#${i + 1}</td><td>${getMapIcon(mapId)} ${meta.name}</td><td style="color:var(--taxi-yellow);font-weight:800">$${s.score.toLocaleString()}</td><td>${s.deliveries}</td><td>${s.timeSurvived}s</td><td><code>${s.seed}</code> (${s.date})</td></tr>`;
+            return `<tr><td>#${i + 1}</td><td>${getMapIcon(mapId)} ${t(meta.name)}</td><td style="color:var(--taxi-yellow);font-weight:800">$${s.score.toLocaleString()}</td><td>${s.deliveries}</td><td>${s.timeSurvived}s</td><td><code>${s.seed}</code> (${s.date})</td></tr>`;
           })
           .join('');
   container.innerHTML = `
     <div class="screen-panel">
-      <h2 style="font-family:var(--font-display);font-size:34px;color:var(--taxi-yellow);margin:0">🏆 HIGH SCORES</h2>
+      <h2 style="font-family:var(--font-display);font-size:34px;color:var(--taxi-yellow);margin:0">${t('🏆 HIGH SCORES')}</h2>
       <div class="raxi-checker"></div>
       <table class="raxi-table">
-        <thead><tr><th>Rank</th><th>Map</th><th>Score</th><th>Deliveries</th><th>Time</th><th>Seed / Date</th></tr></thead>
+        <thead><tr><th>${t('Rank')}</th><th>${t('Map')}</th><th>${t('Score')}</th><th>${t('Deliveries')}</th><th>${t('Time')}</th><th>${t('Seed / Date')}</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <div class="btn-row"><button class="raxi-btn primary">BACK</button></div>
+      <div class="btn-row"><button class="raxi-btn primary">${t('BACK')}</button></div>
     </div>
   `;
   const btns = Array.from(container.querySelectorAll<HTMLElement>('button'));
@@ -386,47 +380,47 @@ export function buildRestrictedSettingsHtml(
 ): string {
   const badge =
     authState.status === 'authorized'
-      ? '<span class="restricted-badge unlocked">UNLOCKED</span>'
+      ? `<span class="restricted-badge unlocked">${t('UNLOCKED')}</span>`
       : authState.status === 'unauthorized'
-        ? '<span class="restricted-badge denied">ACCESS DENIED</span>'
-        : '<span class="restricted-badge locked">LOCKED</span>';
+        ? `<span class="restricted-badge denied">${t('ACCESS DENIED')}</span>`
+        : `<span class="restricted-badge locked">${t('LOCKED')}</span>`;
 
   let bodyHtml = '';
   if (authState.status === 'authorized') {
     const emailHtml = escapeHtml(authState.email ?? '');
     bodyHtml = `
       <div class="restricted-account-row">
-        <span class="restricted-account-email">Signed in as <b>${emailHtml}</b></span>
-        <button type="button" class="raxi-btn restricted-mini-btn" id="s-restricted-signout">SIGN OUT</button>
+        <span class="restricted-account-email">${t('Signed in as <b>{email}</b>', { email: emailHtml })}</span>
+        <button type="button" class="raxi-btn restricted-mini-btn" id="s-restricted-signout">${t('SIGN OUT')}</button>
       </div>
       <div class="settings-row restricted-setting-row">
-        <label>Special Fare Sounds</label>
-        <button type="button" class="raxi-btn" id="s-special-sounds" style="padding:6px 14px;font-size:14px">${settings.specialFareSounds ? 'ON' : 'OFF'}</button>
+        <label>${t('Special Fare Sounds')}</label>
+        <button type="button" class="raxi-btn" id="s-special-sounds" style="padding:6px 14px;font-size:14px">${settings.specialFareSounds ? t('ON') : t('OFF')}</button>
       </div>
       <div class="settings-row restricted-setting-row">
-        <label>Tani Armani Garage Sign</label>
-        <button type="button" class="raxi-btn" id="s-tani-armani" style="padding:6px 14px;font-size:14px">${settings.taniArmaniSign ? 'ON' : 'OFF'}</button>
+        <label>${t('Tani Armani Garage Sign')}</label>
+        <button type="button" class="raxi-btn" id="s-tani-armani" style="padding:6px 14px;font-size:14px">${settings.taniArmaniSign ? t('ON') : t('OFF')}</button>
       </div>
     `;
   } else if (authState.status === 'unauthorized') {
     const emailHtml = escapeHtml(authState.email ?? '');
     bodyHtml = `
       <div class="restricted-denied">
-        Access denied for <b>${emailHtml}</b>. Only authorized Google accounts can access this section.
+        ${t('Access denied for <b>{email}</b>. Only authorized Google accounts can access this section.', { email: emailHtml })}
       </div>
       <div class="restricted-actions">
-        <button type="button" class="raxi-btn danger restricted-mini-btn" id="s-restricted-signout">SIGN OUT / SWITCH ACCOUNT</button>
+        <button type="button" class="raxi-btn danger restricted-mini-btn" id="s-restricted-signout">${t('SIGN OUT / SWITCH ACCOUNT')}</button>
       </div>
     `;
   } else {
     const errorHtml = authState.error
-      ? `<div class="restricted-error">${escapeHtml(authState.error)}</div>`
+      ? `<div class="restricted-error">${escapeHtml(t(authState.error))}</div>`
       : '';
     const loginHtml = authState.configured
       ? '<div id="s-google-signin-slot" class="restricted-google-slot"></div>'
-      : '<div class="restricted-error">Google Sign-In is not configured (missing VITE_GOOGLE_CLIENT_ID).</div>';
+      : '<div class="restricted-error">' + t('Google Sign-In is not configured (missing VITE_GOOGLE_CLIENT_ID).') + '</div>';
     bodyHtml = `
-      <div class="restricted-hint">Sign in with an authorized Google account to access restricted settings.</div>
+      <div class="restricted-hint">${t('Sign in with an authorized Google account to access restricted settings.')}</div>
       ${errorHtml}
       ${loginHtml}
     `;
@@ -435,7 +429,7 @@ export function buildRestrictedSettingsHtml(
   return `
     <div class="settings-restricted" data-auth-status="${authState.status}">
       <div class="settings-restricted-header">
-        <span class="settings-restricted-title">🔒 RESTRICTED</span>
+        <span class="settings-restricted-title">${t('🔒 RESTRICTED')}</span>
         ${badge}
       </div>
       ${bodyHtml}
@@ -451,58 +445,58 @@ export function buildSettingsPanelHtml(
   const fs = fullscreenState;
   return `
     <div class="screen-panel narrow" style="text-align:left;max-width:560px">
-      <h2 style="font-family:var(--font-display);font-size:34px;color:var(--taxi-yellow);margin:0;text-align:center">⚙️ SETTINGS</h2>
+      <h2 style="font-family:var(--font-display);font-size:34px;color:var(--taxi-yellow);margin:0;text-align:center">${t('⚙️ SETTINGS')}</h2>
       <div class="raxi-checker"></div>
       <div class="settings-row">
-        <label>Master Volume (<span id="v-master">${Math.round(settings.masterVolume * 100)}%</span>)</label>
+        <label>${t('Master Volume')} (<span id="v-master">${Math.round(settings.masterVolume * 100)}%</span>)</label>
         <input id="s-master" type="range" min="0" max="100" value="${Math.round(settings.masterVolume * 100)}" />
       </div>
       <div class="settings-row">
-        <label>SFX Volume (<span id="v-sfx">${Math.round(settings.sfxVolume * 100)}%</span>)</label>
+        <label>${t('SFX Volume')} (<span id="v-sfx">${Math.round(settings.sfxVolume * 100)}%</span>)</label>
         <input id="s-sfx" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" />
       </div>
       <div class="settings-row">
-        <label>Graphics Preset</label>
+        <label>${t('Graphics Preset')}</label>
         <select id="s-gfx">
-          <option value="low" ${settings.graphicsPreset === 'low' ? 'selected' : ''}>Low (No Shadows, 0.75×)</option>
-          <option value="medium" ${settings.graphicsPreset === 'medium' ? 'selected' : ''}>Medium (Balanced)</option>
-          <option value="high" ${settings.graphicsPreset === 'high' ? 'selected' : ''}>High (2048 Shadows + Vignette)</option>
+          <option value="low" ${settings.graphicsPreset === 'low' ? 'selected' : ''}>${t('Low (No Shadows, 0.75×)')}</option>
+          <option value="medium" ${settings.graphicsPreset === 'medium' ? 'selected' : ''}>${t('Medium (Balanced)')}</option>
+          <option value="high" ${settings.graphicsPreset === 'high' ? 'selected' : ''}>${t('High (2048 Shadows + Vignette)')}</option>
         </select>
       </div>
       <div class="settings-row">
-        <label>Resolution Scale (<span id="v-res">${Math.round(settings.resolutionScale * 100)}%</span>)</label>
+        <label>${t('Resolution Scale')} (<span id="v-res">${Math.round(settings.resolutionScale * 100)}%</span>)</label>
         <input id="s-res" type="range" min="50" max="100" step="5" value="${Math.round(settings.resolutionScale * 100)}" />
       </div>
       <div class="settings-row">
-        <label>Camera Shake</label>
-        <button class="raxi-btn" id="s-shake" style="padding:6px 14px;font-size:14px">${settings.cameraShake ? 'ON' : 'OFF'}</button>
+        <label>${t('Camera Shake')}</label>
+        <button class="raxi-btn" id="s-shake" style="padding:6px 14px;font-size:14px">${settings.cameraShake ? t('ON') : t('OFF')}</button>
       </div>
       <div class="settings-row">
-        <label>Speed Units</label>
+        <label>${t('Speed Units')}</label>
         <button class="raxi-btn" id="s-units" style="padding:6px 14px;font-size:14px">${settings.speedUnits.toUpperCase()}</button>
       </div>
       <div class="settings-row">
-        <label>Show Controls Hint</label>
-        <button class="raxi-btn" id="s-ctrl" style="padding:6px 14px;font-size:14px">${settings.showControls ? 'ON' : 'OFF'}</button>
+        <label>${t('Show Controls Hint')}</label>
+        <button class="raxi-btn" id="s-ctrl" style="padding:6px 14px;font-size:14px">${settings.showControls ? t('ON') : t('OFF')}</button>
       </div>
       <div class="settings-row touch-only">
-        <label>Steering Sensitivity (<span id="v-touch-steer">${Math.round(settings.touchSensitivity * 100)}%</span>)</label>
+        <label>${t('Steering Sensitivity')} (<span id="v-touch-steer">${Math.round(settings.touchSensitivity * 100)}%</span>)</label>
         <input id="s-touch-steer" type="range" min="50" max="150" step="5" value="${Math.round(settings.touchSensitivity * 100)}" />
       </div>
       <div class="settings-row touch-only">
-        <label>Auto-Gas<small>After you brake to a stop, tap GAS to drive on</small></label>
-        <button type="button" class="raxi-btn" id="s-touch-gas" style="padding:6px 14px;font-size:14px">${settings.touchAutoGas ? 'ON' : 'OFF'}</button>
+        <label>${t('Auto-Gas')}<small>${t('After you brake to a stop, tap GAS to drive on')}</small></label>
+        <button type="button" class="raxi-btn" id="s-touch-gas" style="padding:6px 14px;font-size:14px">${settings.touchAutoGas ? t('ON') : t('OFF')}</button>
       </div>
       <div class="settings-row touch-only">
-        <label>Vibration</label>
-        <button type="button" class="raxi-btn" id="s-touch-buzz" style="padding:6px 14px;font-size:14px">${settings.touchVibration ? 'ON' : 'OFF'}</button>
+        <label>${t('Vibration')}</label>
+        <button type="button" class="raxi-btn" id="s-touch-buzz" style="padding:6px 14px;font-size:14px">${settings.touchVibration ? t('ON') : t('OFF')}</button>
       </div>
       <div class="settings-row${!fs.isSupported ? ' hidden' : ''}" id="s-fullscreen-row">
-        <label>Fullscreen</label>
-        <button type="button" class="raxi-btn" id="btn-menu-fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}" style="padding:6px 14px;font-size:14px">${fs.isFullscreen ? 'EXIT FULLSCREEN' : 'FULLSCREEN'}</button>
+        <label>${t('Fullscreen')}</label>
+        <button type="button" class="raxi-btn" id="btn-menu-fullscreen" aria-pressed="${fs.isFullscreen ? 'true' : 'false'}" style="padding:6px 14px;font-size:14px">${fs.isFullscreen ? t('EXIT FULLSCREEN') : t('FULLSCREEN')}</button>
       </div>
       ${buildRestrictedSettingsHtml(settings, authState)}
-      <div class="btn-row"><button class="raxi-btn primary" id="s-back">DONE</button></div>
+      <div class="btn-row"><button class="raxi-btn primary" id="s-back">${t('DONE')}</button></div>
     </div>
   `;
 }
@@ -539,7 +533,7 @@ export function renderSettings(
   const shakeBtn = container.querySelector<HTMLButtonElement>('#s-shake')!;
   shakeBtn.onclick = () => {
     const next = !settings.cameraShake;
-    shakeBtn.textContent = next ? 'ON' : 'OFF';
+    shakeBtn.textContent = next ? t('ON') : t('OFF');
     cb.onUpdateSettings({ cameraShake: next });
   };
 
@@ -553,15 +547,15 @@ export function renderSettings(
   const ctrlBtn = container.querySelector<HTMLButtonElement>('#s-ctrl')!;
   ctrlBtn.onclick = () => {
     const next = !settings.showControls;
-    ctrlBtn.textContent = next ? 'ON' : 'OFF';
+    ctrlBtn.textContent = next ? t('ON') : t('OFF');
     cb.onUpdateSettings({ showControls: next });
   };
 
   const bindSwitch = (id: string, key: 'touchAutoGas' | 'touchVibration') => {
     const btn = container.querySelector<HTMLButtonElement>(id)!;
     btn.onclick = () => {
-      const next = btn.textContent !== 'ON';
-      btn.textContent = next ? 'ON' : 'OFF';
+      const next = btn.textContent !== t('ON');
+      btn.textContent = next ? t('ON') : t('OFF');
       cb.onUpdateSettings({ [key]: next } as Partial<GameSettings>);
     };
     return btn;
@@ -583,7 +577,7 @@ export function renderSettings(
   if (specialSoundsBtn && authState.status === 'authorized') {
     specialSoundsBtn.onclick = () => {
       const next = !settings.specialFareSounds;
-      specialSoundsBtn.textContent = next ? 'ON' : 'OFF';
+      specialSoundsBtn.textContent = next ? t('ON') : t('OFF');
       cb.onUpdateSettings({ specialFareSounds: next });
     };
     focusables.push(specialSoundsBtn);
@@ -593,7 +587,7 @@ export function renderSettings(
   if (taniArmaniBtn && authState.status === 'authorized') {
     taniArmaniBtn.onclick = () => {
       const next = !settings.taniArmaniSign;
-      taniArmaniBtn.textContent = next ? 'ON' : 'OFF';
+      taniArmaniBtn.textContent = next ? t('ON') : t('OFF');
       cb.onUpdateSettings({ taniArmaniSign: next });
     };
     focusables.push(taniArmaniBtn);
@@ -636,7 +630,7 @@ export function renderDraftScreen(
 
   const cardsHtml = allCards
     .map((p, idx) => {
-      const label = p.rarity === 'cursed' ? "😈 DEVIL'S DEAL" : p.rarity;
+      const label = p.rarity === 'cursed' ? t("😈 DEVIL'S DEAL") : t(p.rarity);
       return `
         <button class="power-card rarity-${p.rarity}" data-power-id="${p.id}" style="--deal:${idx}">
           ${powerCardFace(p, powerManager, label)}
@@ -648,13 +642,13 @@ export function renderDraftScreen(
 
   container.innerHTML = `
     <div class="screen-panel cards-panel${allCards.length > 4 ? ' wide' : ''}">
-      <h2 style="text-align:center">⚡ POWER DRAFT #${offer.draftNumber}</h2>
+      <h2 style="text-align:center">${t('⚡ POWER DRAFT #{number}', { number: offer.draftNumber })}</h2>
       <div class="raxi-checker"></div>
-      <p class="screen-subtitle" style="text-align:center">Choose 1 power<span class="keys-hint"> (Keys 1–${allCards.length} or ←/→ + Enter)</span></p>
+      <p class="screen-subtitle" style="text-align:center">${t('Choose 1 power')}<span class="keys-hint"> ${t('(Keys 1–{count} or ←/→ + Enter)', { count: allCards.length })}</span></p>
       <div class="draft-grid deal">${cardsHtml}</div>
       <div class="btn-row">
-        <button class="raxi-btn" id="draft-reroll" ${rerollsRemaining <= 0 ? 'disabled' : ''}>🎲 REROLL (${rerollsRemaining} left)</button>
-        <button class="raxi-btn" id="draft-skip">⏭️ SKIP (+${BALANCE.draftSkipTimeBonus}s TIME)</button>
+        <button class="raxi-btn" id="draft-reroll" ${rerollsRemaining <= 0 ? 'disabled' : ''}>${t('🎲 REROLL ({count} left)', { count: rerollsRemaining })}</button>
+        <button class="raxi-btn" id="draft-skip">${t('⏭️ SKIP (+{seconds}s TIME)', { seconds: BALANCE.draftSkipTimeBonus })}</button>
       </div>
     </div>
   `;
@@ -716,12 +710,12 @@ export function renderShopScreen(
     .map((o) => {
       const price = shop.getEffectiveOfferPrice(o);
       const disabled = o.purchased || !wallet.canAfford(price) || powerManager.isMaxed(o.power.id);
-      const label = `${o.isBlackMarket ? '🕶️ BLACK MARKET • ' : ''}${o.power.rarity}`;
+      const label = `${o.isBlackMarket ? `${t('🕶️ BLACK MARKET')} • ` : ''}${t(o.power.rarity)}`;
       const mood = o.purchased ? 'sold' : shop.specialPriceActive ? 'raised' : '';
       return `
         <button class="power-card rarity-${o.power.rarity}" data-offer="${o.offerId}" ${disabled ? 'disabled' : ''}>
           ${powerCardFace(o.power, powerManager, label)}
-          <div class="power-card-price ${mood}">${o.purchased ? 'SOLD' : `$${price}`}</div>
+          <div class="power-card-price ${mood}">${o.purchased ? t('SOLD') : `$${price}`}</div>
         </button>
       `;
     })
@@ -730,13 +724,13 @@ export function renderShopScreen(
   const cleanseHtml = cursedOwned
     .map(
       (c) =>
-        `<button class="raxi-btn danger" data-cleanse="${c.def.id}" ${!wallet.canAfford(cleanseCost) ? 'disabled' : ''}>✨ CLEANSE ${c.def.name} ($${cleanseCost})</button>`
+        `<button class="raxi-btn danger" data-cleanse="${c.def.id}" ${!wallet.canAfford(cleanseCost) ? 'disabled' : ''}>${t('✨ CLEANSE {power} (${cost})', { power: t(c.def.name), cost: cleanseCost })}</button>`
     )
     .join('');
 
   const ownedHtml = powerManager
     .getOwnedList()
-    .map((o) => powerPill(o.def, o.stacks, o.cleansed ? ' (Cleansed)' : ''))
+    .map((o) => powerPill(o.def, o.stacks, o.cleansed ? ` ${t('(Cleansed)')}` : ''))
     .join('');
 
   const specialPriceBanner = buildSpecialPriceBannerHtml(shop);
@@ -746,33 +740,33 @@ export function renderShopScreen(
       <div class="shop-header">
         <div>
           <h2>🔧 ${params.garageName}</h2>
-          <div style="font-size:12px;color:var(--text-muted)">Stock refreshes after each completed delivery</div>
+          <div style="font-size:12px;color:var(--text-muted)">${t('Stock refreshes after each completed delivery')}</div>
         </div>
         <div style="text-align:right">
-          <div style="font-family:var(--font-display);font-size:28px;color:var(--accent-green)">WALLET: $${wallet.balance}</div>
-          <div style="font-size:13px;color:${condition.condition < 50 ? '#ff5252' : '#cfd8dc'}">CAR CONDITION: <b>${Math.round(condition.condition)}%</b></div>
+          <div style="font-family:var(--font-display);font-size:28px;color:var(--accent-green)">${t('WALLET')}: $${wallet.balance}</div>
+          <div style="font-size:13px;color:${condition.condition < 50 ? '#ff5252' : '#cfd8dc'}">${t('CAR CONDITION')}: <b>${Math.round(condition.condition)}%</b></div>
         </div>
       </div>
       <div class="raxi-checker"></div>
       ${specialPriceBanner}
 
-      <div class="shop-section-title">POWER OFFERS</div>
+      <div class="shop-section-title">${t('POWER OFFERS')}</div>
       <div class="draft-grid shop-offers">${offersHtml}</div>
 
-      <div class="shop-section-title">GARAGE SERVICES</div>
+      <div class="shop-section-title">${t('GARAGE SERVICES')}</div>
       <div class="shop-services">
-        <button class="raxi-btn" id="shop-rep-25" ${condition.missing < 0.5 || !wallet.canAfford(rep25Cost) ? 'disabled' : ''}>🔧 REPAIR +25% ($${rep25Cost})</button>
-        <button class="raxi-btn" id="shop-rep-full" ${condition.missing < 0.5 || !wallet.canAfford(repFullCost) ? 'disabled' : ''}>🛠️ REPAIR FULL ($${repFullCost})</button>
-        <button class="raxi-btn" id="shop-reroll" ${!wallet.canAfford(rerollCost) ? 'disabled' : ''}>🎲 REROLL STOCK ($${rerollCost})</button>
+        <button class="raxi-btn" id="shop-rep-25" ${condition.missing < 0.5 || !wallet.canAfford(rep25Cost) ? 'disabled' : ''}>${t('🔧 REPAIR +25% (${cost})', { cost: rep25Cost })}</button>
+        <button class="raxi-btn" id="shop-rep-full" ${condition.missing < 0.5 || !wallet.canAfford(repFullCost) ? 'disabled' : ''}>${t('🛠️ REPAIR FULL (${cost})', { cost: repFullCost })}</button>
+        <button class="raxi-btn" id="shop-reroll" ${!wallet.canAfford(rerollCost) ? 'disabled' : ''}>${t('🎲 REROLL STOCK (${cost})', { cost: rerollCost })}</button>
         ${cleanseHtml}
       </div>
 
-      ${ownedHtml ? `<div class="shop-section-title">ON YOUR TAXI</div><div class="power-pills">${ownedHtml}</div>` : ''}
+      ${ownedHtml ? `<div class="shop-section-title">${t('ON YOUR TAXI')}</div><div class="power-pills">${ownedHtml}</div>` : ''}
       ${buildWall(params.buildBests)}
 
       <div class="btn-row">
-        <button class="raxi-btn" id="shop-leave">🚗 LEAVE GARAGE (STAY IN BREAK)</button>
-        <button class="raxi-btn primary" id="shop-work">🚖 BACK TO WORK (1s)</button>
+        <button class="raxi-btn" id="shop-leave">${t('🚗 LEAVE GARAGE (STAY IN BREAK)')}</button>
+        <button class="raxi-btn primary" id="shop-work">${t('🚖 BACK TO WORK (1s)')}</button>
       </div>
     </div>
   `;
@@ -816,11 +810,11 @@ export function renderShiftOver(
   const activeMeta = getMapMeta(activeMapId);
   const powersHtml =
     summary.powersTaken.map((p) => powerPill(p, p.stacks)).join('') ||
-    '<span style="color:var(--text-muted)">None</span>';
+    `<span style="color:var(--text-muted)">${t('None')}</span>`;
 
   const build = summary.build && BUILDS[summary.build];
   const pairsHtml = summary.pairsFound
-    .map((p) => `<div class="build-plate" style="--build:var(--taxi-yellow)"><span>📓 ${p.name}</span><small>${p.text}</small></div>`)
+    .map((p) => `<div class="build-plate" style="--build:var(--taxi-yellow)"><span>📓 ${t(p.name)}</span><small>${t(p.text)}</small></div>`)
     .join('');
 
   const top5 = highScores
@@ -828,45 +822,45 @@ export function renderShiftOver(
     .map((h, i) => {
       const mId: MapId = h.mapId ?? 'mikolow';
       const meta = getMapMeta(mId);
-      return `<tr><td>#${i + 1}</td><td>${getMapIcon(mId)} ${meta.name}</td><td style="color:var(--taxi-yellow);font-weight:800">$${h.score.toLocaleString()}</td><td>${h.deliveries}</td><td><code>${h.seed}</code></td></tr>`;
+      return `<tr><td>#${i + 1}</td><td>${getMapIcon(mId)} ${t(meta.name)}</td><td style="color:var(--taxi-yellow);font-weight:800">$${h.score.toLocaleString()}</td><td>${h.deliveries}</td><td><code>${h.seed}</code></td></tr>`;
     })
     .join('');
 
   container.innerHTML = `
     <div class="screen-panel">
       <div style="text-align:center">
-        <h2 style="font-family:var(--font-display);font-size:46px;color:var(--taxi-yellow);margin:0">SHIFT OVER!</h2>
-        ${isNewBest ? '<div style="color:#00e676;font-weight:900;font-size:16px;margin-top:4px">🏆 NEW HIGH SCORE!</div>' : ''}
-        <div style="margin-top:6px"><span class="map-pill">${getMapIcon(activeMapId)} ${activeMeta.name}</span></div>
+        <h2 style="font-family:var(--font-display);font-size:46px;color:var(--taxi-yellow);margin:0">${t('SHIFT OVER!')}</h2>
+        ${isNewBest ? '<div style="color:#00e676;font-weight:900;font-size:16px;margin-top:4px">' + t('🏆 NEW HIGH SCORE!') + '</div>' : ''}
+        <div style="margin-top:6px"><span class="map-pill">${getMapIcon(activeMapId)} ${t(activeMeta.name)}</span></div>
         <div style="font-family:var(--font-display);font-size:56px;color:#fff;margin:6px 0">$${summary.score.toLocaleString()}</div>
-        ${build ? `<div class="shift-build" style="--build:${build.color}">${build.icon} A ${build.name.toUpperCase()} SHIFT</div>` : ''}
-        <div style="font-size:12px;color:var(--text-muted)">Run Seed: <code>${summary.seed}</code> • Time Survived: ${Math.round(summary.timeSurvived)}s</div>
+        ${build ? `<div class="shift-build" style="--build:${build.color}">${build.icon} ${t('A {build} SHIFT', { build: t(build.name).toUpperCase() })}</div>` : ''}
+        <div style="font-size:12px;color:var(--text-muted)">${t('Run Seed: <code>{seed}</code> • Time Survived: {seconds}s', { seed: summary.seed, seconds: Math.round(summary.timeSurvived) })}</div>
       </div>
       <div class="raxi-checker"></div>
 
       <div class="stats-grid">
-        <div class="stat-box"><div class="stat-box-val">${summary.deliveries}</div><div class="stat-box-label">Deliveries</div></div>
-        <div class="stat-box"><div class="stat-box-val">${summary.grades.S}/${summary.grades.A}/${summary.grades.B}/${summary.grades.C}/${summary.grades.D}</div><div class="stat-box-label">Grades S/A/B/C/D</div></div>
-        <div class="stat-box"><div class="stat-box-val">×${summary.bestDeliveryCombo.toFixed(2)}</div><div class="stat-box-label">Best Delivery Combo</div></div>
-        <div class="stat-box"><div class="stat-box-val">${summary.longestDrift.toFixed(1)}s</div><div class="stat-box-label">Longest Drift</div></div>
-        <div class="stat-box"><div class="stat-box-val">${summary.maxAirtime.toFixed(1)}s</div><div class="stat-box-label">Max Airtime</div></div>
-        <div class="stat-box"><div class="stat-box-val">${(summary.distanceDriven / 1000).toFixed(2)} km</div><div class="stat-box-label">Distance Driven</div></div>
-        <div class="stat-box"><div class="stat-box-val">$${summary.cashSpent} (${summary.itemsBought})</div><div class="stat-box-label">Shop Spent (Items)</div></div>
-        <div class="stat-box"><div class="stat-box-val">${summary.pedestriansHit} / ${summary.ruleViolations}</div><div class="stat-box-label">Run Over / Rule Hits</div></div>
+        <div class="stat-box"><div class="stat-box-val">${summary.deliveries}</div><div class="stat-box-label">${t('Deliveries')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">${summary.grades.S}/${summary.grades.A}/${summary.grades.B}/${summary.grades.C}/${summary.grades.D}</div><div class="stat-box-label">${t('Grades S/A/B/C/D')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">×${summary.bestDeliveryCombo.toFixed(2)}</div><div class="stat-box-label">${t('Best Delivery Combo')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">${summary.longestDrift.toFixed(1)}s</div><div class="stat-box-label">${t('Longest Drift')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">${summary.maxAirtime.toFixed(1)}s</div><div class="stat-box-label">${t('Max Airtime')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">${(summary.distanceDriven / 1000).toFixed(2)} km</div><div class="stat-box-label">${t('Distance Driven')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">$${summary.cashSpent} (${summary.itemsBought})</div><div class="stat-box-label">${t('Shop Spent (Items)')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">${summary.pedestriansHit} / ${summary.ruleViolations}</div><div class="stat-box-label">${t('Run Over / Rule Hits')}</div></div>
       </div>
 
-      ${pairsHtml ? `<div class="shop-section-title">NEW IN YOUR NOTEBOOK</div><div class="build-wall">${pairsHtml}</div>` : ''}
-      <div class="shop-section-title">POWERS TAKEN</div>
+      ${pairsHtml ? `<div class="shop-section-title">${t('NEW IN YOUR NOTEBOOK')}</div><div class="build-wall">${pairsHtml}</div>` : ''}
+      <div class="shop-section-title">${t('POWERS TAKEN')}</div>
       <div class="power-pills">${powersHtml}</div>
 
       <table class="raxi-table">
-        <thead><tr><th>Top Shifts</th><th>Map</th><th>Score</th><th>Deliveries</th><th>Seed</th></tr></thead>
+        <thead><tr><th>${t('Top Shifts')}</th><th>${t('Map')}</th><th>${t('Score')}</th><th>${t('Deliveries')}</th><th>${t('Seed')}</th></tr></thead>
         <tbody>${top5}</tbody>
       </table>
 
       <div class="btn-row">
-        <button class="raxi-btn primary">🚖 NEW SHIFT</button>
-        <button class="raxi-btn">🏠 MAIN MENU</button>
+        <button class="raxi-btn primary">${t('🚖 NEW SHIFT')}</button>
+        <button class="raxi-btn">${t('🏠 MAIN MENU')}</button>
       </div>
     </div>
   `;

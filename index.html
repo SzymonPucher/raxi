@@ -88,8 +88,31 @@
       .loading-failed .loading-street * {
         animation: none;
       }
+      #loading p {
+        margin: 0;
+        padding: 0 24px;
+      }
+      html[lang='en'] #loading p[lang='pl'],
+      html[lang='pl'] #loading p[lang='en'],
+      #loading:not(.loading-failed) .loading-error,
+      .loading-failed .loading-wait {
+        display: none;
+      }
     </style>
     <script>
+      // The language of the loading screen, chosen the same way as in src/i18n and src/save/Storage.ts
+      (function () {
+        var saved;
+        try {
+          saved = JSON.parse(localStorage.getItem('raxi.v1')).settings.language;
+        } catch (e) {
+          // Nothing saved yet
+        }
+        var wanted = (navigator.languages && navigator.languages.join()) || navigator.language || '';
+        var polish = saved === 'pl' || (saved !== 'en' && /(^|,)pl/i.test(wanted));
+        document.documentElement.lang = polish ? 'pl' : 'en';
+      })();
+
       // Without this, the loading screen would stay for good when the game's own script cannot be downloaded
       window.addEventListener(
         'error',
@@ -97,8 +120,6 @@
           var loading = document.getElementById('loading');
           if (!loading || !event.target || event.target.tagName !== 'SCRIPT') return;
           loading.className = 'loading-failed';
-          document.getElementById('loading-text').textContent =
-            'Could not load the game. Check your connection and reload the page.';
         },
         true
       );
@@ -121,7 +142,10 @@
           <div class="loading-wheel" style="right: 14px"></div>
         </div>
       </div>
-      <div id="loading-text" style="padding: 0 24px">Loading the city…</div>
+      <p class="loading-wait" lang="en">Loading the city…</p>
+      <p class="loading-wait" lang="pl">Wczytuję miasto…</p>
+      <p class="loading-error" lang="en">Could not load the game. Check your connection and reload the page.</p>
+      <p class="loading-error" lang="pl">Nie udało się wczytać gry. Sprawdź połączenie i odśwież stronę.</p>
     </div>
     <canvas id="game-canvas"></canvas>
     <div id="ui-root"></div>
