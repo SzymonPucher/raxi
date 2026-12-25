@@ -1,3 +1,4 @@
+import { msg, t } from '../i18n';
 export const DEFAULT_GOOGLE_CLIENT_ID =
   '869604397100-4c37t9il1hub0ke4p0on2hhlsbhbgj9i.apps.googleusercontent.com';
 
@@ -134,7 +135,7 @@ function decodeBase64ToBinaryString(base64: string): string {
   if (bufCtor) {
     return bufCtor.from(base64, 'base64').toString('latin1');
   }
-  throw new Error('Base64 decoding is unavailable');
+  throw new Error(msg('Base64 decoding is unavailable'));
 }
 
 export function parseGoogleIdToken(
@@ -144,36 +145,36 @@ export function parseGoogleIdToken(
 ): ParsedGoogleTokenResult {
   const payload = decodeJwtPayload(credential);
   if (!payload) {
-    return { ok: false, reason: 'Invalid Google credential token.' };
+    return { ok: false, reason: msg('Invalid Google credential token.') };
   }
 
   const iss = typeof payload.iss === 'string' ? payload.iss : '';
   if (!VALID_GOOGLE_ISSUERS.has(iss)) {
-    return { ok: false, reason: 'Credential was not issued by Google.' };
+    return { ok: false, reason: msg('Credential was not issued by Google.') };
   }
 
   const aud = typeof payload.aud === 'string' ? payload.aud : '';
   if (expectedClientId && aud !== expectedClientId) {
-    return { ok: false, reason: 'Google credential audience mismatch.' };
+    return { ok: false, reason: msg('Google credential audience mismatch.') };
   }
 
   const exp = typeof payload.exp === 'number' ? payload.exp : Number.NaN;
   if (!Number.isFinite(exp)) {
-    return { ok: false, reason: 'Google credential is missing an expiration time.' };
+    return { ok: false, reason: msg('Google credential is missing an expiration time.') };
   }
   const expiresAt = exp * 1000;
   if (expiresAt <= nowMs) {
-    return { ok: false, reason: 'Google sign-in session has expired. Please sign in again.' };
+    return { ok: false, reason: msg('Google sign-in session has expired. Please sign in again.') };
   }
 
   const rawEmail = typeof payload.email === 'string' ? payload.email : '';
   const email = normalizeEmail(rawEmail);
   if (!email) {
-    return { ok: false, reason: 'Google account did not return an email address.' };
+    return { ok: false, reason: msg('Google account did not return an email address.') };
   }
 
   if (payload.email_verified !== true) {
-    return { ok: false, reason: 'Google email address must be verified.' };
+    return { ok: false, reason: msg('Google email address must be verified.') };
   }
 
   const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : null;
@@ -189,7 +190,7 @@ let gisLoadPromise: Promise<GoogleAccountsIdApi> | null = null;
 
 function defaultLoadGis(): Promise<GoogleAccountsIdApi> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return Promise.reject(new Error('Google Sign-In requires a browser environment.'));
+    return Promise.reject(new Error(msg('Google Sign-In requires a browser environment.')));
   }
 
   const win = window as WindowWithGoogle;
@@ -208,13 +209,13 @@ function defaultLoadGis(): Promise<GoogleAccountsIdApi> {
         resolve(api);
       } else {
         gisLoadPromise = null;
-        reject(new Error('Google Sign-In loaded without identity API.'));
+        reject(new Error(msg('Google Sign-In loaded without identity API.')));
       }
     };
 
     const fail = (): void => {
       gisLoadPromise = null;
-      reject(new Error('Could not load Google Sign-In. Check your connection and try again.'));
+      reject(new Error(msg('Could not load Google Sign-In. Check your connection and try again.')));
     };
 
     const existing = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SCRIPT_URL}"]`);
@@ -382,7 +383,7 @@ export class RestrictedAuthManager {
   public handleCredential(credential: string): RestrictedAuthState {
     if (!this.clientId) {
       this.clearStoredSession();
-      this.state = this.createSignedOutState('Google Sign-In is not configured.');
+      this.state = this.createSignedOutState(msg('Google Sign-In is not configured.'));
       this.emit();
       return { ...this.state };
     }
@@ -438,7 +439,7 @@ export class RestrictedAuthManager {
   public async mountGoogleSignInButton(container: HTMLElement): Promise<void> {
     if (!this.clientId) return;
 
-    container.innerHTML = `<div class="restricted-hint">Loading Google Sign-In…</div>`;
+    container.innerHTML = `<div class="restricted-hint">${t('Loading Google Sign-In…')}</div>`;
 
     try {
       const gis = await this.loadGis();
@@ -450,7 +451,7 @@ export class RestrictedAuthManager {
           if (typeof response?.credential === 'string' && response.credential.length > 0) {
             this.handleCredential(response.credential);
           } else {
-            this.state = this.createSignedOutState('Google sign-in did not return a credential.');
+            this.state = this.createSignedOutState(msg('Google sign-in did not return a credential.'));
             this.emit();
           }
         },
@@ -470,10 +471,10 @@ export class RestrictedAuthManager {
     } catch (err) {
       if (!container.isConnected) return;
       const message =
-        err instanceof Error ? err.message : 'Unable to initialize Google Sign-In.';
+        err instanceof Error ? err.message : msg('Unable to initialize Google Sign-In.');
       container.innerHTML = `
-        <div class="restricted-error">${escapeText(message)}</div>
-        <button type="button" class="raxi-btn" id="s-google-retry" style="padding:6px 14px;font-size:14px;margin-top:8px">RETRY GOOGLE SIGN-IN</button>
+        <div class="restricted-error">${escapeText(t(message))}</div>
+        <button type="button" class="raxi-btn" id="s-google-retry" style="padding:6px 14px;font-size:14px;margin-top:8px">${t('RETRY GOOGLE SIGN-IN')}</button>
       `;
       const retryBtn = container.querySelector<HTMLButtonElement>('#s-google-retry');
       if (retryBtn) {

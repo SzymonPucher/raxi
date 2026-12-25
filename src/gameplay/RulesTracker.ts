@@ -1,3 +1,4 @@
+import { msg } from '../i18n';
 import { BALANCE } from '../core/config/balance';
 import { BlinkerSide } from '../vehicle/ArcadeVehicle';
 import { RoadProjection } from '../world/RoadGraph';
@@ -137,7 +138,7 @@ export class RulesTracker {
           this.lastRedLightNodeId !== proj.aheadNode.id
         ) {
           if (strict > 0) {
-            this.recordViolation('redLight', 0, 'RAN RED LIGHT!', violations);
+            this.recordViolation('redLight', 0, msg('RAN RED LIGHT!'), violations);
             this.checklist.redLights++;
           }
           this.lastRedLightNodeId = proj.aheadNode.id;

@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { PowerCtx, PowerDef } from '../PowerTypes';
 import { CASH_GREEN, faster, meter } from './helpers';
 
@@ -73,7 +74,7 @@ const SIDEWAYS: PowerDef[] = [
       ctx.setCounter('meltdown', burning);
       if (!burning) return;
       ctx.playSound('sizzle');
-      ctx.showPopup('MELTDOWN!', '#ff5722', true);
+      ctx.showPopup(t('MELTDOWN!'), '#ff5722', true);
     },
   },
 ];
@@ -83,7 +84,7 @@ function slideIn(ctx: PowerCtx): void {
   if (!ctx.sense.drifting || heat < 1) return;
   const seconds = ctx.addCappedTime('slide_in_service', heat / 4, 'Slide-In Service');
   ctx.playSound('swish');
-  ctx.showPopup(`SLIDE-IN +${seconds.toFixed(1)}s`, '#ff8a65');
+  ctx.showPopup(t('SLIDE-IN +{seconds}s', { seconds: seconds.toFixed(1) }), '#ff8a65');
 }
 
 const AIR: PowerDef[] = [
@@ -138,7 +139,7 @@ const AIR: PowerDef[] = [
       'style:jumpLand': (ctx, ev) => {
         if (ev.airtime < 1) return;
         const wrecks = ctx.world.wreckAround(Math.min(16, 6 + 5 * ev.airtime));
-        ctx.showPopup(wrecks > 0 ? `LANDING PARTY ×${wrecks}` : 'LANDING PARTY!', '#ffb74d');
+        ctx.showPopup(wrecks > 0 ? t('LANDING PARTY ×{wrecks}', { wrecks }) : t('LANDING PARTY!'), '#ffb74d');
       },
     },
   },
@@ -216,7 +217,7 @@ const SHAVE: PowerDef[] = [
         ctx.setCounter('matador_cape', wrecks ? 0 : Math.min(2, passes));
         if (!wrecks) return;
         ctx.playSound('swish');
-        ctx.showPopup('¡OLÉ!', '#ff5252');
+        ctx.showPopup(t('¡OLÉ!'), '#ff5252');
       },
     },
   },
@@ -275,7 +276,7 @@ const WRECK: PowerDef[] = [
         const seconds = ctx.addCappedTime('spare_parts', 2, 'Spare Parts');
         ctx.repairCar(2);
         ctx.playSound('clank');
-        if (seconds > 0) ctx.showPopup(`⚙️ SPARE PARTS +${seconds.toFixed(1)}s`, '#cfd8dc');
+        if (seconds > 0) ctx.showPopup(t('⚙️ SPARE PARTS +{seconds}s', { seconds: seconds.toFixed(1) }), '#cfd8dc');
       },
     },
   },
@@ -370,7 +371,7 @@ const FLAT: PowerDef[] = [
       ctx.setCounter('sound_barrier', broken);
       if (!broken) return;
       ctx.playSound('boom');
-      ctx.showPopup('SOUND BARRIER!', '#80d8ff', true);
+      ctx.showPopup(t('SOUND BARRIER!'), '#80d8ff', true);
     },
   },
 ];
@@ -491,7 +492,7 @@ const GLOVES: PowerDef[] = [
     },
     hooks: {
       'safety:collision': (ctx) => {
-        if (ctx.counter('green_wave') >= 8) ctx.showPopup('RED LIGHT!', '#ff8a80');
+        if (ctx.counter('green_wave') >= 8) ctx.showPopup(t('RED LIGHT!'), '#ff8a80');
         ctx.setCounter('green_wave', 0);
       },
     },
@@ -698,7 +699,7 @@ const LAST: PowerDef[] = [
         const seconds = ctx.addTime(8, 'Photo Finish');
         ctx.setCounter('photo_finish', ctx.counter('photo_finish') + 1);
         ctx.playSound('camera');
-        ctx.showPopup(`📷 PHOTO FINISH +${seconds.toFixed(1)}s`, '#ffab91', true);
+        ctx.showPopup(t('📷 PHOTO FINISH +{seconds}s', { seconds: seconds.toFixed(1) }), '#ffab91', true);
       },
     },
   },

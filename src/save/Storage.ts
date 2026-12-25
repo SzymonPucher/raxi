@@ -1,9 +1,11 @@
 import { BUILDS, BuildId } from '../powers/builds';
 import { QualityPresetName } from '../core/config/graphics';
 import { DEFAULT_KEY_BINDINGS, KeyBindings, cloneBindings } from '../input/bindings';
+import { Language, isLanguage, preferredLanguage } from '../i18n';
 import { MapId, isMapId } from '../world/MapRegistry';
 
 export interface GameSettings {
+  language: Language;
   masterVolume: number; // 0..1
   sfxVolume: number; // 0..1
   graphicsPreset: QualityPresetName;
@@ -45,11 +47,14 @@ export interface SaveDataV1 {
   pairs: string[];
   /** Best score of a shift with each build */
   buildBests: Partial<Record<BuildId, number>>;
+  /** The how-to section was opened, or turned down before the first shift */
+  howToOffered: boolean;
 }
 
 const STORAGE_KEY = 'raxi.v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
+  language: 'en',
   masterVolume: 0.8,
   sfxVolume: 0.85,
   graphicsPreset: 'medium',
@@ -69,7 +74,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 export function createDefaultSave(): SaveDataV1 {
   return {
     version: 1,
-    settings: { ...DEFAULT_SETTINGS },
+    settings: { ...DEFAULT_SETTINGS, language: preferredLanguage() },
     highScores: [],
     stats: {
       shifts: 0,
@@ -79,6 +84,7 @@ export function createDefaultSave(): SaveDataV1 {
     bindings: cloneBindings(DEFAULT_KEY_BINDINGS),
     pairs: [],
     buildBests: {},
+    howToOffered: false,
   };
 }
 
@@ -105,6 +111,7 @@ export class Storage {
       if (!['low', 'medium', 'high'].includes(settings.graphicsPreset)) {
         settings.graphicsPreset = 'medium';
       }
+      settings.language = isLanguage(parsed.settings?.language) ? parsed.settings.language : preferredLanguage();
       settings.selectedMap = sanitizeMapId(settings.selectedMap);
       settings.masterVolume = clamp01(settings.masterVolume);
       settings.sfxVolume = clamp01(settings.sfxVolume);
@@ -149,6 +156,7 @@ export class Storage {
         buildBests: Object.fromEntries(
           Object.entries(parsed.buildBests ?? {}).filter(([id, score]) => id in BUILDS && Number.isFinite(score))
         ),
+        howToOffered: Boolean(parsed.howToOffered),
       };
     } catch {
       return def;
@@ -195,6 +203,17 @@ export class Storage {
     this.data.pairs.push(id);
     this.save();
     return true;
+  }
+
+  /** Whether to ask someone who has never played if they want to see how it works. */
+  get offerHowTo(): boolean {
+    return this.data.stats.shifts === 0 && !this.data.howToOffered;
+  }
+
+  markHowToOffered(): void {
+    if (this.data.howToOffered) return;
+    this.data.howToOffered = true;
+    this.save();
   }
 
   get buildBests(): Readonly<Partial<Record<BuildId, number>>> {

@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { WaitingPassenger } from '../../gameplay/PassengerSpawner';
 import { getTripColorHex } from '../../gameplay/Passenger';
 import { GreenZoneKind, MapDefinition } from '../../world/mapData';
@@ -212,10 +213,10 @@ export class Minimap {
       ctx.fillStyle = '#ff5252';
       ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('LONE WOLF', half, half - 6);
+      ctx.fillText(t('LONE WOLF'), half, half - 6);
       ctx.fillStyle = '#aaa';
       ctx.font = '11px sans-serif';
-      ctx.fillText('NO MINIMAP', half, half + 12);
+      ctx.fillText(t('NO MINIMAP'), half, half + 12);
       return;
     }
 

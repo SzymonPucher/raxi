@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { BALANCE } from '../core/config/balance';
 
 export interface StyleAward {
@@ -99,7 +100,7 @@ export class StyleTracker {
         this.driftPopupAccum = 0;
         this.driftPopupTimer = 0;
         this.incrementCombo();
-        return { kind: 'drift', points: pts, combo: this.comboCount, label: `DRIFT +${pts}` };
+        return { kind: 'drift', points: pts, combo: this.comboCount, label: `${t('DRIFT')} +${pts}` };
       }
     } else if (kind === 'oncoming') {
       this.oncomingPopupAccum += gained;
@@ -107,7 +108,7 @@ export class StyleTracker {
         const pts = Math.round(this.oncomingPopupAccum);
         this.oncomingPopupAccum = 0;
         this.incrementCombo();
-        return { kind: 'oncoming', points: pts, combo: this.comboCount, label: `ONCOMING +${pts}` };
+        return { kind: 'oncoming', points: pts, combo: this.comboCount, label: `${t('ONCOMING')} +${pts}` };
       }
     }
     return null;

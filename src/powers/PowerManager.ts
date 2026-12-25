@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { BALANCE } from '../core/config/balance';
 import { GameEvents } from '../core/EventBus';
 import { countBuilds } from './builds';
@@ -256,7 +257,7 @@ export class PowerManager {
     if (left < 1 || !numberShows(this, 'wrap')) return false;
     changeNumber(this, 'wrap', -1);
     ctx.playSound('pop');
-    ctx.showPopup(left > 1 ? `POP! ${left - 1} WRAP LEFT` : 'POP! NO WRAP LEFT', '#b3e5fc');
+    ctx.showPopup(left > 1 ? t('POP! {n} WRAP LEFT', { n: left - 1 }) : t('POP! NO WRAP LEFT'), '#b3e5fc');
     this.dispatch('wrap:pop', { left: left - 1 }, ctx);
     return true;
   }

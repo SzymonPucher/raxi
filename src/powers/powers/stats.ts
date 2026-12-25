@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { PowerDef } from '../PowerTypes';
 
 export const STAT_POWERS: PowerDef[] = [
@@ -78,7 +79,7 @@ export const STAT_POWERS: PowerDef[] = [
       'fare:delivered': (ctx, ev, stacks) => {
         if (!ev.perfectDrive) return;
         const seconds = ctx.addTime(4 * stacks, 'Air Freshener');
-        ctx.showPopup(`🌲 CLEAN RIDE +${seconds.toFixed(1)}s`, '#a5d6a7');
+        ctx.showPopup(t('🌲 CLEAN RIDE +{seconds}s', { seconds: seconds.toFixed(1) }), '#a5d6a7');
       },
     },
   },

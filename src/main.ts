@@ -1,6 +1,7 @@
 import './ui/styles.css';
 import { Game } from './core/Game';
 import { PhysicsWorld } from './physics/PhysicsWorld';
+import { setLanguage, t } from './i18n';
 import { loadPeopleModels } from './people/PeopleModels';
 import { loadPowerModels } from './vehicle/PowerModels';
 import { loadVehicleModels } from './vehicle/VehicleModels';
@@ -14,12 +15,15 @@ async function bootstrap(): Promise<void> {
     throw new Error('Missing #game-canvas or #ui-root');
   }
 
+  const storage = new Storage();
+  setLanguage(storage.settings.language);
+
   await Promise.all([
     PhysicsWorld.initRapier(),
     loadVehicleModels(),
     loadPowerModels(),
     loadPeopleModels(),
-    loadSelectedMap(),
+    loadSelectedMap(storage),
   ]);
   new Game(canvas, uiRoot);
   // The game has asked for its first frame just before, so this runs once that frame is drawn
@@ -35,8 +39,7 @@ function hideLoadingScreen(): void {
 }
 
 /** Fetches the town played last. If that fails, the game starts in the one that needs no download. */
-async function loadSelectedMap(): Promise<void> {
-  const storage = new Storage();
+async function loadSelectedMap(storage: Storage): Promise<void> {
   try {
     await loadWorldAssets(storage.settings.selectedMap);
   } catch (err) {
@@ -51,6 +54,6 @@ bootstrap().catch((err) => {
   document.getElementById('loading')?.remove();
   const root = document.getElementById('ui-root');
   if (root) {
-    root.innerHTML = `<div style="padding:32px;color:#ff5252;font-family:sans-serif"><h2>RAXI Boot Error</h2><pre>${String(err)}</pre></div>`;
+    root.innerHTML = `<div style="padding:32px;color:#ff5252;font-family:sans-serif"><h2>${t('RAXI could not start')}</h2><pre>${String(err)}</pre></div>`;
   }
 });

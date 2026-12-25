@@ -1,3 +1,4 @@
+import { msg, t } from '../i18n';
 import { FullscreenState } from '../core/FullscreenManager';
 import { InputDevice, InputState } from './Actions';
 import { PadCircle, PadZone, ThumbPress, padZoneAt } from './ThumbPad';
@@ -64,6 +65,8 @@ export class TouchDevice implements InputDevice {
   private readonly thumbs = new Map<number, ThumbPress>();
   private readonly firedPowers: [boolean, boolean, boolean] = [false, false, false];
   private reverseLabel = false;
+  /** Writes the words on the buttons in the current language */
+  private readonly labels: Array<() => void> = [];
   public steerSensitivity = 1;
   public vibration = true;
   private steerPointerId: number | null = null;
@@ -99,8 +102,8 @@ export class TouchDevice implements InputDevice {
     fullscreenBtn.type = 'button';
     fullscreenBtn.id = 'btn-hud-fullscreen';
     fullscreenBtn.className = 'touch-btn touch-btn-menu touch-btn-fs hidden';
-    fullscreenBtn.textContent = '⛶ FULLSCREEN';
-    fullscreenBtn.title = 'Enter Fullscreen';
+    this.label(() => (fullscreenBtn.textContent = t('⛶ FULLSCREEN')));
+    this.label(() => this.setFullscreenTitle());
     fullscreenBtn.setAttribute('aria-pressed', 'false');
     fullscreenBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -109,31 +112,31 @@ export class TouchDevice implements InputDevice {
       this.onToggleFullscreen?.();
     });
     topBar.append(
-      this.makeEdgeBtn('◀', 'Left blinker', 'indicatorLeft'),
-      this.makeEdgeBtn('▶', 'Right blinker', 'indicatorRight'),
-      this.makeEdgeBtn('🛒', 'Shop break', 'shopBreak')
+      this.makeEdgeBtn('◀', msg('Left blinker'), 'indicatorLeft'),
+      this.makeEdgeBtn('▶', msg('Right blinker'), 'indicatorRight'),
+      this.makeEdgeBtn('🛒', msg('Shop break'), 'shopBreak')
     );
 
     const corner = document.createElement('div');
     corner.className = 'touch-corner';
-    const moreBtn = this.makeBtn('⋯', 'More', 'touch-btn-sm');
+    const moreBtn = this.makeBtn('⋯', msg('More'), 'touch-btn-sm');
     const moreMenu = document.createElement('div');
     moreMenu.className = 'touch-more-menu hidden';
     moreMenu.append(
-      this.makeHeldBtn('↺ HOLD TO RESET', 'Hold to reset the car', 'resetCar', 'touch-btn-menu touch-btn-reset'),
+      this.makeHeldBtn(msg('↺ HOLD TO RESET'), msg('Hold to reset the car'), 'resetCar', 'touch-btn-menu touch-btn-reset'),
       fullscreenBtn
     );
     moreBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.setMenuOpen(moreMenu.classList.contains('hidden'));
     });
-    corner.append(this.makeEdgeBtn('⏸', 'Pause', 'pause'), moreBtn, moreMenu);
+    corner.append(this.makeEdgeBtn('⏸', msg('Pause'), 'pause'), moreBtn, moreMenu);
 
     // Bottom-left: compact self-centering racing-wheel steering slider
     const steerZone = document.createElement('div');
     steerZone.className = 'touch-steer-zone';
     steerZone.setAttribute('role', 'slider');
-    steerZone.setAttribute('aria-label', 'Steering wheel');
+    this.label(() => steerZone.setAttribute('aria-label', t('Steering wheel')));
     steerZone.setAttribute('aria-valuemin', '-1');
     steerZone.setAttribute('aria-valuemax', '1');
     steerZone.setAttribute('aria-valuenow', '0');
@@ -165,14 +168,14 @@ export class TouchDevice implements InputDevice {
       pad.appendChild(btn);
       return btn;
     };
-    padButton('gas', 'GAS', 'Gas', 'touch-btn-gas');
-    padButton('brake', 'BRAKE', 'Brake and reverse', 'touch-btn-brake');
-    padButton('drift', 'DRIFT', 'Drift', 'touch-btn-drift');
-    padButton('horn', '📣', 'Horn', 'touch-btn-horn');
+    padButton('gas', msg('GAS'), msg('Gas'), 'touch-btn-gas');
+    padButton('brake', msg('BRAKE'), msg('Brake and reverse'), 'touch-btn-brake');
+    padButton('drift', msg('DRIFT'), msg('Drift'), 'touch-btn-drift');
+    padButton('horn', '📣', msg('Horn'), 'touch-btn-horn');
     this.abilityButtons = [
-      padButton('power1', '', 'Power 1', 'touch-btn-power touch-btn-power1'),
-      padButton('power2', '', 'Power 2', 'touch-btn-power touch-btn-power2'),
-      padButton('power3', '', 'Power 3', 'touch-btn-power touch-btn-power3'),
+      padButton('power1', '', msg('Power 1'), 'touch-btn-power touch-btn-power1'),
+      padButton('power2', '', msg('Power 2'), 'touch-btn-power touch-btn-power2'),
+      padButton('power3', '', msg('Power 3'), 'touch-btn-power touch-btn-power3'),
     ];
     this.bindPad(pad);
 
@@ -214,7 +217,22 @@ export class TouchDevice implements InputDevice {
       'fs-available',
       !state.isFullscreen && state.isSupported && !state.isStandalone
     );
-    this.fullscreenBtn.title = state.isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen';
+    this.setFullscreenTitle();
+  }
+
+  private setFullscreenTitle(): void {
+    const btn = this.fullscreenBtn;
+    if (btn) btn.title = btn.classList.contains('active-fs') ? t('Exit Fullscreen') : t('Enter Fullscreen');
+  }
+
+  private label(write: () => void): void {
+    write();
+    this.labels.push(write);
+  }
+
+  refreshLanguage(): void {
+    for (const write of this.labels) write();
+    this.labelBrake();
   }
 
   /** Tells the brake button whether it brakes or reverses. */
@@ -222,8 +240,12 @@ export class TouchDevice implements InputDevice {
     const reverse = speed <= (this.reverseLabel ? BRAKE_ABOVE : REVERSE_BELOW);
     if (reverse === this.reverseLabel) return;
     this.reverseLabel = reverse;
+    this.labelBrake();
+  }
+
+  private labelBrake(): void {
     const btn = this.padButtons.get('brake');
-    if (btn) btn.textContent = reverse ? 'R' : 'BRAKE';
+    if (btn) btn.textContent = this.reverseLabel ? 'R' : t('BRAKE');
   }
 
   /** A short buzz, on phones that can, while the touch controls are in use. */
@@ -391,9 +413,11 @@ export class TouchDevice implements InputDevice {
   private makeBtn(label: string, title: string, cls: string): HTMLDivElement {
     const btn = document.createElement('div');
     btn.className = `touch-btn ${cls}`;
-    btn.textContent = label;
     btn.setAttribute('role', 'button');
-    btn.setAttribute('aria-label', title);
+    this.label(() => {
+      if (label) btn.textContent = t(label); // The faces of the abilities draw themselves
+      btn.setAttribute('aria-label', t(title));
+    });
     return btn;
   }
 

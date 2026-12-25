@@ -1,3 +1,4 @@
+import { msg } from '../i18n';
 import { MapDefinition, MapId } from './mapData';
 import { createCzernicaMapDefinition } from './maps/czernicaData';
 import { createMikolowMapDefinition } from './maps/mikolowData';
@@ -14,15 +15,15 @@ export interface MapMeta {
 export const AVAILABLE_MAPS: readonly MapMeta[] = [
   {
     id: 'mikolow',
-    name: 'Mikołów, Poland',
-    subtitle: 'Real Silesian Town • Hills, Rynek & Planty',
+    name: msg('Mikołów, Poland'),
+    subtitle: msg('Real Silesian Town • Hills, Rynek & Planty'),
     description:
       'Authentic Upper Silesian town with historic Rynek, Bazylika św. Wojciecha, rolling hills, rail corridor, and Park Duże Planty.',
   },
   {
     id: 'czernica',
-    name: 'Czernica, Poland',
-    subtitle: 'Real Village near Wrocław • Bell Tower, Station & Odra',
+    name: msg('Czernica, Poland'),
+    subtitle: msg('Real Village near Wrocław • Bell Tower, Station & Odra'),
     description:
       'Lower Silesian village street by street: the bell tower square, the station and its level crossing, the road underpass, and quiet lanes between gardens and fields.',
   },
