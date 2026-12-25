@@ -100,6 +100,9 @@ describe('Scoring formulas (§9)', () => {
       extraStyleWeight: 0.3,
     });
     expect(ratings.safetyRating).toBe(0);
+    // The extra style counts among the shares, which still add up to 1
+    expect(ratings.weights.style).toBeCloseTo((regular.weights.style + 0.3) / 1.3);
+    expect(ratings.weights.speed + ratings.weights.style + ratings.weights.safety).toBeCloseTo(1);
 
     const normal = computeDeliveryRewards({
       routeLength: 600,
