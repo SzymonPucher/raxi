@@ -22,6 +22,16 @@ async function bootstrap(): Promise<void> {
     loadSelectedMap(),
   ]);
   new Game(canvas, uiRoot);
+  // The game has asked for its first frame just before, so this runs once that frame is drawn
+  requestAnimationFrame(hideLoadingScreen);
+}
+
+/** Fades out the loading screen of index.html. */
+function hideLoadingScreen(): void {
+  const loading = document.getElementById('loading');
+  if (!loading) return;
+  loading.classList.add('done');
+  window.setTimeout(() => loading.remove(), 400);
 }
 
 /** Fetches the town played last. If that fails, the game starts in the one that needs no download. */
@@ -38,6 +48,7 @@ async function loadSelectedMap(): Promise<void> {
 
 bootstrap().catch((err) => {
   console.error('Failed to bootstrap Raxi:', err);
+  document.getElementById('loading')?.remove();
   const root = document.getElementById('ui-root');
   if (root) {
     root.innerHTML = `<div style="padding:32px;color:#ff5252;font-family:sans-serif"><h2>RAXI Boot Error</h2><pre>${String(err)}</pre></div>`;
