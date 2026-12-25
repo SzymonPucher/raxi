@@ -33,7 +33,7 @@ const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 page.on('pageerror', (e) => console.error('pageerror', e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver/.test(m.text()) && console.error(m.text()));
 await page.addInitScript(() => {
-  localStorage.setItem('raxi.v1', JSON.stringify({ settings: { graphicsPreset: 'medium', resolutionScale: 1, selectedMap: 'mikolow', masterVolume: 0 } }));
+  localStorage.setItem('raxi.v1', JSON.stringify({ settings: { graphicsPreset: 'medium', resolutionScale: 1, adaptiveResolution: false, selectedMap: 'mikolow', masterVolume: 0 } }));
 });
 await page.goto(url);
 await page.addStyleTag({ content: '#ui-root{display:none !important}' });

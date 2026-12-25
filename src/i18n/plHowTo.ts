@@ -58,8 +58,8 @@ export const PL_HOW_TO: Readonly<Record<string, string>> = {
   'Your right thumb can stay on the screen: slide from <strong>GAS</strong> to <strong>BRAKE</strong>, up to <strong>DRIFT</strong>, or over a power to fire it.':
     'Prawego kciuka nie musisz odrywać: przesuń go z <strong>GAZU</strong> na <strong>HAMULEC</strong>, w górę na <strong>DRIFT</strong> albo przez moc, żeby ją odpalić.',
   'Once you stand still, the brake reverses.': 'Gdy już stoisz, hamulec włącza wsteczny.',
-  '🛒 starts a garage break. Stuck? Open ⋯ and hold the reset for {hold} s, it costs {cost} s.':
-    '🛒 zaczyna przerwę na warsztat. Taksówka utknęła? Otwórz ⋯ i przytrzymaj stawianie auta przez {hold} s, to kosztuje {cost} s.',
+  '🛒 starts a garage break. The blinkers are under ⋯. Stuck? Open ⋯ and hold the reset for {hold} s, it costs {cost} s.':
+    '🛒 zaczyna przerwę na warsztat. Kierunkowskazy są pod ⋯. Taksówka utknęła? Otwórz ⋯ i przytrzymaj stawianie auta przez {hold} s, to kosztuje {cost} s.',
   'Xbox pad': 'Pad Xbox',
   '<kbd>RT</kbd> is gas, <kbd>LT</kbd> brakes, the left stick steers and <kbd>A</kbd> drifts.':
     '<kbd>RT</kbd> to gaz, <kbd>LT</kbd> to hamulec, lewa gałka skręca, a <kbd>A</kbd> to drift.',

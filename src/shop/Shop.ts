@@ -20,6 +20,13 @@ export const SHOP_SPECIAL_PRICE_GREETINGS: readonly string[] = [
   '„Cześć szefie, wpadaj jak do siebie, tylko najpierw wyciągnij gruby plik banknotów! Dla obcych mam zwykły cennik, ale dla starego przyjaciela przygotowałem pakiet premium: płacisz półtora raza więcej, a w gratisie dostajesz mój szczery uśmiech i uścisk dłoni. No dawaj, nie bądź żyła, i tak przepuścisz tę kasę na głupoty!”',
 ];
 
+export interface ShopSave {
+  stock: (Omit<ShopStockData, 'offers'> & { offers: Array<Omit<ShopPowerOffer, 'power'> & { power: string }> }) | null;
+  rerollsUsedForDelivery: number;
+  lastDeliveryCount: number;
+  powersBought: number;
+}
+
 export interface PurchaseResult {
   ok: boolean;
   cost: number;
@@ -51,6 +58,28 @@ export class Shop {
     this.powersBought = 0;
     this.specialPriceActive = false;
     this.specialPriceGreeting = null;
+  }
+
+  save(): ShopSave {
+    const { stock, rerollsUsedForDelivery, lastDeliveryCount, powersBought } = this;
+    return {
+      stock: stock && { ...stock, offers: stock.offers.map((offer) => ({ ...offer, power: offer.power.id })) },
+      rerollsUsedForDelivery,
+      lastDeliveryCount,
+      powersBought,
+    };
+  }
+
+  restore(saved: ShopSave): void {
+    const { stock, rerollsUsedForDelivery, lastDeliveryCount, powersBought } = saved;
+    this.stock = stock && {
+      ...stock,
+      offers: stock.offers.flatMap((offer) => {
+        const power = this.registry.get(offer.power);
+        return power ? [{ ...offer, power }] : [];
+      }),
+    };
+    Object.assign(this, { rerollsUsedForDelivery, lastDeliveryCount, powersBought });
   }
 
   /**

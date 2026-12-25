@@ -51,6 +51,7 @@ export const PL: Readonly<Record<string, string>> = {
   'Czernica, Poland': 'Czernica',
   'Real Village near Wrocław • Bell Tower, Station & Odra':
     'Prawdziwa wieś pod Wrocławiem • Dzwonnica, stacja i Odra',
+  '▶ CONTINUE SHIFT (${score})': '▶ KONTYNUUJ ZMIANĘ (${score})',
   '🚖 NEW SHIFT': '🚖 NOWA ZMIANA',
   '📖 HOW TO PLAY': '📖 JAK GRAĆ',
   '📓 NOTEBOOK': '📓 NOTES',
@@ -90,7 +91,11 @@ export const PL: Readonly<Record<string, string>> = {
   'Low (No Shadows, 0.75×)': 'Niska (bez cieni, 0,75×)',
   'Medium (Balanced)': 'Średnia (wyważona)',
   'High (2048 Shadows + Vignette)': 'Wysoka (cienie 2048 i winieta)',
+  'Edge smoothing changes when the game is loaded again':
+    'Wygładzanie krawędzi zmieni się po ponownym wczytaniu gry',
   'Resolution Scale': 'Skala rozdzielczości',
+  'Adjust Resolution': 'Dopasowanie rozdzielczości',
+  'A slightly softer picture while the game runs slowly': 'Trochę mniej ostry obraz, gdy gra działa wolno',
   'Camera Shake': 'Drgania kamery',
   'Speed Units': 'Jednostki prędkości',
   'Show Controls Hint': 'Pokazuj sterowanie',

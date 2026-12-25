@@ -170,6 +170,16 @@ export class TrafficManager {
     this.sirenRadius = 0;
   }
 
+  /** Call before each physics step. */
+  rememberPoses(): void {
+    for (const c of this.allTraffic) if (c.active) c.rememberPose();
+  }
+
+  /** Draws the traffic between two physics steps, or it would judder on every screen that isn't at 60 Hz. */
+  renderFrame(alpha: number): void {
+    for (const c of this.allTraffic) if (c.active) c.draw(alpha);
+  }
+
   getCarById(id: number): TrafficCar | undefined {
     return this.carById.get(id);
   }

@@ -1,8 +1,9 @@
-import { msg, setLanguage, t } from '../i18n';
+import { Language, msg, setLanguage, t } from '../i18n';
 import * as THREE from 'three';
 import { AudioManager } from '../audio/AudioManager';
 import { RestrictedAuthManager } from '../auth/RestrictedAuth';
 import { ChaseCamera } from '../camera/ChaseCamera';
+import { AdaptiveResolution } from './AdaptiveResolution';
 import { BALANCE } from './config/balance';
 import { GRAPHICS_PRESETS, SUN_OFFSET, reachAtSpeed } from './config/graphics';
 import { EventBus, GameState } from './EventBus';
@@ -22,6 +23,7 @@ import {
   addFareStyleFraction,
   createActiveFare,
   evaluateFareRewards,
+  isFareRunningOut,
 } from '../gameplay/Fare';
 import { CornerWatch } from '../gameplay/CornerWatch';
 import { PassengerTypeId } from '../gameplay/Passenger';
@@ -36,7 +38,7 @@ import { DifficultyEventKind } from '../gameplay/Difficulty';
 import { Shift, ShiftSummary } from '../gameplay/Shift';
 import { InputManager } from '../input/InputManager';
 import { CollisionContactEvent, PhysicsWorld } from '../physics/PhysicsWorld';
-import { BuildId, PowerPair, pairsWith, pickTown, strongestBuild } from '../powers/builds';
+import { BuildId, PAIRS, PowerPair, pairsWith, pickTown, strongestBuild } from '../powers/builds';
 import { DraftOffer, generateDraftOffer } from '../powers/Draft';
 import { NUMBER_RULES, changeNumber, numberShows } from '../powers/numbers';
 import { LONGER_BOOST, PowerManager } from '../powers/PowerManager';
@@ -44,6 +46,16 @@ import { PowerPicker, eligiblePowers } from '../powers/PowerOdds';
 import { Crash, CrashRelief, IDLE_SENSE, PowerCtx, PowerDef, PowerSense } from '../powers/PowerTypes';
 import { StatSystem } from '../powers/StatSystem';
 import { PowerWorld } from '../powers/world/PowerWorld';
+import {
+  ShiftSave,
+  clearShift,
+  loadShift,
+  restoreProgress,
+  restoreScalars,
+  saveProgress,
+  scalarsOf,
+  storeShift,
+} from '../save/ShiftSave';
 import { GameSettings, Storage } from '../save/Storage';
 import { Shop } from '../shop/Shop';
 import type { Blow, Striker } from '../traffic/Casualties';
@@ -169,6 +181,11 @@ export class Game {
   private timeSec = 0;
   private garageMarkers: StopMarker[] = [];
   private stateTimer = 0;
+  /** What goes on after the pause */
+  private pausedFrom: GameState = 'Driving';
+  /** Seconds left of the countdown after a pause */
+  private resumeTimer = 0;
+  private readonly adaptive = new AdaptiveResolution();
   private lowTimeTickAccum = 0;
   private blinkerTickAccum = 0;
   private nitroActive = false;
@@ -266,7 +283,12 @@ export class Game {
       },
       onResume: () => {
         this.audio.playClick();
-        this.setState('Driving');
+        this.resume();
+      },
+      onContinueShift: () => {
+        this.audio.unlock();
+        this.audio.playClick();
+        void this.continueShift();
       },
       onRestartShift: () => {
         this.audio.playClick();
@@ -300,7 +322,7 @@ export class Game {
         if (this.state === 'Paused' && this.subscreenReturnTo === 'pause') {
           this.ui.showPause();
         } else {
-          this.ui.showMainMenu(this.storage.stats, this.activeMapId);
+          this.showMainMenu();
         }
       },
       onToggleFullscreen: () => {
@@ -313,7 +335,7 @@ export class Game {
         setLanguage(language);
         this.ui.hud.refreshLanguage();
         this.input.touch.refreshLanguage();
-        this.ui.showMainMenu(this.storage.stats, this.activeMapId, undefined, language);
+        this.showMainMenu(undefined, language);
       },
       onUpdateSettings: (patch) => {
         this.applySettings(patch);
@@ -372,12 +394,7 @@ export class Game {
           this.onResize();
         }, 160);
 
-        if (
-          didExit &&
-          (this.state === 'Driving' || this.state === 'Break' || this.state === 'BreakEnding')
-        ) {
-          this.setState('Paused');
-        }
+        if (didExit) this.pauseIfPlaying();
       },
     });
     this.input.touch.setFullscreenHandler(() => {
@@ -414,6 +431,11 @@ export class Game {
       }
     });
     window.addEventListener('pointerdown', () => this.audio.unlock());
+    // A call, another app or another tab: nobody is driving any more, and the phone may close the page
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.leavePage();
+    });
+    window.addEventListener('pagehide', () => this.leavePage());
 
     // 9. Expose debug handle on window
     if (typeof window !== 'undefined') {
@@ -455,9 +477,7 @@ export class Game {
         this.loadingMapId = null;
       }
     }
-    if (this.state === 'MainMenu' && this.ui.activeScreen === 'main') {
-      this.ui.showMainMenu(this.storage.stats, this.activeMapId, mapId);
-    }
+    if (this.state === 'MainMenu' && this.ui.activeScreen === 'main') this.showMainMenu(mapId);
   }
 
   public loadMap(mapId: MapId): void {
@@ -670,13 +690,19 @@ export class Game {
     this.fx.setMaxParticles(preset.maxParticles);
     this.powerFx.glow.setLimit(preset.maxParticles / GRAPHICS_PRESETS.high.maxParticles);
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2) * s.resolutionScale;
-    this.renderer.setPixelRatio(dpr);
+    if (!s.adaptiveResolution || 'graphicsPreset' in patch || 'resolutionScale' in patch) this.adaptive.reset();
+    this.syncPixelRatio();
+    const { shadow } = this.sunLight;
+    if (shadow.mapSize.x !== preset.shadowMapSize) {
+      shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+      shadow.map?.dispose(); // three.js makes a new one of the right size
+      shadow.map = null;
+    }
     this.renderer.shadowMap.enabled = preset.shadows;
     this.sunLight.castShadow = preset.shadows;
 
     const r = preset.shadowRange;
-    const sc = this.sunLight.shadow.camera;
+    const sc = shadow.camera;
     sc.left = -r;
     sc.right = r;
     sc.top = r;
@@ -684,13 +710,45 @@ export class Game {
     sc.updateProjectionMatrix();
   }
 
+  private syncPixelRatio(): void {
+    const { resolutionScale } = this.storage.settings;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * resolutionScale * this.adaptive.scale);
+  }
+
+  private showMainMenu(focusMapId?: MapId, focusLanguage?: Language): void {
+    const { stats } = this.storage;
+    this.ui.showMainMenu(stats, this.activeMapId, loadShift()?.score ?? null, focusMapId, focusLanguage);
+  }
+
+  private pauseIfPlaying(): void {
+    if (['ShiftIntro', 'Driving', 'Break', 'BreakEnding', 'Resuming'].includes(this.state)) this.setState('Paused');
+  }
+
+  private leavePage(): void {
+    this.pauseIfPlaying();
+    this.saveShift();
+  }
+
+  /** Goes on where the pause began. Whoever was driving gets a countdown to find the controls again. */
+  private resume(): void {
+    const { pausedFrom } = this;
+    if (pausedFrom === 'Driving' || pausedFrom === 'Break') {
+      this.resumeTimer = BALANCE.resumeCountdownSeconds;
+      this.setState('Resuming');
+    } else {
+      this.setState(pausedFrom);
+    }
+  }
+
   private setState(next: GameState): void {
     const prev = this.state;
     this.state = next;
+    if (next === 'Paused' && prev !== 'Resuming') this.pausedFrom = prev;
     this.events.emit('state:change', { from: prev, to: next });
 
     const drivingHud =
       next === 'ShiftIntro' ||
+      next === 'Resuming' ||
       next === 'Driving' ||
       next === 'Break' ||
       next === 'BreakEnding' ||
@@ -707,10 +765,11 @@ export class Game {
       }
     } else if (next === 'Paused') {
       this.input.touch.setVisible(false);
+      this.saveShift();
       this.ui.showPause();
     } else if (next === 'MainMenu') {
       this.input.touch.setVisible(false);
-      this.ui.showMainMenu(this.storage.stats, this.activeMapId);
+      this.showMainMenu();
     } else {
       this.input.touch.setVisible(false);
     }
@@ -739,7 +798,72 @@ export class Game {
     this.taxiFx.clear();
   }
 
-  public startNewShift(forcedSeed?: number): void {
+  /** Keeps the shift for after a reload. Before the first passenger there is nothing to keep. */
+  private saveShift(draftWaits = false): void {
+    const inShift = ['Driving', 'Break', 'BreakEnding', 'Shop', 'Resuming', 'Paused'].includes(this.state);
+    if (!inShift || !this.shift.firstPickupMade) return;
+    const { x, y, z } = this.vehicle.currPosition;
+    const { longestDrift, maxAirtime } = this.vehicle.drift;
+    storeShift({
+      version: 1,
+      mapId: this.activeMapId,
+      seed: this.shift.seed,
+      score: this.shift.score,
+      progress: saveProgress(this.shift),
+      powers: this.powerManager.save(),
+      shop: this.shop.save(),
+      rng: scalarsOf(this.rng),
+      specialFareRng: scalarsOf(this.specialFareRng),
+      spawner: scalarsOf(this.spawner),
+      taxi: { x, y, z, yaw: this.vehicle.getYaw(), distanceDriven: this.vehicle.distanceDriven, longestDrift, maxAirtime },
+      secondsBought: this.secondsBought,
+      draftCount: this.draftCountThisShift,
+      draftRerolls: this.draftRerollsRemaining,
+      pairsFound: this.pairsFound.map((pair) => pair.id),
+      onBreak: this.shift.breakMode.active,
+      draftWaits,
+    });
+  }
+
+  private async continueShift(): Promise<void> {
+    const save = loadShift();
+    if (!save || this.loadingMapId) return;
+    if (save.mapId !== this.activeMapId) {
+      await this.selectMap(save.mapId);
+      if (this.activeMapId !== save.mapId || this.state !== 'MainMenu') return;
+    }
+    try {
+      this.startNewShift(save.seed, save);
+    } catch (err) {
+      console.error('Could not continue the saved shift', err);
+      clearShift();
+      this.returnToMainMenu();
+    }
+  }
+
+  /** The part of a saved shift that has to be there before the taxi is put on the road. */
+  private restoreShift(save: ShiftSave): void {
+    restoreProgress(this.shift, save.progress);
+    this.powerManager.restore(save.powers);
+    this.shop.restore(save.shop);
+    restoreScalars(this.rng, save.rng);
+    restoreScalars(this.specialFareRng, save.specialFareRng);
+    restoreScalars(this.spawner, save.spawner);
+    this.secondsBought = save.secondsBought;
+    this.draftCountThisShift = save.draftCount;
+    this.draftRerollsRemaining = save.draftRerolls;
+    this.pairsFound = PAIRS.filter((pair) => save.pairsFound.includes(pair.id));
+    const { distanceDriven, longestDrift, maxAirtime } = save.taxi;
+    this.vehicle.distanceDriven = distanceDriven;
+    Object.assign(this.vehicle.drift, { longestDrift, maxAirtime });
+    this.vehicleStats.perfMult = this.shift.condition.performanceMult;
+    if (save.onBreak) this.shift.breakMode.start();
+    const blocked = this.shift.difficulty.activeEvent?.blockedEdgeIds ?? [];
+    for (const id of blocked) this.map.graph.setEdgeBlocked(id, true);
+    this.city.setRoadWorksVisible(blocked);
+  }
+
+  public startNewShift(forcedSeed?: number, save?: ShiftSave): void {
     const seed = forcedSeed ?? Math.floor(Math.random() * 899999 + 100000);
     this.rng = new Rng(seed);
     this.specialFareRng = this.rng.fork('special_fare');
@@ -780,10 +904,11 @@ export class Game {
     this.vehicle.cancelBlinker();
     this.vehicleStats.perfMult = 1.0;
     this.vehicleStats.rainGripMult = 1.0;
+    if (save) this.restoreShift(save);
     this.syncPowerFlags();
 
-    // Spawn taxi at active map's starting road position
-    const spawn = this.getMapSpawn();
+    // Spawn taxi at active map's starting road position, or where it was left
+    const spawn = save?.taxi ?? this.getMapSpawn();
     this.vehicle.setPositionAndYaw(spawn.x, spawn.y, spawn.z, spawn.yaw);
     this.vehicle.park();
     this.chaseCam.snapToVehicle(this.vehicle);
@@ -793,16 +918,16 @@ export class Game {
       dt: 0,
       playerX: spawn.x,
       playerZ: spawn.z,
-      tier: 0,
+      tier: this.shift.tier,
       map: this.map,
       rng: this.rng,
-      celebrityChauffeurOwned: false,
-      allowShortcuts: false,
-      paused: false,
+      celebrityChauffeurOwned: this.powerManager.has('celebrity_chauffeur'),
+      allowShortcuts: this.powerManager.has('local_knowledge'),
+      paused: this.shift.breakMode.active,
     });
 
     // The shift clock waits for the first passenger pickup.
-    this.shift.timer.setFrozen(true);
+    this.shift.timer.setFrozen(!this.shift.firstPickupMade || this.shift.breakMode.active);
 
     // The countdown hides the pause this takes
     preloadPowerPictures();
@@ -812,6 +937,7 @@ export class Game {
     this.events.emit('shift:start', { seed });
     this.setState('ShiftIntro');
     this.audio.startEngine();
+    if (save?.draftWaits) this.openPowerDraft();
   }
 
   private makePowerCtx(): PowerCtx {
@@ -1052,12 +1178,22 @@ export class Game {
       this.state === 'ShiftOver'
     ) {
       if (this.state === 'Paused' && input.pause) {
-        this.setState('Driving');
+        this.resume();
         return;
       }
       this.ui.handleMenuInput(input);
       return;
     }
+
+    // Nothing moves until the countdown after a pause is over
+    if (this.state === 'Resuming') {
+      this.resumeTimer -= dt;
+      if (input.pause) this.setState('Paused');
+      else if (this.resumeTimer <= 0) this.setState(this.pausedFrom);
+      return;
+    }
+
+    this.traffic.rememberPoses();
 
     // ShiftIntro (3-2-1): keep suspension active with controls locked so car sits planted
     if (this.state === 'ShiftIntro') {
@@ -1074,7 +1210,7 @@ export class Game {
         if (!this.shift.firstPickupMade) {
           this.ui.hud.showPopup(t('Pick up a passenger to start the clock'), '#00e5ff');
         }
-        this.setState('Driving');
+        this.setState(this.shift.breakMode.active ? 'Break' : 'Driving');
       }
       return;
     }
@@ -1092,6 +1228,7 @@ export class Game {
         this.ui.hud.showPopup(t('BACK TO WORK!'), '#00e676', true);
         this.events.emit('break:end', {});
         this.setState('Driving');
+        this.saveShift();
       }
       return;
     }
@@ -1746,6 +1883,10 @@ export class Game {
         this.events.emit('fare:expired', { fareId: fare.id, passengerType: fare.passenger.id });
         continue;
       }
+      if (!fare.hasWarned && isFareRunningOut(fare)) {
+        fare.hasWarned = true;
+        this.speakPassenger('panic', fare);
+      }
 
       const dist = Math.hypot(
         fare.destinationX - this.vehicle.currPosition.x,
@@ -1822,6 +1963,7 @@ export class Game {
         this.stateTimer = BALANCE.shiftEndingSeconds;
         this.ui.hud.showPopup(t("TIME'S UP!"), '#ff3d57', true);
         this.setState('ShiftEnding');
+        clearShift();
       }
     }
   }
@@ -1883,7 +2025,8 @@ export class Game {
     }
     this.shift.activeFares.push(fare);
     this.shift.onPickupStarted(this.powerManager.has('chain_reaction'));
-    if (!this.shift.firstPickupMade) {
+    const isFirst = !this.shift.firstPickupMade;
+    if (isFirst) {
       this.shift.firstPickupMade = true;
       this.shift.timer.setFrozen(false);
     }
@@ -1913,6 +2056,7 @@ export class Game {
     changeNumber(powerManager, 'wrap', 1 + powerManager.getStacks('bubble_wrap') + powerManager.getStacks('extra_layer'));
     this.events.emit('fare:pickup', ev);
     this.powerManager.dispatch('fare:pickup', ev, powerCtx);
+    if (isFirst) this.saveShift();
   }
 
   private deliverFare(fareIndex: number, powerCtx: PowerCtx): void {
@@ -1977,6 +2121,8 @@ export class Game {
 
     this.routeRecomputeTimer = 0;
 
+    // Not again while the cards are on the table: after a reload they are dealt from here
+    this.saveShift(triggerDraft);
     if (triggerDraft) {
       this.openPowerDraft();
     }
@@ -2021,8 +2167,10 @@ export class Game {
     this.audio.playSpecialAccident(() => this.specialFareRng.next());
   }
 
-  private speakPassenger(kind: 'happy' | 'angry' | 'ruleBreak' | 'panic'): void {
-    const fare = this.shift.activeFares[0];
+  private speakPassenger(
+    kind: 'happy' | 'angry' | 'ruleBreak' | 'panic',
+    fare: ActiveFare | undefined = this.shift.activeFares[0]
+  ): void {
     if (!fare) return;
     const lines = fare.passenger.lines[kind];
     if (!lines || lines.length === 0) return;
@@ -2083,6 +2231,7 @@ export class Game {
       this.ui.hud.showPopup(`${def.icon} ${t(def.name).toUpperCase()}!`, '#ffcc00');
       this.currentDraftOffer = null;
       this.setState('Driving');
+      this.saveShift();
     }
   }
 
@@ -2107,6 +2256,7 @@ export class Game {
     this.events.emit('draft:skip', { timeBonus: BALANCE.draftSkipTimeBonus });
     this.currentDraftOffer = null;
     this.setState('Driving');
+    this.saveShift();
   }
 
   // --- Break Mode & Garage Shop (§8.5, §8.7) ---
@@ -2136,6 +2286,7 @@ export class Game {
     this.ui.hud.showPopup(t('BREAK MODE — TIMER FROZEN'), '#00e5ff');
     this.events.emit('break:start', {});
     this.setState('Break');
+    this.saveShift();
   }
 
   private beginExitBreak(): void {
@@ -2181,6 +2332,7 @@ export class Game {
   }
 
   private refreshShopScreen(): void {
+    this.saveShift(); // Comes after every purchase
     this.ui.showShop({
       garageName: this.currentGarageName,
       shop: this.shop,
@@ -2443,6 +2595,9 @@ export class Game {
       this.state === 'ShiftIntro' ||
       this.state === 'BreakEnding' ||
       this.state === 'ShiftEnding';
+    if (this.state === 'Driving' && this.storage.settings.adaptiveResolution && this.adaptive.update(realDt)) {
+      this.syncPixelRatio();
+    }
 
     // Holds still while the game is paused
     this.rumble.update(inWorld ? realDt : 0, this.vehicle.speed, this.vehicle.offRoadShare);
@@ -2456,6 +2611,7 @@ export class Game {
       stopBearing: this.bearingOfRoute(),
     });
     this.peds.renderFrame(inWorld ? alpha : 1);
+    this.traffic.renderFrame(inWorld ? alpha : 1);
 
     // Camera
     let lightFocusX = this.vehicle.currPosition.x;
@@ -2567,8 +2723,11 @@ export class Game {
     });
 
     // HUD update
-    if (inWorld) {
+    if (inWorld || this.state === 'Resuming') {
       let countdownText: string | null = null;
+      if (this.state === 'Resuming') {
+        countdownText = String(Math.max(1, Math.ceil((this.resumeTimer / BALANCE.resumeCountdownSeconds) * 3)));
+      }
       if (this.state === 'ShiftIntro') {
         countdownText = String(Math.max(1, Math.ceil(this.stateTimer)));
       } else if (this.state === 'BreakEnding') {
@@ -2585,7 +2744,7 @@ export class Game {
           blinkerLit: Math.sin(this.timeSec * 14) > 0,
           boosting: this.vehicle.isBoosting,
           driftMode: this.vehicle.isDriftMode,
-          inBreakMode: this.state === 'Break' || this.state === 'BreakEnding',
+          inBreakMode: this.shift.breakMode.active,
           countdownText,
           stopProgress: this.stopProgress,
           stopLabel: this.stopLabel,

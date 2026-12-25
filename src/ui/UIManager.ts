@@ -100,19 +100,27 @@ export class UIManager {
       this.focusables.length > 0
         ? Math.max(0, Math.min(this.focusables.length - 1, initialFocusIdx))
         : 0;
-    this.applyFocusVisual();
+    // A new screen opens at its top. Only the menu is about its first button, which phones show further down
+    this.applyFocusVisual(name === 'main');
   }
 
-  showMainMenu(stats: PersistentStats, selectedMap: MapId, focusMapId?: MapId, focusLanguage?: Language): void {
+  showMainMenu(
+    stats: PersistentStats,
+    selectedMap: MapId,
+    savedScore: number | null,
+    focusMapId?: MapId,
+    focusLanguage?: Language
+  ): void {
     this.hud.setVisible(false);
     const focusables = renderMainMenu(
       this.screenOverlay,
       stats,
       selectedMap,
+      savedScore,
       this.callbacks,
       this.fullscreenState
     );
-    let initialIdx = focusables.findIndex((el) => el.dataset.act === 'new');
+    let initialIdx = focusables.findIndex((el) => el.dataset.act === (savedScore === null ? 'new' : 'continue'));
     if (focusMapId) {
       const cardIdx = focusables.findIndex((el) => el.dataset.mapId === focusMapId);
       if (cardIdx >= 0) initialIdx = cardIdx;
@@ -278,11 +286,11 @@ export class UIManager {
     }
   }
 
-  private applyFocusVisual(): void {
+  private applyFocusVisual(scroll = true): void {
     this.focusables.forEach((el, idx) => {
       const isFocused = idx === this.focusIdx;
       el.classList.toggle('focused', isFocused);
-      if (isFocused && typeof el.scrollIntoView === 'function') {
+      if (isFocused && scroll && typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ block: 'nearest' });
       }
     });

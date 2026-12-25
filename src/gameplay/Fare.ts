@@ -29,6 +29,8 @@ export interface ActiveFare {
   ruleViolations: number;
   stopHoldTimer: number;
   hasSpecialAudio: boolean;
+  /** Has said that they are about to get off */
+  hasWarned: boolean;
 }
 
 export function createActiveFare(params: {
@@ -66,6 +68,7 @@ export function createActiveFare(params: {
     ruleViolations: 0,
     stopHoldTimer: 0,
     hasSpecialAudio: params.hasSpecialAudio ?? false,
+    hasWarned: false,
   };
 }
 
@@ -133,6 +136,11 @@ export function evaluateFareRewards(now: FareRewardSituation): FareRewardPreview
 
 export function isFarePerfectDrive(fare: ActiveFare): boolean {
   return fare.accidents === 0;
+}
+
+/** The passenger gets off within the next seconds unless they arrive first. */
+export function isFareRunningOut(fare: ActiveFare): boolean {
+  return fare.patienceMax - fare.elapsed < BALANCE.patienceWarningSeconds;
 }
 
 export function getFarePatienceFraction(fare: ActiveFare): number {

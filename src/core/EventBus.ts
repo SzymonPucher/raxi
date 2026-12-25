@@ -4,6 +4,8 @@ export type GameState =
   | 'ShiftIntro'
   | 'Driving'
   | 'Paused'
+  /** The countdown after a pause: everything still stands */
+  | 'Resuming'
   | 'Draft'
   | 'Break'
   | 'Shop'

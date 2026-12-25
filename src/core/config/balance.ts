@@ -4,6 +4,8 @@ export const BALANCE = {
   shiftIntroSeconds: 3,
   shiftEndingSeconds: 2,
   breakExitCountdown: 1,
+  /** After a pause: 3, 2, 1 */
+  resumeCountdownSeconds: 2.1,
   minTimeForBreak: 5,
   deliveriesPerTier: 3,
   wreckCash: 1, // dollars for every car wrecked
@@ -63,6 +65,8 @@ export const BALANCE = {
   passengerMediumDist: 1200,
   patienceMultiplier: 2.5,
   abandonCashPenalty: 15,
+  /** A passenger who is about to get off says so this long before */
+  patienceWarningSeconds: 20,
 
   // Grandma special multipliers (§8.2a)
   grandmaParMult: 1.05,

@@ -111,18 +111,22 @@ export class TouchDevice implements InputDevice {
       this.setMenuOpen(false);
       this.onToggleFullscreen?.();
     });
-    topBar.append(
-      this.makeEdgeBtn('◀', msg('Left blinker'), 'indicatorLeft'),
-      this.makeEdgeBtn('▶', msg('Right blinker'), 'indicatorRight'),
-      this.makeEdgeBtn('🛒', msg('Shop break'), 'shopBreak')
-    );
+    topBar.append(this.makeEdgeBtn('🛒', msg('Shop break'), 'shopBreak'));
 
     const corner = document.createElement('div');
     corner.className = 'touch-corner';
     const moreBtn = this.makeBtn('⋯', msg('More'), 'touch-btn-sm');
     const moreMenu = document.createElement('div');
     moreMenu.className = 'touch-more-menu hidden';
+    const blinkers = document.createElement('div');
+    blinkers.className = 'touch-more-row';
+    blinkers.append(
+      this.makeEdgeBtn('◀', msg('Left blinker'), 'indicatorLeft'),
+      this.makeEdgeBtn('▶', msg('Right blinker'), 'indicatorRight')
+    );
+    blinkers.addEventListener('pointerdown', () => this.setMenuOpen(false));
     moreMenu.append(
+      blinkers,
       this.makeHeldBtn(msg('↺ HOLD TO RESET'), msg('Hold to reset the car'), 'resetCar', 'touch-btn-menu touch-btn-reset'),
       fullscreenBtn
     );
