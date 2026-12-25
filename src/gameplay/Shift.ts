@@ -1,5 +1,6 @@
 import { BALANCE } from '../core/config/balance';
 import { Grade } from '../core/EventBus';
+import { BuildId, PowerPair } from '../powers/builds';
 import { BreakMode } from './BreakMode';
 import { CarCondition } from './CarCondition';
 import { Difficulty } from './Difficulty';
@@ -28,6 +29,24 @@ export interface ShiftSummary {
   ruleViolations: number;
   timeSurvived: number;
   powersTaken: Array<{ id: string; name: string; icon: string; stacks: number }>;
+  build: BuildId | null;
+  /** Pairs of powers played for the first time ever */
+  pairsFound: PowerPair[];
+}
+
+/** Early drafts come fast, so that a plan can form; later ones after every third ride. */
+export function isDraftAfter(deliveries: number): boolean {
+  const early: readonly number[] = BALANCE.draftEarlyRides;
+  return early.includes(deliveries) || (deliveries > early[early.length - 1] && deliveries % BALANCE.draftLaterEvery === 0);
+}
+
+/** How far it is to the next draft: rides done since the last one, and rides from one to the other. */
+export function draftProgress(deliveries: number): { done: number; of: number } {
+  let last = deliveries;
+  while (last > 0 && !isDraftAfter(last)) last--;
+  let next = deliveries + 1;
+  while (!isDraftAfter(next)) next++;
+  return { done: deliveries - last, of: next - last };
 }
 
 /**
@@ -47,7 +66,6 @@ export class Shift {
 
   public activeFares: ActiveFare[] = [];
   public deliveries = 0;
-  public deliveriesUntilDraft = BALANCE.deliveriesPerDraft;
 
   // Delivery combo (§9.3)
   public deliveryComboMult = 1.0;
@@ -78,7 +96,6 @@ export class Shift {
     this.specialFare.reset();
     this.activeFares = [];
     this.deliveries = 0;
-    this.deliveriesUntilDraft = BALANCE.deliveriesPerDraft;
     this.deliveryComboMult = 1.0;
     this.deliveryComboTimer = 0;
     this.bestDeliveryCombo = 1.0;
@@ -117,7 +134,7 @@ export class Shift {
 
   onPickupStarted(chainReactionOwned: boolean): void {
     if (this.deliveryComboTimer > 0) {
-      const maxCombo = chainReactionOwned ? 4.0 : BALANCE.deliveryComboMax;
+      const maxCombo = chainReactionOwned ? BALANCE.deliveryComboMaxChained : BALANCE.deliveryComboMax;
       this.deliveryComboMult = Math.min(maxCombo, this.deliveryComboMult + BALANCE.deliveryComboStep);
       if (this.deliveryComboMult > this.bestDeliveryCombo) {
         this.bestDeliveryCombo = this.deliveryComboMult;
@@ -130,20 +147,14 @@ export class Shift {
     this.deliveries += 1;
     this.grades[grade] += 1;
     this.difficulty.updateTier(this.deliveries);
-    this.deliveryComboTimer = chainReactionOwned ? 15 : BALANCE.deliveryComboWindow;
+    this.deliveryComboTimer = chainReactionOwned ? BALANCE.deliveryComboWindowChained : BALANCE.deliveryComboWindow;
 
     const cycle = this.timer.elapsed - this.lastDeliveryElapsed;
     this.totalFareCycleTime += cycle;
     this.lastDeliveryElapsed = this.timer.elapsed;
     this.totalTimeGained += timeGained;
 
-    this.deliveriesUntilDraft =
-      BALANCE.deliveriesPerDraft - (this.deliveries % BALANCE.deliveriesPerDraft);
-    if (this.deliveries % BALANCE.deliveriesPerDraft === 0) {
-      this.deliveriesUntilDraft = 0;
-      return true; // trigger Power Draft!
-    }
-    return false;
+    return isDraftAfter(this.deliveries);
   }
 
   getDebugBalanceReadout(): { netTimePerFare: number; avgFareCycle: number } {

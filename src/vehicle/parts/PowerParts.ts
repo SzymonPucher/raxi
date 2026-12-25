@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EventBus } from '../../core/EventBus';
 import { Shift } from '../../gameplay/Shift';
-import { OwnedPower, PowerManager } from '../../powers/PowerManager';
+import { numberShows } from '../../powers/numbers';
+import { PowerManager } from '../../powers/PowerManager';
 import { PowerSense } from '../../powers/PowerTypes';
 import { ArcadeVehicle } from '../ArcadeVehicle';
 import { PowerMaterialName, getPowerPiece, powerPieceNames, wornMaterials } from '../PowerModels';
@@ -52,14 +53,15 @@ export interface Mounts {
   wheels: THREE.Object3D[];
 }
 
-const SPINNING = new Set(['wheel']);
+const SPINNING = new Set(['wheel', 'spokes']);
 const HANGING = new Set(['ram', 'spring', 'axle']);
-/** The monster's suspension is made of the same pieces as two other powers'. */
+/** Pieces that several powers share. */
 const BORROWED: Record<string, Array<[string, string]>> = {
   monster_raxi: [
     ['spring', 'moon_springs__spring'],
     ['axle', 'hydraulics__ram'],
   ],
+  wrap_film: [['film', 'bubble_wrap__film']],
 };
 /** Seconds between two new pieces that pop up */
 const STAGGER = 0.09;
@@ -109,23 +111,25 @@ export class PowerParts {
   }
 
   /** Mounts what is new and takes off what is gone. */
-  setOwned(owned: readonly OwnedPower[]): void {
-    const key = owned.map((o) => `${o.def.id}:${o.stacks}`).join(' ');
+  setOwned(powers: PowerManager): void {
+    const owned = powers.getOwnedList();
+    const parts = [...owned.map(({ def, stacks }) => ({ id: def.id, stacks })), ...signsFor(powers).map((id) => ({ id, stacks: 1 }))];
+    const key = parts.map((o) => `${o.id}:${o.stacks}`).join(' ');
     if (key === this.key) return;
     this.key = key;
 
-    const ids = owned.map((o) => o.def.id);
+    const ids = parts.map((o) => o.id);
     for (const [id, rig] of this.rigs) {
       if (ids.includes(id)) continue;
       this.takeOff(rig);
       this.rigs.delete(id);
     }
     let fresh = 0;
-    for (const { def, stacks } of owned) {
-      let rig = this.rigs.get(def.id);
+    for (const { id, stacks } of parts) {
+      let rig = this.rigs.get(id);
       if (!rig) {
-        rig = new Rig(def.id);
-        this.rigs.set(def.id, rig);
+        rig = new Rig(id);
+        this.rigs.set(id, rig);
         this.mounts.body.add(rig.root);
       }
       fresh += this.mount(rig, stacks, fresh);
@@ -320,6 +324,15 @@ export class PowerParts {
   find(powerId: string, piece: string): THREE.Object3D | null {
     return this.rigs.get(powerId)?.joints.get(piece) ?? null;
   }
+}
+
+/** Numbers that show on the taxi whichever of their powers it has. */
+function signsFor(powers: PowerManager): string[] {
+  const signs: string[] = [];
+  if (numberShows(powers, 'heat')) signs.push('hot_glow');
+  if (numberShows(powers, 'scrap')) signs.push('scrap_pile');
+  if (numberShows(powers, 'wrap') && !powers.has('bubble_wrap')) signs.push('wrap_film');
+  return signs;
 }
 
 /** `power`, `power__part`, `power__2` or `power__2__part`; `copy` says with how many copies the piece turns up. */

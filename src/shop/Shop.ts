@@ -1,6 +1,8 @@
+import { BALANCE } from '../core/config/balance';
 import { Rng } from '../core/Rng';
 import { CarCondition } from '../gameplay/CarCondition';
 import { Wallet } from '../gameplay/Wallet';
+import { BuildId } from '../powers/builds';
 import { PowerManager } from '../powers/PowerManager';
 import { PowerRegistry, defaultPowerRegistry } from '../powers/PowerRegistry';
 import { PowerCtx } from '../powers/PowerTypes';
@@ -35,6 +37,8 @@ export class Shop {
   private stock: ShopStockData | null = null;
   private rerollsUsedForDelivery = 0;
   private lastDeliveryCount = -1;
+  /** Powers bought in this shift */
+  private powersBought = 0;
   public specialPriceActive = false;
   public specialPriceGreeting: string | null = null;
 
@@ -44,6 +48,7 @@ export class Shop {
     this.stock = null;
     this.rerollsUsedForDelivery = 0;
     this.lastDeliveryCount = -1;
+    this.powersBought = 0;
     this.specialPriceActive = false;
     this.specialPriceGreeting = null;
   }
@@ -69,7 +74,7 @@ export class Shop {
   }
 
   getEffectiveOfferPrice(offer: ShopPowerOffer): number {
-    return Math.round(offer.price * this.priceMult);
+    return Math.round(offer.price * this.priceMult * BALANCE.shopPurchaseGrowth ** this.powersBought);
   }
 
   getStock(params: {
@@ -77,6 +82,7 @@ export class Shop {
     deliveryCount: number;
     tier: number;
     powerManager: PowerManager;
+    town?: readonly BuildId[];
   }): ShopStockData {
     if (!this.stock || this.lastDeliveryCount !== params.deliveryCount) {
       this.lastDeliveryCount = params.deliveryCount;
@@ -87,6 +93,7 @@ export class Shop {
         rerollIndex: 0,
         tier: params.tier,
         powerManager: params.powerManager,
+        town: params.town,
         registry: this.registry,
       });
     }
@@ -138,6 +145,7 @@ export class Shop {
 
     params.wallet.spend(price);
     offer.purchased = true;
+    this.powersBought += 1;
     return { ok: true, cost: price, label: offer.power.name };
   }
 
@@ -185,6 +193,7 @@ export class Shop {
     tier: number;
     wallet: Wallet;
     powerManager: PowerManager;
+    town?: readonly BuildId[];
   }): PurchaseResult {
     const cost = this.getRerollCost(params.powerManager);
     if (!params.wallet.canAfford(cost)) {
@@ -198,6 +207,7 @@ export class Shop {
       rerollIndex: this.rerollsUsedForDelivery,
       tier: params.tier,
       powerManager: params.powerManager,
+      town: params.town,
       registry: this.registry,
     });
     return { ok: true, cost, label: 'Rerolled Stock' };

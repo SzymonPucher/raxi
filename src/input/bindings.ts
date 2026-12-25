@@ -7,6 +7,7 @@ export type KeyAction =
   | 'boost'
   | 'ability1'
   | 'ability2'
+  | 'ability3'
   | 'horn'
   | 'indicatorLeft'
   | 'indicatorRight'
@@ -40,6 +41,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   boost: ['ShiftLeft', 'ShiftRight'],
   ability1: ['KeyQ'],
   ability2: ['KeyE'],
+  ability3: ['KeyF'],
   horn: ['KeyH'],
   indicatorLeft: ['KeyZ'],
   indicatorRight: ['KeyX'],

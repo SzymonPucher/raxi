@@ -1,3 +1,4 @@
+import { BUILDS, goesWith } from '../../powers/builds';
 import { PowerManager } from '../../powers/PowerManager';
 import { PowerDef } from '../../powers/PowerTypes';
 import { DEFAULT_BASE_STATS, StatKey } from '../../powers/StatSystem';
@@ -61,6 +62,16 @@ function statPreview(power: PowerDef, powers: PowerManager): string {
   return lines.length > 0 ? `<div class="stat-preview">${lines.join('')}</div>` : '';
 }
 
+/** The text of a card with the words of its builds in their colours. */
+export function highlightWords(power: PowerDef): string {
+  return (power.builds ?? []).reduce((text, id) => {
+    const { words, color } = BUILDS[id];
+    // Not inside a tag that an earlier build has put there
+    const word = new RegExp(`\\b(${words.join('|')})\\b(?![^<]*>|[^<]*</b>)`, 'g');
+    return text.replace(word, `<b style="color:${color}">$1</b>`);
+  }, power.description);
+}
+
 /** The face of a power card, the same in the draft and in the shop. */
 export function powerCardFace(power: PowerDef, powers: PowerManager, label: string): string {
   const owned = powers.getStacks(power.id);
@@ -71,14 +82,18 @@ export function powerCardFace(power: PowerDef, powers: PowerManager, label: stri
           (_, i) => `<i class="${i < owned ? 'owned' : i === owned ? 'next' : ''}"></i>`
         ).join('')}</span>`
       : '';
+  const partner = goesWith(power, powers.getOwnedList());
+  const builds = (power.builds ?? []).map((id) => BUILDS[id]);
   const kind = power.active ? ' • ABILITY' : '';
   return `
-    <div class="power-card-art">${powerPicture(power)}${stacks}</div>
+    <div class="power-card-art">${powerPicture(power)}${stacks}<span class="power-card-builds">${builds
+      .map(({ icon, color }) => `<i style="--build:${color}">${icon}</i>`)
+      .join('')}</span></div>
     <div class="power-card-rarity">${label}${kind}</div>
     <div class="power-card-name">${power.name}</div>
-    <div class="power-card-desc">${power.description}</div>
+    <div class="power-card-desc">${highlightWords(power)}</div>
+    ${partner ? `<div class="power-card-partner">Goes with your ${partner.name}</div>` : ''}
     ${power.curse ? `<div class="power-card-curse">${power.curse.description}</div>` : ''}
     ${statPreview(power, powers)}
-    <div class="power-card-tags">${power.tags.map((tag) => `<span class="tag-pill">${tag}</span>`).join('')}</div>
   `;
 }

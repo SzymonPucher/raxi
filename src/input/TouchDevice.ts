@@ -56,13 +56,13 @@ export class TouchDevice implements InputDevice {
   private readonly fullscreenBtn: HTMLButtonElement | null = null;
   private readonly moreMenu: HTMLDivElement | null = null;
   private readonly padButtons = new Map<PadZone, HTMLDivElement>();
-  /** The buttons of the two abilities, for the HUD to draw on */
+  /** The buttons of the abilities, for the HUD to draw on */
   public readonly abilityButtons: readonly HTMLElement[] = [];
   private onToggleFullscreen: (() => void) | null = null;
 
   private readonly activePointers = new Map<number, HeldAction>();
   private readonly thumbs = new Map<number, ThumbPress>();
-  private readonly firedPowers: [boolean, boolean] = [false, false];
+  private readonly firedPowers: [boolean, boolean, boolean] = [false, false, false];
   private reverseLabel = false;
   public steerSensitivity = 1;
   public vibration = true;
@@ -172,6 +172,7 @@ export class TouchDevice implements InputDevice {
     this.abilityButtons = [
       padButton('power1', '', 'Power 1', 'touch-btn-power touch-btn-power1'),
       padButton('power2', '', 'Power 2', 'touch-btn-power touch-btn-power2'),
+      padButton('power3', '', 'Power 3', 'touch-btn-power touch-btn-power3'),
     ];
     this.bindPad(pad);
 
@@ -438,7 +439,7 @@ export class TouchDevice implements InputDevice {
       this.syncPadButtons();
     }
     const held = this.held;
-    const [ability1, ability2] = this.firedPowers;
+    const [ability1, ability2, ability3] = this.firedPowers;
     this.firedPowers.fill(false);
 
     const indicatorLeft = this.queuedEdges.indicatorLeft;
@@ -458,6 +459,7 @@ export class TouchDevice implements InputDevice {
       handbrake: held.drift,
       ability1,
       ability2,
+      ability3,
       horn: held.horn,
       resetCar: this.activePointers.size > 0,
       indicatorLeft,

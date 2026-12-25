@@ -95,6 +95,7 @@ export class KeyboardDevice implements InputDevice {
       boost: this.isHeld('boost'),
       ability1: this.isJustPressed('ability1'),
       ability2: this.isJustPressed('ability2'),
+      ability3: this.isJustPressed('ability3'),
       horn: this.isHeld('horn'),
       indicatorLeft: this.isJustPressed('indicatorLeft'),
       indicatorRight: this.isJustPressed('indicatorRight'),

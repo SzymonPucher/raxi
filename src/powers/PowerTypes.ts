@@ -1,6 +1,7 @@
 import { GameEvents } from '../core/EventBus';
 import { Rng } from '../core/Rng';
 import { DifficultyEventKind } from '../gameplay/Difficulty';
+import { BuildId, NumberId, PowerRole } from './builds';
 import { StatMod } from './StatSystem';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'cursed';
@@ -24,6 +25,8 @@ export interface PowerSense {
   /** How much of its par time the slowest ride has used up: 1 = exactly par */
   parUsed: number;
   event: DifficultyEventKind | null;
+  /** Style multiplier of the jumps of a Stunt Show, 1 without */
+  stunt: number;
 }
 
 export const IDLE_SENSE: PowerSense = {
@@ -39,6 +42,7 @@ export const IDLE_SENSE: PowerSense = {
   fares: 0,
   parUsed: 0,
   event: null,
+  stunt: 1,
 };
 
 /** Things powers do to the town around the taxi. */
@@ -71,10 +75,17 @@ export interface PowerWorldActions {
   barrelRoll(): void;
   fireworks(rockets: number): void;
   bombBlast(): void;
+  /** Wrecks everything within the radius. Returns how many cars that were. */
+  wreckAround(radius: number): number;
+  /** Sends one car off the road. False if it is a bicycle or already a wreck. */
+  wreckCar(carId: number): boolean;
 }
 
 export interface PowerCtx {
-  addTime(seconds: number, reason?: string): void;
+  /** Returns the seconds that were really added: powers give a little less time with every tier */
+  addTime(seconds: number, reason?: string): number;
+  /** Like addTime, for powers that could go on for ever: one power gives at most 30 s between two drop-offs */
+  addCappedTime(powerId: string, seconds: number, reason?: string): number;
   subtractTime(seconds: number): void;
   addCash(amount: number): void;
   /** Cash that has to be paid back: spendable, but not part of the score */
@@ -89,7 +100,10 @@ export interface PowerCtx {
   showPopup(text: string, color?: string, big?: boolean): void;
   pushTrafficAround(radius: number, force: number): number;
   setGhost(enabled: boolean): void;
-  setTimeScale(scale: number): void;
+  /** How fast the town and the clock run while the taxi keeps its pace; 1 is normal */
+  setWorldPace(pace: number): void;
+  /** Slows the town and the clock for a moment, within what one power may save per ride */
+  slowWorld(powerId: string, seconds: number): void;
   setNitroActive(enabled: boolean): void;
   playNitroGrunt?(): void;
   hopCar(heightMeters: number): void;
@@ -109,6 +123,12 @@ export interface PowerCtx {
   /** A number the power remembers for the rest of the shift; the one under its own id shows on the HUD */
   counter(key: string): number;
   setCounter(key: string, value: number): void;
+  /** Raise the number of a build, within its limits */
+  gain(number: NumberId, amount: number): void;
+  /** How hard curses bite: 1, or less with the Fine Print */
+  readonly curseBite: number;
+  /** How many curses are on the taxi */
+  readonly curses: number;
 
   readonly sense: PowerSense;
   readonly world: PowerWorldActions;
@@ -136,7 +156,14 @@ export type PowerSound =
   | 'hydraulics'
   | 'siren'
   | 'rocket'
-  | 'roll';
+  | 'roll'
+  | 'camera'
+  | 'clank'
+  | 'swish'
+  | 'sizzle'
+  | 'boing'
+  | 'meow'
+  | 'page';
 
 export type PowerHooks = Partial<{
   [E in keyof GameEvents]: (ctx: PowerCtx, ev: GameEvents[E], stacks: number) => void;
@@ -172,6 +199,18 @@ export interface CrashRelief {
   shrugOff?: boolean;
 }
 
+/** What a payoff can look at when a fare is paid. It must not change anything: the HUD asks on every frame. */
+export interface DropoffView {
+  counter(key: string): number;
+  sense: PowerSense;
+  /** Passengers who stay on board */
+  others: number;
+  /** Curses on the taxi */
+  curses: number;
+  /** Powers of the build that has most of them */
+  biggestBuild: number;
+}
+
 export interface PowerDef {
   id: string;
   name: string;
@@ -181,6 +220,15 @@ export interface PowerDef {
   maxStacks: number;
   icon: string;
   minTier?: number;
+  /** The builds it belongs to, the most typical first. None: it goes with everything */
+  builds?: BuildId[];
+  role?: PowerRole;
+  /** Shown in the first draft: works from the first minute and points at its build */
+  starter?: boolean;
+  /** Numbers that appear on the HUD with this power */
+  keywords?: NumberId[];
+  /** Factor on the cash of a delivery */
+  atDropoff?: (view: DropoffView, stacks: number) => number;
   statMods?: StatMod[];
   /** Bonuses that come and go with the situation, checked on every step */
   liveMods?: (sense: PowerSense, stacks: number, counter: number) => StatMod[] | null;

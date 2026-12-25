@@ -1,6 +1,7 @@
 import { Mock, describe, expect, it, vi } from 'vitest';
 import { BALANCE } from '../src/core/config/balance';
 import { Rng } from '../src/core/Rng';
+import { changeNumber } from '../src/powers/numbers';
 import { PowerManager } from '../src/powers/PowerManager';
 import { PowerPicker, eligiblePowers, rarityWeights } from '../src/powers/PowerOdds';
 import { Crash, PowerSense } from '../src/powers/PowerTypes';
@@ -17,6 +18,7 @@ function taxiWith(ids: string[], sense: Partial<PowerSense> = {}) {
   const ctx = makeMockCtx({ sense });
   ctx.counter = (key) => powers.getCounter(key);
   ctx.setCounter = (key, value) => powers.setCounter(key, value);
+  ctx.gain = (number, amount) => changeNumber(powers, number, amount);
   for (const id of ids) expect(powers.acquire(id, ctx).ok).toBe(true);
   /** Lets this many seconds pass in steps as long as the game's */
   const drive = (seconds: number, now: Partial<PowerSense> = {}) => {
@@ -94,37 +96,40 @@ describe('Common gear', () => {
 });
 
 describe('Gear that reacts to the driving', () => {
-  it('Bubble Wrap takes one crash per ride', () => {
-    const { crash, pickUp } = taxiWith(['bubble_wrap']);
+  it('Bubble Wrap takes a crash for each Wrap, but no landing', () => {
+    const { ctx, crash } = taxiWith(['bubble_wrap']);
+    ctx.gain('wrap', 1);
     expect(crash('landing').shrugOff).toBe(false);
     expect(crash('traffic')).toEqual({ damage: 0, penalty: 0, shrugOff: true });
+    expect(ctx.repairCar).toHaveBeenCalledWith(2);
     expect(crash('traffic').damage).toBe(1);
-    pickUp();
+    ctx.gain('wrap', 1);
     expect(crash('wall').shrugOff).toBe(true);
   });
 
-  it('Dashcam Channel pays more for each near miss in a row', () => {
-    const { powers, ctx, drive } = taxiWith(['dashcam']);
-    const nearMiss = () => powers.dispatch('style:nearMiss', { relSpeed: 20, distance: 0.8 }, ctx);
-    for (let i = 0; i < 9; i++) nearMiss();
-    expect(calls(ctx.addCash).map(([n]) => n)).toEqual([2, 3, 4, 5, 6, 7, 8, 8, 8]);
-    drive(6.1);
-    nearMiss();
-    expect(ctx.addCash).toHaveBeenLastCalledWith(2);
+  it('Dashcam Channel pays more for every 2 Nerve', () => {
+    const { powers, ctx } = taxiWith(['dashcam']);
+    for (const nerve of [0, 1, 2, 5, 10]) {
+      powers.setCounter('nerve', nerve);
+      powers.dispatch('style:nearMiss', { relSpeed: 20, distance: 0.8 } as never, ctx);
+    }
+    expect(calls(ctx.addCash).map(([n]) => n)).toEqual([1, 1, 2, 3, 6]);
   });
 
   it.each([
-    [0.3, 0],
-    [0.5, 0.6],
-    [1, 1.2],
-    [1.6, 2],
-  ])('Flint Tires: a drift of %s s gives a boost of %s s', (held, boost) => {
-    const { ctx, drive } = taxiWith(['flint_tires']);
+    [0.3, 5, 0],
+    [1, 0, 0],
+    [1, 5, 1],
+    [1, 10, 2],
+  ])('Flint Tires: a drift of %s s with %s Heat gives a boost of %s s', (held, heat, boost) => {
+    const { powers, ctx, drive } = taxiWith(['flint_tires']);
+    powers.setCounter('heat', heat);
     drive(held, { drifting: true });
     expect(ctx.surge).not.toHaveBeenCalled();
     drive(0.5, { drifting: false });
-    if (boost) expect(calls(ctx.surge)).toEqual([[boost]]);
-    else expect(ctx.surge).not.toHaveBeenCalled();
+    expect(calls(ctx.surge)).toHaveLength(boost ? 1 : 0);
+    // The Heat still moves a little on the way
+    if (boost) expect(Math.abs(calls(ctx.surge)[0][0] - boost)).toBeLessThan(0.25);
   });
 
   it('Windsock slingshots after 1.2 s behind a car and then rests', () => {
@@ -161,13 +166,13 @@ describe('Gear that reacts to the driving', () => {
     expect(stats.get('score.cashMult')).toBe(1);
   });
 
-  it('Crash Test Dummy pays six claims per ride', () => {
-    const { ctx, crash, pickUp } = taxiWith(['crash_dummy']);
-    for (let i = 0; i < 8; i++) crash('traffic');
-    expect(total(ctx.addCash)).toBe(24);
-    pickUp();
-    crash('wall');
-    expect(total(ctx.addCash)).toBe(28);
+  it('Crash Test Dummy pays for wrecks, and more with a big pile of Scrap', () => {
+    const { powers, ctx } = taxiWith(['crash_dummy']);
+    for (const scrap of [1, 40, 80, 400]) {
+      powers.setCounter('scrap', scrap);
+      powers.dispatch('car:wrecked', {} as never, ctx);
+    }
+    expect(calls(ctx.addCash).map(([n]) => n)).toEqual([1, 2, 3, 4]);
   });
 
   it('Holiday Luggage only cares for long rides', () => {
@@ -181,14 +186,12 @@ describe('Gear that reacts to the driving', () => {
     expect(calls(ctx.addCash)).toEqual([[40]]);
   });
 
-  it('Five-Star Rating counts to five and starts over after a bad grade', () => {
-    const { stats, drive, dropOff } = taxiWith(['five_star_rating']);
-    for (let i = 0; i < 7; i++) dropOff({ grade: i % 2 ? 'S' : 'A' });
-    drive(0.1);
-    expect(stats.get('score.cashMult')).toBeCloseTo(1.4);
+  it('Five-Star Rating counts to ten, and a bad grade costs two stars', () => {
+    const { powers, ctx, dropOff } = taxiWith(['five_star_rating']);
+    for (let i = 0; i < 12; i++) dropOff({ grade: i % 2 ? 'S' : 'A' });
+    expect(powers.dropoffFactor(ctx.sense, 0)).toBeCloseTo(1.8);
     dropOff({ grade: 'B' });
-    drive(0.1);
-    expect(stats.get('score.cashMult')).toBe(1);
+    expect(powers.dropoffFactor(ctx.sense, 0)).toBeCloseTo(1.64);
   });
 
   it('Wrong-Way License pays a dollar a second in the oncoming lane', () => {
@@ -207,50 +210,45 @@ describe('Gear that reacts to the driving', () => {
     expect(ctx.world.ramThrough).not.toHaveBeenCalled();
     expect(crash('traffic', 75).shrugOff).toBe(true);
     expect(ctx.world.ramThrough).toHaveBeenCalledOnce();
-    expect(calls(ctx.addCash)).toEqual([[3]]);
   });
 
-  it('Hamster Drive winds up to +24% and stops at a crash', () => {
-    const { stats, drive, crash } = taxiWith(['hamster_drive']);
+  it('Hamster Drive gives +2% speed for each Momentum', () => {
+    const { stats, drive } = taxiWith(['hamster_drive']);
     const normal = stats.getBase('car.topSpeed');
-    drive(5.02, { speedKmh: 90 });
-    expect(stats.get('car.topSpeed')).toBeCloseTo(normal * 1.1);
+    // Every Momentum also gives 1% by itself
+    drive(5.05, { speedKmh: 90 });
+    expect(stats.get('car.topSpeed')).toBeCloseTo(normal * 1.1 * 1.05);
     drive(30);
-    expect(stats.get('car.topSpeed')).toBeCloseTo(normal * 1.24);
-    crash('wall');
-    drive(0.1);
+    expect(stats.get('car.topSpeed')).toBeCloseTo(normal * 1.2 * 1.1);
+    drive(6, { speedKmh: 0 });
     expect(stats.get('car.topSpeed')).toBeCloseTo(normal);
   });
 
-  it('Garden Gnome repairs until a crash scares it away', () => {
-    const { ctx, drive, crash } = taxiWith(['garden_gnome'], { condition: 50 });
+  it('Garden Gnome repairs what is broken and wraps the taxi up', () => {
+    const { powers, ctx, drive } = taxiWith(['garden_gnome'], { condition: 50 });
     drive(10.05);
     expect(ctx.repairCar).toHaveBeenCalledTimes(4);
-    crash('wall');
-    drive(7.9);
+    drive(10.05, { condition: 100 });
     expect(ctx.repairCar).toHaveBeenCalledTimes(4);
-    drive(3);
-    expect(ctx.repairCar).toHaveBeenCalledTimes(5);
-    drive(10, { condition: 100 });
-    expect(ctx.repairCar).toHaveBeenCalledTimes(5);
+    expect(powers.getCounter('wrap')).toBe(1);
   });
 
-  it('Pinball Bumpers bounce off walls only, and leaning on one pays once', () => {
-    const { ctx, drive, crash } = taxiWith(['pinball_bumpers']);
+  it('Pinball Bumpers bounce off walls only, and leaning on one gives one Scrap', () => {
+    const { powers, ctx, drive, crash } = taxiWith(['pinball_bumpers']);
     expect(crash('traffic').shrugOff).toBe(false);
     expect(ctx.bounceOff).not.toHaveBeenCalled();
     expect(crash('wall').shrugOff).toBe(true);
     expect(ctx.bounceOff).toHaveBeenCalledOnce();
-    expect(ctx.addCash).toHaveBeenCalledWith(2);
+    expect(powers.getCounter('scrap')).toBe(1);
     for (let i = 0; i < 8; i++) {
       drive(0.5);
       crash('wall');
     }
     expect(ctx.bounceOff).toHaveBeenCalledTimes(9);
-    expect(ctx.addCash).toHaveBeenCalledOnce();
+    expect(powers.getCounter('scrap')).toBe(1);
     drive(2.1);
     crash('wall');
-    expect(ctx.addCash).toHaveBeenCalledTimes(2);
+    expect(powers.getCounter('scrap')).toBe(2);
   });
 
   it('Spring Fist waits for a car and reloads for 6 s', () => {
@@ -339,12 +337,12 @@ describe('Rare and legendary gear', () => {
     const { ctx, drive } = taxiWith(['tesla_coil']);
     const zap = vi.mocked(ctx.world.zapNearestCar).mockReturnValue(false);
     drive(6);
-    expect(ctx.addCash).not.toHaveBeenCalled();
+    expect(calls(ctx.playSound)).toEqual([]);
     zap.mockReturnValue(true);
     drive(0.05);
-    expect(ctx.addCash).toHaveBeenCalledTimes(1);
+    expect(calls(ctx.playSound)).toEqual([['zap']]);
     drive(3.9);
-    expect(ctx.addCash).toHaveBeenCalledTimes(1);
+    expect(calls(ctx.playSound)).toEqual([['zap']]);
   });
 
   it('Mini Raxi earns 35% of the fare again', () => {
@@ -484,7 +482,7 @@ describe("Devil's Deals", () => {
   });
 });
 
-describe('The odds in a pool of 90', () => {
+describe('The odds in the whole pool', () => {
   const draw = (powers: PowerManager, tier: number, rounds = 4000) => {
     const rng = new Rng(11);
     const pool = eligiblePowers(defaultPowerRegistry, powers, tier);
@@ -514,13 +512,9 @@ describe('The odds in a pool of 90', () => {
     expect(early.some((p) => p.id === 'storm_umbrella')).toBe(false);
   });
 
-  it('brings up another stack of an owned power more often than a stranger', () => {
+  it('stops offering a power that is maxed out', () => {
     const powers = new PowerManager(new StatSystem());
-    const before = draw(powers, 0).seen.get('tip_jar') ?? 0;
-    powers.acquire('tip_jar');
-    expect(draw(powers, 0).seen.get('tip_jar')!).toBeGreaterThan(before * 1.8);
-    powers.acquire('tip_jar');
-    powers.acquire('tip_jar');
+    for (let i = 0; i < 3; i++) powers.acquire('tip_jar');
     expect(draw(powers, 0).seen.has('tip_jar')).toBe(false);
   });
 });

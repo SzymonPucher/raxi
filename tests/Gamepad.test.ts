@@ -89,7 +89,7 @@ describe('Xbox GamepadDevice', () => {
     expect(s.handbrake).toBe(true);
     expect(s.boost).toBe(true);
     expect(s.ability1).toBe(true);
-    expect(s.ability2).toBe(true);
+    expect(s.ability3).toBe(true);
     expect(s.horn).toBe(true);
     expect(s.lookBack).toBe(true);
     expect(s.cameraLeft).toBe(true);

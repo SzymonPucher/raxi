@@ -1,7 +1,9 @@
 import { BALANCE } from '../core/config/balance';
 import { GameEvents } from '../core/EventBus';
+import { countBuilds } from './builds';
+import { NUMBER_RULES, changeNumber, crashNumbers, numberShows, tickNumbers } from './numbers';
 import { PowerRegistry, defaultPowerRegistry } from './PowerRegistry';
-import { Crash, CrashRelief, PowerCtx, PowerDef, PowerSense, Tag } from './PowerTypes';
+import { Crash, CrashRelief, DropoffView, PowerCtx, PowerDef, PowerSense, Tag } from './PowerTypes';
 import { StatMod, StatSystem } from './StatSystem';
 
 export interface OwnedPower {
@@ -16,10 +18,27 @@ export interface ActiveSlotState {
   cooldownRemaining: number;
   activeRemaining: number;
   isActive: boolean;
+  /** Spare Battery: a second use waits behind the first */
+  spare: boolean;
+  /** Echo Chamber: seconds until it goes off once more by itself, or 0 */
+  echoIn: number;
+}
+
+/** Seconds between the end of an ability and its echo */
+const ECHO_DELAY = 0.35;
+/** Tailwind */
+export const LONGER_BOOST = 1.5;
+const BOOSTS = ['nitro_tank', 'rocket_booster'];
+/** An alarm clock that others could wind up again would never let a shift end */
+const RELOADS_ALONE = 'snooze_button';
+
+/** Can be used right now, be it with its spare charge. */
+export function isReady(slot: ActiveSlotState): boolean {
+  return !slot.isActive && (slot.cooldownRemaining <= 0 || slot.spare);
 }
 
 /**
- * Manages owned powers, stacks, active ability slots (max 2), curse cleansing,
+ * Manages owned powers, stacks, active ability slots (two, or three with a Glovebox), curse cleansing,
  * StatSystem synchronization, and EventBus hook dispatch (§10).
  */
 export class PowerManager {
@@ -27,8 +46,12 @@ export class PowerManager {
   private readonly counters = new Map<string, number>();
   /** Bonuses in force right now of the powers whose bonuses come and go */
   private readonly liveMods = new Map<string, string>();
+  /** Seconds that powers with a limit have given since the last drop-off */
+  private readonly timeGiven = new Map<string, number>();
   public activeSlots: Array<ActiveSlotState | null> = [null, null];
   public secondShiftConsumed = false;
+  /** Called for every ability that goes off, echoes included */
+  public onActivated: ((ev: GameEvents['power:activated']) => void) | null = null;
 
   constructor(
     public readonly stats: StatSystem,
@@ -39,6 +62,7 @@ export class PowerManager {
     this.owned.clear();
     this.counters.clear();
     this.liveMods.clear();
+    this.timeGiven.clear();
     this.activeSlots = [null, null];
     this.secondShiftConsumed = false;
     this.stats.clearSources();
@@ -82,6 +106,21 @@ export class PowerManager {
     return tags;
   }
 
+  /** How much of a curse is left: 0 without it, half with the Fine Print. */
+  curseBite(powerId: string): number {
+    return this.isCurseActive(powerId) ? this.bite : 0;
+  }
+
+  /** Share of their harm that curses do. */
+  get bite(): number {
+    return this.has('fine_print') ? 0.5 : 1;
+  }
+
+  /** Curses on board, cleansed ones included: they still count for the Devil's Tail. */
+  get curseCount(): number {
+    return this.getOwnedList().filter((o) => o.def.rarity === 'cursed').length;
+  }
+
   isMaxed(powerId: string): boolean {
     const def = this.registry.get(powerId);
     if (!def) return true;
@@ -108,12 +147,13 @@ export class PowerManager {
       return { ok: false, stacks: existing.stacks, error: 'Already maxed' };
     }
 
-    // Active ability slot assignment (max 2)
+    if (powerId === 'glovebox') this.activeSlots.push(null);
+
     if (def.active && !this.activeSlots.some((s) => s?.powerId === powerId)) {
       let slotIdx = this.activeSlots.findIndex((s) => s === null);
       if (slotIdx === -1) {
         slotIdx =
-          replaceSlotIndex !== undefined && replaceSlotIndex >= 0 && replaceSlotIndex < BALANCE.maxActiveSlots
+          replaceSlotIndex !== undefined && replaceSlotIndex >= 0 && replaceSlotIndex < this.activeSlots.length
             ? replaceSlotIndex
             : 0;
         const replaced = this.activeSlots[slotIdx];
@@ -130,6 +170,8 @@ export class PowerManager {
         cooldownRemaining: 0,
         activeRemaining: 0,
         isActive: false,
+        spare: false,
+        echoIn: 0,
       };
     }
 
@@ -140,6 +182,7 @@ export class PowerManager {
     this.owned.set(powerId, entry);
 
     this.syncStatsFor(entry);
+    if (powerId === 'fine_print') for (const o of this.owned.values()) this.syncStatsFor(o);
     if (ctx && def.onAcquire) {
       def.onAcquire(ctx, newStacks);
     }
@@ -168,7 +211,12 @@ export class PowerManager {
   private syncStatsFor(entry: OwnedPower): void {
     const upsideMods = entry.def.statMods ?? [];
     const curseMods = !entry.cleansed && entry.def.curse?.statMods ? entry.def.curse.statMods : [];
-    const combined = [...upsideMods, ...curseMods];
+    const bitten = curseMods.map(({ stat, add, mul }) => ({
+      stat,
+      ...(add === undefined ? {} : { add: add * this.bite }),
+      ...(mul === undefined ? {} : { mul: mul * this.bite }),
+    }));
+    const combined = [...upsideMods, ...bitten];
     this.stats.setSource(`power:${entry.def.id}`, combined, entry.stacks);
   }
 
@@ -188,7 +236,10 @@ export class PowerManager {
   /** Lets the owned powers take the sting out of a crash before it does any harm. */
   softenCrash(crash: Crash, ctx: PowerCtx): CrashRelief {
     const total: CrashRelief = { damage: 1, penalty: 1, shrugOff: false };
-    for (const entry of this.owned.values()) {
+    // A running rocket or monster takes everything first; the rest in the order they were picked
+    const owned = this.getOwnedList();
+    const inOrder = [...owned.filter((o) => o.def.active), ...owned.filter((o) => !o.def.active)];
+    for (const entry of inOrder) {
       const relief = entry.def.softenCrash?.(ctx, crash, entry.stacks);
       if (!relief) continue;
       total.damage *= relief.damage;
@@ -196,22 +247,91 @@ export class PowerManager {
       // Enough powers have dealt with it: a second one should not use itself up on the same crash
       if (relief.shrugOff) return { damage: total.damage, penalty: total.penalty, shrugOff: true };
     }
-    return total;
+    return crash.kind !== 'landing' && this.popWrap(ctx) ? { damage: 0, penalty: 0, shrugOff: true } : total;
   }
 
-  /** Try activating slot 0 (Q) or slot 1 (E), or Nitro via Shift key. */
+  /** The last layer between a crash and the car: goes only when nothing else took the crash for free. */
+  private popWrap(ctx: PowerCtx): boolean {
+    const left = this.getCounter('wrap');
+    if (left < 1 || !numberShows(this, 'wrap')) return false;
+    changeNumber(this, 'wrap', -1);
+    ctx.playSound('pop');
+    ctx.showPopup(left > 1 ? `POP! ${left - 1} WRAP LEFT` : 'POP! NO WRAP LEFT', '#b3e5fc');
+    this.dispatch('wrap:pop', { left: left - 1 }, ctx);
+    return true;
+  }
+
+  /** How much of these seconds a power may still give before the next drop-off. */
+  rationTime(powerId: string, seconds: number): number {
+    const given = this.timeGiven.get(powerId) ?? 0;
+    const granted = Math.max(0, Math.min(seconds, BALANCE.powerTimeCap - given));
+    this.timeGiven.set(powerId, given + granted);
+    return granted;
+  }
+
+  /** What only counts for one ride starts again. */
+  onDropoff(): void {
+    this.timeGiven.clear();
+    this.setCounter('miles', 0);
+    this.setCounter('charge', 0);
+    if (!this.has('packing_peanuts')) this.setCounter('wrap', 0);
+  }
+
+  /** What a crash that got through does to the numbers. */
+  onCrash(): void {
+    crashNumbers(this);
+  }
+
+  /** The numbers and payoffs of the builds, multiplied into one factor on the cash of a delivery. */
+  dropoffFactor(sense: PowerSense, others: number): number {
+    const view: DropoffView = {
+      counter: (key) => this.getCounter(key),
+      sense,
+      others,
+      curses: this.curseCount,
+      biggestBuild: Math.max(0, ...countBuilds(this.owned.values()).values()),
+    };
+    const { cashPerPoint, chargeCashMax } = NUMBER_RULES;
+    let factor = 1;
+    if (numberShows(this, 'nerve')) factor *= 1 + cashPerPoint * Math.floor(view.counter('nerve'));
+    if (numberShows(this, 'charge')) factor *= 1 + cashPerPoint * Math.min(chargeCashMax, view.counter('charge'));
+    for (const { def, stacks } of this.owned.values()) factor *= def.atDropoff?.(view, stacks) ?? 1;
+    return factor;
+  }
+
+  /** Try activating slot 0 (Q), 1 (E) or 2 (F), or Nitro via Shift key. */
   tryActivateSlot(slotIndex: number, ctx: PowerCtx): { activated: boolean; powerId?: string; duration?: number } {
     const slot = this.activeSlots[slotIndex];
     if (!slot || !slot.def.active) return { activated: false };
-    if (slot.isActive || slot.cooldownRemaining > 0) return { activated: false };
+    if (!isReady(slot)) return { activated: false };
 
-    const duration = slot.def.active.getDuration ? slot.def.active.getDuration(ctx) : slot.def.active.duration;
+    let duration = slot.def.active.getDuration ? slot.def.active.getDuration(ctx) : slot.def.active.duration;
     if (slot.def.active.onActivate(ctx) === false) return { activated: false };
+    const echo = this.has('echo_chamber');
+    // What lasts a while lasts twice as long, and what happens at once happens again
+    if (echo && slot.def.active.onEnd) duration *= 2;
+    else if (echo) slot.echoIn = ECHO_DELAY;
+    if (BOOSTS.includes(slot.powerId) && this.has('tailwind')) {
+      duration *= LONGER_BOOST;
+      changeNumber(this, 'momentum', 1);
+    }
     slot.isActive = true;
     slot.activeRemaining = duration;
-    slot.cooldownRemaining = slot.def.active.cooldown * this.stats.get('ability.cooldownMult');
-    this.dispatch('power:activated', { powerId: slot.powerId, slot: slotIndex, duration }, ctx);
+    if (slot.cooldownRemaining > 0) slot.spare = false;
+    else slot.cooldownRemaining = this.cooldownOf(slot);
+    this.announce(slot, slotIndex, duration, ctx);
     return { activated: true, powerId: slot.powerId, duration };
+  }
+
+  cooldownOf(slot: ActiveSlotState): number {
+    return (slot.def.active?.cooldown ?? 1) * this.stats.get('ability.cooldownMult');
+  }
+
+  private announce(slot: ActiveSlotState, slotIndex: number, duration: number, ctx: PowerCtx): void {
+    const ev = { powerId: slot.powerId, slot: slotIndex, duration };
+    changeNumber(this, 'charge', 1);
+    this.dispatch('power:activated', ev, ctx);
+    this.onActivated?.(ev);
   }
 
   /** The slot of an ability, or null if it is not owned. */
@@ -236,8 +356,18 @@ export class PowerManager {
   /** All abilities are ready again, also those still at work. */
   rechargeAll(): void {
     for (const slot of this.activeSlots) {
-      if (slot) slot.cooldownRemaining = 0;
+      if (!slot || slot.powerId === RELOADS_ALONE) continue;
+      slot.cooldownRemaining = 0;
+      if (this.has('spare_battery')) slot.spare = true;
     }
+  }
+
+  /** A bonus that does not come from a single power. An empty list takes it away. */
+  setBonus(id: string, mods: StatMod[]): void {
+    const key = mods.map((m) => `${m.stat}:${m.add ?? ''}:${m.mul ?? ''}`).join('|');
+    if ((this.liveMods.get(`#${id}`) ?? '') === key) return;
+    this.liveMods.set(`#${id}`, key);
+    this.stats.setSource(`number:${id}`, mods);
   }
 
   private syncLiveMods(sense: PowerSense): void {
@@ -257,6 +387,7 @@ export class PowerManager {
    */
   tick(dt: number, ctx: PowerCtx, frozen: boolean): void {
     if (frozen) return;
+    tickNumbers(this, ctx.sense, dt);
     this.tickAbilities(dt, ctx);
     for (const entry of this.owned.values()) {
       entry.def.onTick?.(ctx, dt, entry.stacks);
@@ -266,20 +397,32 @@ export class PowerManager {
   }
 
   private tickAbilities(dt: number, ctx: PowerCtx): void {
-    for (const slot of this.activeSlots) {
-      if (!slot || !slot.def.active) continue;
+    this.activeSlots.forEach((slot, index) => {
+      if (!slot?.def.active) return;
+      const { active } = slot.def;
       if (slot.isActive) {
-        slot.def.active.onTick?.(ctx, dt);
+        active.onTick?.(ctx, dt);
         slot.activeRemaining -= dt;
         if (slot.activeRemaining <= 0) {
           slot.isActive = false;
           slot.activeRemaining = 0;
-          slot.def.active.onEnd?.(ctx);
+          active.onEnd?.(ctx);
         }
-      } else if (slot.cooldownRemaining > 0) {
+        return;
+      }
+      if (slot.echoIn > 0) {
+        slot.echoIn = Math.max(0, slot.echoIn - dt);
+        if (slot.echoIn === 0 && active.onActivate(ctx) !== false) this.announce(slot, index, 0, ctx);
+      }
+      // Nothing reloads in the air, or a taxi with the right springs would never come down
+      if (slot.cooldownRemaining > 0 && !ctx.sense.airborne) {
         slot.cooldownRemaining = Math.max(0, slot.cooldownRemaining - dt);
       }
-    }
+      if (slot.cooldownRemaining <= 0 && !slot.spare && this.has('spare_battery')) {
+        slot.spare = true;
+        slot.cooldownRemaining = this.cooldownOf(slot);
+      }
+    });
   }
 
   /** Second Shift (#25): called when timer hits 0. Returns seconds restored (20) or 0. */

@@ -1,7 +1,7 @@
 """Draws the pictures on the power cards from the same models that the taxi wears.
 
     venv/bin/python blender/render_power_cards.py                          all of them, about 10 minutes
-    venv/bin/python blender/render_power_cards.py disco_ball nitro_tank    only these, into the sheet as it is
+    venv/bin/python blender/render_power_cards.py disco_ball nitro_tank    only these and the ones that are missing
 
 Writes src/assets/powers/cards.webp, one sheet of square pictures, and cards.json, which says who is where.
 Things that stand on the taxi are drawn by themselves, parts of the bodywork together with the taxi.
@@ -23,6 +23,7 @@ sys.path.insert(0, HERE)
 
 import powerkit  # noqa: E402
 import powers_body  # noqa: E402
+import powers_combos  # noqa: E402
 import powers_road  # noqa: E402
 import powers_shelf  # noqa: E402
 from carkit import lerp, srgb_to_linear, to_blender  # noqa: E402
@@ -114,6 +115,17 @@ SHOTS = {
     'hydraulics': Shot(138, 10, (0, 0.88, 0), 5.7, lift=0.42),
     'moon_springs': Shot(22, 12, models=[('moon_on_spring', 0, 0, 0, 0, 1)]),
     'rush_hour_hero': Shot(40, 17, (0, 1.05, 1.7), 4.6),
+    'burnt_rubber': Shot(58, 9, alone=True),
+    'hot_rims': Shot(58, 9, alone=True),
+    'meltdown': Shot(152, 28, (0, 0.8, -1.7), 2.9),
+    'trampoline_tires': Shot(58, 9, alone=True),
+    'bullet_dodge': Shot(154, 14, (0, 1.12, -0.9), 2.3),
+    'wrecking_ball': Shot(38, 16, (0, 0.6, 2.6), 1.7),
+    'sound_barrier': Shot(48, 13, (0, 0.9, 0.2), 5.6),
+    'static_cling': Shot(74, 9, (0.9, 0.72, 0.2), 2.3),
+    'party_bus': Shot(40, 20, (0, 1.2, 0.5), 3.6),
+    'devils_tail': Shot(28, 14, (0.45, 1.0, 2.4), 2.9),
+    'photo_finish': Shot(34, 14, (0, 1.15, 2.2), 3.7),
     'coin_trail': Shot(20, 32),
     'time_gates': Shot(18, 9, (0, 2.9, 0), 9.2, models=[
         ('road_gate_post', -3.2, 0, 0, 0, 1), ('road_gate_post', 3.2, 0, 0, 0, 1), ('road_gate_banner', 0, 0, 0, 0, (3.2, 1, 1)),
@@ -469,10 +481,10 @@ class Studio:
         self.camera, self.lamps, self.ground = set_up_scene()
         self.scene = bpy.context.scene
         self.builders = {}
-        for builder in powers_shelf.SHELF + powers_body.BODY:
+        for builder in [*powers_shelf.SHELF, *powers_body.BODY, *powers_combos.STANDING, *powers_combos.FITTED]:
             self.builders[builder.__name__] = builder
         self.models = {f'road_{b.__name__}': b for b in powers_road.ROAD} | {b.__name__: b for b in (tape_roll, cb_set, five_stars, moon_on_spring)}
-        self.standing = {b.__name__ for b in powers_shelf.SHELF} | {name for name, shot in SHOTS.items() if shot.alone}
+        self.standing = {b.__name__ for b in powers_shelf.SHELF + powers_combos.STANDING} | {name for name, shot in SHOTS.items() if shot.alone}
 
     def put(self, source, matrix):
         """One more copy of an object for this picture."""
@@ -517,7 +529,7 @@ class Studio:
             if '__2' in label or '__3' in label or label in HIDDEN:
                 bpy.data.objects.remove(piece)
                 continue
-            if label.split('__')[-1] in ('wheel', 'ram', 'spring'):
+            if label.split('__')[-1] in ('wheel', 'spokes', 'ram', 'spring'):
                 if name not in self.standing:
                     subject += self.on_wheels(piece, shot.lift, big)
                     continue
@@ -641,6 +653,11 @@ def soften_edges(picture):
     return out
 
 
+def place(i, rows):
+    """The corner of a picture in the sheet; images start at the bottom."""
+    return i % COLUMNS * SIZE, (rows - 1 - i // COLUMNS) * SIZE
+
+
 def main():
     studio = Studio()
     names = sorted(studio.builders)
@@ -651,16 +668,20 @@ def main():
     rows = -(-len(names) // COLUMNS)
     sheet = np.zeros((rows * SIZE, COLUMNS * SIZE, 4), np.float32)
     if len(chosen) < len(names):
+        # Every picture that is there already moves to its place among the new names
         with open(INDEX) as f:
-            if json.load(f)['powers'] != names:
-                sys.exit('There are new powers: draw all the cards again')
-        sheet = pixels_of(SHEET)
+            old = json.load(f)
+        drawn, pages = pixels_of(SHEET), old['rows']
+        for i, name in enumerate(old['powers']):
+            if name in names and name not in chosen:
+                (to_x, to_y), (x, y) = place(names.index(name), rows), place(i, pages)
+                sheet[to_y:to_y + SIZE, to_x:to_x + SIZE] = drawn[y:y + SIZE, x:x + SIZE]
+        chosen = chosen + [n for n in names if n not in old['powers'] and n not in chosen]
     with tempfile.TemporaryDirectory() as folder:
         for i, name in enumerate(chosen):
             path = os.path.join(folder, f'{name}.png')
             studio.shoot(name, path)
-            at = names.index(name)
-            x, y = at % COLUMNS * SIZE, (rows - 1 - at // COLUMNS) * SIZE  # images start at the bottom
+            x, y = place(names.index(name), rows)
             sheet[y:y + SIZE, x:x + SIZE] = soften_edges(pixels_of(path))
             print(f'{i + 1}/{len(chosen)} {name}')
 

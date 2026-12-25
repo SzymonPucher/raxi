@@ -297,7 +297,7 @@ export class TaxiFx {
     }
     if (powers.has('mystery_crate') && this.every('crate', 0.5, dt)) this.glint('mystery_crate', 'light', 0.15, 0x84ffff);
 
-    const wrapped = powers.getCounter('bubble_wrap') > 0;
+    const wrapped = powers.getCounter('wrap') > 0;
     if (this.wrapped && !wrapped) {
       const { x, y, z } = vehicle.currPosition;
       fx.glow.burst(x, y + 0.3, z, 34, 7, { life: 0.5, size: 0.75, endSize: 1.1, color: 0xe1f5fe, endColor: 0x81d4fa, drag: 3 }, 1.5);

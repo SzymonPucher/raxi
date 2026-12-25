@@ -11,6 +11,8 @@ export const CURSED_POWERS: PowerDef[] = [
     description: '+25% top speed & acceleration.',
     rarity: 'cursed',
     tags: ['speed', 'chaos'],
+    builds: ['flat', 'devil'],
+    role: 'fuel',
     maxStacks: 1,
     minTier: 2,
     icon: '💀',
@@ -24,8 +26,9 @@ export const CURSED_POWERS: PowerDef[] = [
       hooks: {
         'safety:collision': (ctx, ev) => {
           if (ev.kind === 'traffic' || ev.kind === 'wall') {
-            ctx.subtractTime(2);
-            ctx.showPopup('GLASS CANNON −2s!', '#ff3d00');
+            const seconds = 2 * ctx.curseBite;
+            ctx.subtractTime(seconds);
+            ctx.showPopup(`GLASS CANNON −${seconds}s!`, '#ff3d00');
           }
         },
       },
@@ -37,6 +40,8 @@ export const CURSED_POWERS: PowerDef[] = [
     description: 'Style points ×2 and style weight +0.3 for all passengers.',
     rarity: 'cursed',
     tags: ['style', 'chaos'],
+    builds: ['sideways', 'air', 'devil'],
+    role: 'fuel',
     maxStacks: 1,
     minTier: 2,
     icon: '😈',
@@ -51,6 +56,8 @@ export const CURSED_POWERS: PowerDef[] = [
     description: 'Pickup & delivery time bonuses +30%.',
     rarity: 'cursed',
     tags: ['time'],
+    builds: ['devil'],
+    role: 'fuel',
     maxStacks: 1,
     minTier: 2,
     icon: '🐺',
@@ -68,6 +75,8 @@ export const CURSED_POWERS: PowerDef[] = [
     description: '$250 in your wallet, right now.',
     rarity: 'cursed',
     tags: ['cash'],
+    builds: ['wallet', 'devil'],
+    role: 'fuel',
     maxStacks: 1,
     minTier: 2,
     icon: '🦈',
@@ -76,7 +85,7 @@ export const CURSED_POWERS: PowerDef[] = [
       description: 'CURSE: The shark bites off 20% of every delivery.',
       hooks: {
         'fare:delivered': (ctx, ev) => {
-          const bite = ctx.takeCash(ev.cash * 0.2);
+          const bite = ctx.takeCash(ev.cash * 0.2 * ctx.curseBite);
           if (bite <= 0) return;
           ctx.setCounter('loan_shark', ctx.counter('loan_shark') + 1);
           ctx.playSound('chomp');
@@ -91,6 +100,8 @@ export const CURSED_POWERS: PowerDef[] = [
     description: 'Every near miss gives +1.2 s and repairs 1% of the car.',
     rarity: 'cursed',
     tags: ['time', 'style'],
+    builds: ['shave', 'devil'],
+    role: 'payoff',
     maxStacks: 1,
     minTier: 2,
     icon: '🦇',
@@ -112,6 +123,8 @@ export const CURSED_POWERS: PowerDef[] = [
     description: '+20% top speed and +40% acceleration.',
     rarity: 'cursed',
     tags: ['speed', 'chaos'],
+    builds: ['flat', 'devil'],
+    role: 'fuel',
     maxStacks: 1,
     minTier: 2,
     icon: '🧱',
@@ -129,6 +142,8 @@ export const CURSED_POWERS: PowerDef[] = [
     description: '+35% cash from every delivery.',
     rarity: 'cursed',
     tags: ['cash', 'chaos'],
+    builds: ['wallet', 'devil'],
+    role: 'payoff',
     maxStacks: 1,
     minTier: 2,
     icon: '🥸',
@@ -144,7 +159,7 @@ export const CURSED_POWERS: PowerDef[] = [
         if (ctx.sense.speedKmh <= 70 || !ctx.world.policeNearby(14)) return;
         ctx.setCounter('fake_mustache:wait', 5);
         ctx.setCounter('fake_mustache', ctx.counter('fake_mustache') + 1);
-        const fine = ctx.takeCash(12);
+        const fine = ctx.takeCash(12 * ctx.curseBite);
         ctx.playSound('alarm');
         ctx.showPopup(fine > 0 ? `👮 FINE −$${fine}` : '👮 JUST A WARNING', '#ff5252');
       },
@@ -156,6 +171,8 @@ export const CURSED_POWERS: PowerDef[] = [
     description: '+60% cash from every delivery.',
     rarity: 'cursed',
     tags: ['cash', 'time'],
+    builds: ['last', 'devil', 'flat'],
+    role: 'payoff',
     maxStacks: 1,
     minTier: 2,
     icon: '💣',
@@ -179,9 +196,10 @@ export const CURSED_POWERS: PowerDef[] = [
         ctx.setCounter('ticking_bomb', -1);
         ctx.world.bombBlast();
         ctx.playSound('boom');
-        ctx.damageCar(15);
-        ctx.subtractTime(5);
-        ctx.showPopup('💥 BOOM! −5s', '#ff3d00', true);
+        ctx.damageCar(15 * ctx.curseBite);
+        const seconds = 5 * ctx.curseBite;
+        ctx.subtractTime(seconds);
+        ctx.showPopup(`💥 BOOM! −${seconds}s`, '#ff3d00', true);
       },
     },
   },

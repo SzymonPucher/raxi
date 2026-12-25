@@ -358,6 +358,8 @@ export class TrafficCar {
   /** Lies flat on the road after a giant wheel rolled over it */
   public crushed = false;
   private launched = false;
+  /** Has been counted as a wreck: every car only counts once */
+  public wrecked = false;
 
   // Lane navigation state
   public edge: RoadEdge | null = null;
@@ -703,6 +705,7 @@ export class TrafficCar {
     this.frozenFor = 0;
     this.crushed = false;
     this.launched = false;
+    this.wrecked = false;
     this.mesh.scale.set(1, 1, 1);
     this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
   }

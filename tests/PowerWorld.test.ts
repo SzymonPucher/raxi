@@ -54,6 +54,7 @@ describe('What powers do to the town', () => {
   let ctx: ReturnType<typeof makeMockCtx>;
   /** How far down the street the passenger gets off, or null with nobody on board */
   let stopAt: number | null;
+  let wrecked: number[];
   let steering: number;
 
   // The longest straight street, with the taxi in the right-hand lane at its beginning
@@ -121,6 +122,7 @@ describe('What powers do to the town', () => {
     ctx.setCounter = (key, value) => powers.setCounter(key, value);
     stopAt = null;
     steering = 0;
+    wrecked = [];
     world = new PowerWorld({
       map,
       physics,
@@ -133,6 +135,7 @@ describe('What powers do to the town', () => {
       locatePart: () => false,
       shake: () => {},
       snapCamera: () => {},
+      onWreck: (car) => wrecked.push(car.id),
     });
     drive(10);
   });

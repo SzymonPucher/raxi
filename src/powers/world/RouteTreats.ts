@@ -15,7 +15,12 @@ interface Coin {
   z: number;
   /** Seconds since it was picked up, or -1 while it is still there */
   taken: number;
+  /** Seconds since a magnet got hold of it, or -1 */
+  pulled: number;
 }
+
+/** Seconds a coin takes to fly to the magnet */
+const PULL_SECONDS = 0.35;
 
 /** Coin Trail: gold coins along the taxi's own lane on the way to the stop. */
 export class CoinTrail {
@@ -46,7 +51,7 @@ export class CoinTrail {
       const side = laneOffset(this.map, p);
       const x = p.x - p.dirZ * side;
       const z = p.z + p.dirX * side;
-      this.coins.push({ x, y: this.map.heightMap.sample(x, z) + COIN_HEIGHT, z, taken: -1 });
+      this.coins.push({ x, y: this.map.heightMap.sample(x, z) + COIN_HEIGHT, z, taken: -1, pulled: -1 });
     }
   }
 
@@ -59,18 +64,19 @@ export class CoinTrail {
   }
 
   /** Returns how many coins the taxi picked up in this step. */
-  collect(x: number, y: number, z: number): number {
+  collect(x: number, y: number, z: number, reach = COIN_REACH): number {
     let found = 0;
     for (const c of this.coins) {
       if (c.taken >= 0 || Math.abs(c.y - y) > 4.5) continue;
-      if ((c.x - x) ** 2 + (c.z - z) ** 2 > COIN_REACH * COIN_REACH) continue;
+      if ((c.x - x) ** 2 + (c.z - z) ** 2 > reach * reach) continue;
       c.taken = 0;
+      if (reach > COIN_REACH) c.pulled = 0;
       found++;
     }
     return found;
   }
 
-  draw(dt: number, x: number, z: number): void {
+  draw(dt: number, x: number, y: number, z: number): void {
     if (!this.mesh) return;
     this.time += dt;
     let shown = 0;
@@ -78,8 +84,16 @@ export class CoinTrail {
       const c = this.coins[i];
       if (c.taken >= 0) c.taken += dt;
       if (c.taken > 0.35 || (c.x - x) ** 2 + (c.z - z) ** 2 > VISIBLE_DISTANCE * VISIBLE_DISTANCE) continue;
+      if (c.pulled >= 0) {
+        // Flies after the taxi, faster and faster
+        c.pulled += dt;
+        const pull = Math.min(1, (c.pulled / PULL_SECONDS) ** 2);
+        c.x += (x - c.x) * pull;
+        c.y += (y + 0.8 - c.y) * pull;
+        c.z += (z - c.z) * pull;
+      }
       const gone = Math.max(0, c.taken) / 0.35;
-      this.dummy.position.set(c.x, c.y + Math.sin(this.time * 3 + i * 0.7) * 0.1 + gone * 2.4, c.z);
+      this.dummy.position.set(c.x, c.y + Math.sin(this.time * 3 + i * 0.7) * 0.1 + (c.pulled < 0 ? gone * 2.4 : 0), c.z);
       this.dummy.rotation.set(0, this.time * (gone > 0 ? 16 : 3.2) + i * 0.45, 0);
       this.dummy.scale.setScalar(COIN_SIZE * (1 - gone * 0.75));
       this.dummy.updateMatrix();

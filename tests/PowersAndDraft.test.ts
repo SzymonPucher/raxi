@@ -7,9 +7,9 @@ import { StatSystem } from '../src/powers/StatSystem';
 import { delivered, makeMockCtx } from './helpers/powerCtx';
 
 describe('Powers, PowerManager & Draft (§10)', () => {
-  it('registers all 90 powers with unique IDs and valid definitions', () => {
+  it('registers all 135 powers with unique IDs and valid definitions', () => {
     const all = defaultPowerRegistry.all();
-    expect(all.length).toBe(90);
+    expect(all.length).toBe(135);
     expect(defaultPowerRegistry.byRarity('cursed').length).toBe(8);
   });
 
@@ -46,10 +46,11 @@ describe('Powers, PowerManager & Draft (§10)', () => {
     expect(ctx.pushTrafficAround).toHaveBeenCalledWith(25, 36);
     expect(ctx.addStyle).toHaveBeenCalledWith(90, 'SHOCKWAVE ×3');
 
-    // Rush Hour Hero grants +0.5s and +5% style rating on near miss
+    // Rush Hour Hero gives more time with every Nerve, and +5% style rating, on a near miss
     pm.acquire('rush_hour_hero', ctx);
-    pm.dispatch('style:nearMiss', { relSpeed: 20, distance: 0.8 }, ctx);
-    expect(ctx.addTime).toHaveBeenCalledWith(0.5, 'Near Miss');
+    ctx.setCounter('nerve', 4);
+    pm.dispatch('style:nearMiss', { relSpeed: 20, distance: 0.8 } as never, ctx);
+    expect(ctx.addCappedTime).toHaveBeenCalledWith('rush_hour_hero', 0.7, 'Near Miss');
     expect(ctx.addStyleRating).toHaveBeenCalledWith(0.05, 'RUSH HERO');
   });
 

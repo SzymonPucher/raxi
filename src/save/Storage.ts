@@ -1,3 +1,4 @@
+import { BUILDS, BuildId } from '../powers/builds';
 import { QualityPresetName } from '../core/config/graphics';
 import { DEFAULT_KEY_BINDINGS, KeyBindings, cloneBindings } from '../input/bindings';
 import { MapId, isMapId } from '../world/MapRegistry';
@@ -40,6 +41,10 @@ export interface SaveDataV1 {
   highScores: HighScoreEntry[];
   stats: PersistentStats;
   bindings: KeyBindings;
+  /** Notebook: ids of the power pairs found so far */
+  pairs: string[];
+  /** Best score of a shift with each build */
+  buildBests: Partial<Record<BuildId, number>>;
 }
 
 const STORAGE_KEY = 'raxi.v1';
@@ -72,6 +77,8 @@ export function createDefaultSave(): SaveDataV1 {
       bestScore: 0,
     },
     bindings: cloneBindings(DEFAULT_KEY_BINDINGS),
+    pairs: [],
+    buildBests: {},
   };
 }
 
@@ -138,6 +145,10 @@ export class Storage {
         highScores,
         stats,
         bindings,
+        pairs: Array.isArray(parsed.pairs) ? parsed.pairs.filter((id) => typeof id === 'string') : [],
+        buildBests: Object.fromEntries(
+          Object.entries(parsed.buildBests ?? {}).filter(([id, score]) => id in BUILDS && Number.isFinite(score))
+        ),
       };
     } catch {
       return def;
@@ -174,7 +185,26 @@ export class Storage {
     return this.data.bindings;
   }
 
-  recordShift(entry: Omit<HighScoreEntry, 'date'>): { isNewBest: boolean; rank: number } {
+  get pairs(): readonly string[] {
+    return this.data.pairs;
+  }
+
+  /** Returns true if the pair was not in the notebook yet. */
+  addPair(id: string): boolean {
+    if (this.data.pairs.includes(id)) return false;
+    this.data.pairs.push(id);
+    this.save();
+    return true;
+  }
+
+  get buildBests(): Readonly<Partial<Record<BuildId, number>>> {
+    return this.data.buildBests;
+  }
+
+  recordShift(entry: Omit<HighScoreEntry, 'date'> & { build?: BuildId | null }): {
+    isNewBest: boolean;
+    rank: number;
+  } {
     const score = Math.round(entry.score);
     const prevBest = this.data.stats.bestScore;
     this.data.stats.shifts += 1;
@@ -182,6 +212,7 @@ export class Storage {
     if (score > this.data.stats.bestScore) {
       this.data.stats.bestScore = score;
     }
+    if (entry.build && score > (this.data.buildBests[entry.build] ?? 0)) this.data.buildBests[entry.build] = score;
 
     const fullEntry: HighScoreEntry = {
       score,

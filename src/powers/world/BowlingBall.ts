@@ -65,9 +65,9 @@ export class BowlingBall {
     this.group.visible = false;
   }
 
-  /** Returns what happened in this step: cars hit, and whether the ball came to its end. */
-  update(dt: number): { hits: number; ended: boolean } {
-    if (!this.rolling) return { hits: 0, ended: false };
+  /** Returns the cars and bicycles it hit in this step. */
+  update(dt: number): TrafficCar[] {
+    if (!this.rolling) return [];
     this.age += dt;
     this.before.set(this.x, this.y, this.z);
     this.followStreet(dt);
@@ -81,13 +81,13 @@ export class BowlingBall {
     // Ramps are fine to roll over, walls are not
     if ((wall && Math.abs(wall.normal.y) < 0.5) || this.age > LIFETIME) {
       this.stop();
-      return { hits: 0, ended: true };
+      return [];
     }
     this.x += this.dirX * step;
     this.z += this.dirZ * step;
     this.place(step);
 
-    let hits = 0;
+    const hits: TrafficCar[] = [];
     const area = {
       x: this.x,
       z: this.z,
@@ -107,10 +107,10 @@ export class BowlingBall {
         this.dirZ * this.speed * 0.75 + this.dirX * away,
         { x: this.dirZ * 4, y: (Math.random() - 0.5) * 6, z: -this.dirX * 4 }
       );
-      hits++;
+      hits.push(car);
     }
-    this.pins += hits;
-    return { hits, ended: false };
+    this.pins += hits.length;
+    return hits;
   }
 
   /** The street it rolls along, or null in the open or at a crossing. */

@@ -29,6 +29,9 @@ export interface WaitingPassenger {
   runOver: boolean;
 }
 
+const GROUP_CHANCE = 0.65;
+const GROUP_RADIUS = 55;
+
 /**
  * Pure waiting-passenger pool manager (§8.2):
  * Keeps 6-10 waiting passengers within ~300 m of the player, expires after 60 s.
@@ -58,6 +61,8 @@ export class PassengerSpawner {
     rng: Rng;
     celebrityChauffeurOwned: boolean;
     allowShortcuts: boolean;
+    /** Party Bus: more of them wait close to each other */
+    inGroups?: boolean;
     paused: boolean;
   }): void {
     if (params.paused) return;
@@ -83,7 +88,8 @@ export class PassengerSpawner {
         params.map,
         params.rng,
         params.celebrityChauffeurOwned,
-        params.allowShortcuts
+        params.allowShortcuts,
+        params.inGroups
       );
       if (!spawned) break;
     }
@@ -115,7 +121,8 @@ export class PassengerSpawner {
     map: MapDefinition,
     rng: Rng,
     celebrityChauffeurOwned: boolean,
-    allowShortcuts: boolean
+    allowShortcuts: boolean,
+    inGroups = false
   ): WaitingPassenger | null {
     // Pick candidate sidewalk spots within 70..300m (relax if outskirts)
     let candidates = map.sidewalkSpots.filter((s) => {
@@ -132,6 +139,15 @@ export class PassengerSpawner {
         const d = Math.hypot(s.x - playerX, s.z - playerZ);
         return d >= 35 && d <= 480 && !this.waiting.some((w) => Math.hypot(w.x - s.x, w.z - s.z) < 30);
       });
+    }
+    if (inGroups && this.waiting.length > 0 && rng.chance(GROUP_CHANCE)) {
+      const friend = rng.pick(this.waiting);
+      const together = map.sidewalkSpots.filter(
+        (s) =>
+          Math.hypot(s.x - friend.x, s.z - friend.z) <= GROUP_RADIUS &&
+          !this.waiting.some((w) => Math.hypot(w.x - s.x, w.z - s.z) < 4)
+      );
+      if (together.length > 0) candidates = together;
     }
     if (candidates.length === 0) return null;
 

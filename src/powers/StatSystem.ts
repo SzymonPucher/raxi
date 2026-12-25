@@ -82,7 +82,7 @@ const STAT_MIN_CLAMP: Partial<Record<StatKey, number>> = {
   'car.damageSlowdown': 0,
   'timer.pickupMult': 0.2,
   'timer.deliveryMult': 0.2,
-  'timer.drainRate': 0.1,
+  'timer.drainRate': 0.4, // powers can stop the clock, but not make it crawl
   'score.cashMult': 0.1,
   'score.tipMult': 0.1,
   'style.mult': 0.1,

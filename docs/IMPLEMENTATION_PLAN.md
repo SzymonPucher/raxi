@@ -172,6 +172,7 @@ interface InputState {
   boost: boolean;     // nitro, if owned
   ability1: boolean;  // active power slot 1
   ability2: boolean;  // active power slot 2
+  ability3: boolean;  // active power slot 3, with a Glovebox
   horn: boolean;
   indicatorLeft: boolean;   // toggles left blinker (edge-triggered)
   indicatorRight: boolean;  // toggles right blinker (edge-triggered)
@@ -330,7 +331,7 @@ Bright, saturated, slightly cartoony (Crazy Taxi meets Kenney-style low poly). Y
 3. **Pickup →** the timer gets a pickup bonus, the destination is shown, and the ride starts.
 4. Drive to the destination following the **nav arrow**. Speed, style and safety are tracked live.
 5. **Delivery →** the passenger rates the ride, you earn **cash** (added to both your spendable **wallet** and your **score**) and a **delivery time bonus**.
-6. Every **3rd delivery →** **Power Draft** (pause, choose 1 of 3).
+6. After deliveries 1, 3, 5, 7 and 9, and then after every third **→** **Power Draft** (pause, choose 1 of 3).
 7. The timer counts down the whole time (even while carrying a passenger). At 0 → **Shift Over**.
 8. When no passenger is on board, the player may start a **shop break** to freeze the timer and visit a garage (see 8.5).
 
@@ -397,7 +398,7 @@ The shop stock is **generated from the run seed and the delivery counter and reg
 
 | Item | Details |
 |---|---|
-| **Power offers (3)** | Random powers using draft rarity weights (no cursed ones), synergy weighting, never a maxed-out one. Price by rarity: Common **80**, Uncommon **150**, Rare **300**, Legendary **550** (±15% seeded variation, `× (1 + 0.05 · tier)`). Buying fills an owned stack or an active slot (replace dialog if both are full). |
+| **Power offers (3)** | Random powers using draft rarity weights (no cursed ones), the same leaning towards owned builds as the draft, never a maxed-out one. Every power bought makes the next one 25% dearer. Price by rarity: Common **80**, Uncommon **150**, Rare **300**, Legendary **550** (±15% seeded variation, `× (1 + 0.05 · tier)`). Buying fills an owned stack or an active slot (replace dialog if both are full). |
 | **Black market (0–1)** | 40% chance of one extra Legendary or Rare at +25% price. |
 | **Repair** (always) | `1.0 × missing condition %` cash. Buttons: Repair 25%, Repair to full. |
 | **Cleanse** (only if a cursed power is owned) | Removes the **downside** of one cursed power and keeps the upside. Price **200** (+50 per tier). One entry per owned cursed power. |
@@ -411,17 +412,17 @@ The shop stock is **generated from the run seed and the delivery counter and reg
 
 ## 9. Timer, scoring and ratings (all values in `balance.ts`)
 
-Definitions: `L` = route length in metres (A* on the road graph from pickup to destination, computed once at pickup). `tier = floor(totalDeliveries / 3)`. `decay = 0.95 ^ tier`.
+Definitions: `L` = route length in metres (A* on the road graph from pickup to destination, computed once at pickup). `tier = floor(totalDeliveries / 3)`. `decay = 0.95 ^ tier` up to tier 4, and `× 0.9` for every tier after that.
 
 ### 9.1 Pickup time bonus
 ```
-pickupBonus = (4 + 0.02 · L) · decay · stat(timer.pickupMult)      // 600 m ≈ 16 s
+pickupBonus = 1.04 · (4 + 0.02 · L) · decay · stat(timer.pickupMult)      // 600 m ≈ 17 s
 ```
 
 ### 9.2 Par time and live ratings (each 0..1)
 ```
 vPar   = 15 m/s + 0.75 · tier                       // expected average speed
-parTime = 5 + L / vPar
+parTime = 1.04 · (5 + L / vPar)
 speedRating  = clamp((1.5·parTime − tActual) / parTime, 0, 1)   // 1 at ≤0.5×par, 0 at ≥1.5×par
 styleRating  = clamp(stylePoints / (0.4 · L), 0, 1)
 safetyRating = clamp(1 − Σpenalties · stat(safety.penaltyMult), 0, 1)
@@ -432,7 +433,7 @@ The fare panel shows all three as live bars, so the player knows what to do (e.g
 
 ### 9.3 Delivery rewards
 ```
-deliveryTimeBonus = 0.025 · L · (0.4 + 1.2·Q) · decay · stat(timer.deliveryMult)   // 600 m, Q=.9 ≈ 22 s
+deliveryTimeBonus = 1.04 · 0.025 · L · (0.4 + 1.2·Q) · decay · stat(timer.deliveryMult)   // 600 m, Q=.9 ≈ 23 s
 baseFare = 5 + 0.02 · L
 tip      = baseFare · Q · (grade == S ? 1.5 : 1.0)
 cash     = (baseFare + tip) · comboMult · typeMult · stat(score.cashMult)
@@ -491,7 +492,7 @@ Per tier: `decay` lowers time bonuses (this guarantees a run eventually ends), `
 - `?debug` shows a live balance readout: net time gained per fare and average fare cycle.
 
 ### 9.8 Shift Over screen
-Final score, high score (localStorage, top 10 with date and seed), deliveries, grade distribution (S/A/B/C/D counts), best combo, longest drift, max airtime, distance driven, powers taken (icons), cash spent and items bought, pedestrians run over, rule violations, time survived. Buttons: **New Shift**, **Main Menu**.
+Final score, high score (localStorage, top 10 with date and seed), deliveries, grade distribution (S/A/B/C/D counts), best combo, longest drift, max airtime, distance driven, powers taken (icons), the name of the build and new pairs, cash spent and items bought, pedestrians run over, rule violations, time survived. Buttons: **New Shift**, **Main Menu**.
 
 ---
 
@@ -520,8 +521,13 @@ interface PowerDef {
     statMods?: StatMod[];
     hooks?: PowerDef['hooks'];
   };                            // a garage 'Cleanse' disables `curse` and keeps the rest
+  builds?: BuildId[];           // families it belongs to, the main one first
+  role?: 'fuel' | 'booster' | 'payoff' | 'tool';
+  keywords?: NumberId[];        // numbers it names; they show on the HUD while it is owned
+  starter?: boolean;            // can open a build in the first draft
+  atDropoff?(view, stacks): number;                       // factor on the cash of a delivery
   hooks?: Partial<{ [E in keyof GameEvents]: (ctx: PowerCtx, ev: GameEvents[E], stacks: number) => void }>;
-  active?: {                    // occupies an ability slot (max 2)
+  active?: {                    // occupies an ability slot (max 2, or 3 with a Glovebox)
     cooldown: number; duration: number;
     onActivate(ctx: PowerCtx): void | false;   // false: nothing to use it on, stays ready
     onTick?(ctx: PowerCtx, dt: number): void;
@@ -530,154 +536,265 @@ interface PowerDef {
 }
 ```
 - `StatSystem`: `final = (base + Σadd) × Π(1 + mul)`. Recompute when powers change. Every system reads stats from here (vehicle, timer, scoring, spawner, draft).
-- `PowerCtx` exposes a safe API: `addTime(s)`, `addCash(n)` (wallet + score), `repairCar(pct)`, `addStyle(n)`, `showPopup(text)`, `pushTrafficAround(radius, force)`, `setGhost(bool)`, `setTimeScale(x)`, `counter(key)`, `playSound(name)`, `rng`. `sense` tells a power how the taxi is being driven, and `world` lets it act on the street (`layCoins(n)`, `freezeTraffic(radius, s)`, `wormhole(m)`).
+- `PowerCtx` exposes a safe API: `addTime(s)`, `addCash(n)` (wallet + score), `repairCar(pct)`, `addStyle(n)`, `showPopup(text)`, `pushTrafficAround(radius, force)`, `setGhost(bool)`, `setWorldPace(x)`, `counter(key)`, `playSound(name)`, `rng`. `sense` tells a power how the taxi is being driven, and `world` lets it act on the street (`layCoins(n)`, `freezeTraffic(radius, s)`, `wormhole(m)`).
 - `StatKey` (initial set): `car.topSpeed, car.accel, car.grip, car.handbrakeGrip, car.steer, car.mass, timer.pickupMult, timer.deliveryMult, timer.drainRate, score.cashMult, score.tipMult, style.mult, safety.penaltyMult, passenger.patienceMult, pickup.maxSpeed, pickup.radius, draft.choices, draft.rerolls, ability.cooldownMult, traffic.density, car.damageTaken, shop.priceMult, shop.repairMult`.
 
-### 10.2 Draft rules (`Draft.ts`)
-- Triggered after deliveries 3, 6, 9… The game is paused and the HUD hidden. Show 3 cards with rarity frames, tags, a description and the current stack count if already owned.
+### 10.2 Draft rules (`Draft.ts`, `PowerOdds.ts`)
+- Triggered after deliveries 1, 3, 5, 7 and 9, and then after every third one. The game is paused and the HUD hidden. Show 3 cards with rarity frames, the icons of their builds and the current stack count if already owned.
+- **Town:** every shift deals the cards of five of the nine main builds and one of the two side builds. Powers without a build are always around.
 - Rarity weights by tier: Common 60 / Uncommon 28 / Rare 10 / Legendary 2. Shift +3% from Common toward higher rarities per tier.
-- **Synergy weighting:** cards sharing a tag with owned powers get ×1.5 weight. Another stack of an owned power gets ×2 on top, so that builds don't drown in a pool of 90. Never offer two copies of the same card in one draft or a maxed-out card.
-- **Guarantee:** the first draft of a shift always includes at least one **active** ability.
+- **First draft:** a fork. Starter cards of three different builds, one of them an **active** ability if there is one.
+- **Later drafts:** one card always belongs to the strongest build on the taxi and does something for it, the last one can be anything, and those in between lean towards builds that are already owned. From four cards of a build on, its legendary is four times as likely.
+- Never offer two copies of the same card in one draft or a maxed-out card.
+- The card says why it fits ("Goes with your Bison Horns"). The game never prints a list of builds; names appear once the player has found them.
 - Options: **Reroll** (1 free per shift, more from powers) and **Skip** (+10 s timer instead).
-- Cursed cards appear as an occasional 4th "Devil's Deal" card from tier 2: high power with a real downside.
-- Max 2 active ability slots. If a third active is chosen, the player picks which one to replace.
+- Cursed cards appear as an occasional 4th "Devil's Deal" card from tier 2, and in every draft with a Black Cat: high power with a real downside.
+- Max 2 active ability slots, 3 with a Glovebox. When they are full, the player picks which one to replace.
 
-### 10.3 Initial power pool (#1–32 in M6, #33–34 in M7 with the shop)
+### 10.3 Builds and powers (`builds.ts`, `numbers.ts`)
+Nine main builds and two side builds. Seven of them collect a number that shows on the HUD as soon as a power on the taxi names it. **Fuel** raises the number, a **booster** makes it stronger, a **payoff** turns it into cash, time or speed, and a **tool** just helps. Payoffs multiply each other at the drop-off (`atDropoff`).
 
-**Common**
-| # | Name | Effect | Tags |
+| Number | Rises | Falls | By itself |
 |---|---|---|---|
-| 1 | Turbocharger | +30 km/h top speed & +30% accel (stack 3) | speed |
-| 2 | Sticky Tires | +12% grip (stack 3) | handling |
-| 3 | Generous Meter | +12% pickup time bonus (stack 3) | time |
-| 4 | Smooth Operator | Safety penalties −20% (stack 3) | safety |
-| 5 | Show-off | Style points +20% (stack 3) | style |
-| 6 | Air Freshener | Passenger patience +25% (stack 2) | safety |
-| 7 | Coffee Thermos | +8 s now, +1 s on every delivery (stack 3) | time |
-| 8 | Tip Jar | Tips +25% (stack 3) | cash |
-| 9 | Quick Hands | Pick up/drop off at up to 8 m/s ("rolling pickups") (unique) | time |
-| 10 | Loud Horn | Horn makes traffic ahead swerve aside strongly (unique) | safety, chaos |
+| Heat (0–10) | 1 a second in a drift | 1 every 4 s outside one, 2 per crash | +1% acceleration each |
+| Miles | 1 a second in the air | at the drop-off | $1 each, up to $30 |
+| Nerve (0–10) | 1 per near miss | a crash clears it | +1% cash each |
+| Scrap | 1 per wrecked car | never | nothing |
+| Momentum (0–10) | 1 a second above 80 km/h, 2 in a fast corner | 2 a second below 40 km/h, 5 per crash | +1% top speed and acceleration each |
+| Charge | 1 per ability used on this ride | at the drop-off | +1% cash each, up to 20% |
+| Wrap | 1 per pickup | 1 per crash, which it takes; at the drop-off | +2 s each at the drop-off, up to 20 s |
 
-**Uncommon**
-| # | Name | Effect | Tags |
+Rules that keep it in balance:
+- One power gives at most 30 s between two drop-offs (`powerTimeCap`), and a little less with every tier.
+- At a drop-off, all time above 3:00 is paid out at $1 a second.
+- Hitting people never pays, and cyclists never count as wrecks.
+- Driving fast stays hard. No number and no speed power makes the steering easier; only cards that say so do. A bend at 120 km/h or more with at least 12 m/s² sideways (the tires hold about 19) for 0.6 s counts as a fast corner (`CornerWatch.ts`) and earns style.
+
+**🔥 Sideways**
+
+| Power | Rarity | Effect | Role, other builds |
 |---|---|---|---|
-| 11 | Nitro Tank *(active)* | 3 s boost: +63 km/h top speed, 3× the standard acceleration. 12 s cooldown | speed |
-| 12 | Drift King | Drifting cuts ability cooldowns 2× and gives +0.25 s timer per drift second | style, time |
-| 13 | Hydraulics *(active)* | Car hops 4 m up (jump anywhere), 6 s cooldown | style |
-| 14 | Bulldozer Bumper | +60% mass. Traffic flies away and hits don't slow you. Traffic hits give −50% safety penalty | chaos |
-| 15 | Frequent Flyer | +1 s timer per second of airtime | style, time |
-| 16 | Chain Reaction | Delivery combo window 8 → 15 s, combo max ×4 | cash |
-| 17 | Rush Hour Hero | Near misses give +0.5 s timer and double style | style, time |
-| 18 | Lucky Charm | Drafts show 4 cards (unique) | — |
-| 19 | Roll Cage | Never flips. Auto-righting is instant and free. −30% damage taken | safety |
-| 33 | Padded Bumper | Hitting a pedestrian damages the car 75% less (unique) | safety, chaos |
-| 34 | Mechanic's Discount | Shop prices −15%, repairs −25% (stack 2) | cash |
-| 20 | Local Knowledge | Nav arrow and route include off-road shortcuts (park paths, alleys) | speed |
+| Sticky Tires | common | +12% tire grip per stack. | fuel, Flat Out |
+| Show-Off | common | Style points +20% per stack. | fuel, Air Raxi, Close Shave |
+| Drift King | uncommon | While you drift, abilities reload twice as fast and the clock gains 0.05 s per Heat every second. | payoff, Button Masher |
+| Barn Door Spoiler | common | +7% steering per stack, and up to +15% grip the faster you go. | fuel, Flat Out |
+| Rainbow Tires | common | Heat builds 25% faster per stack, and drifting earns +40% style. | fuel |
+| Flint Tires | uncommon | End a drift for a boost of 0.2 s per Heat. | payoff, Flat Out |
+| Disco Ball | rare | Style combos last three times longer and climb to ×5. Heat and Momentum fade three times slower. | booster, Air Raxi, Close Shave, Flat Out |
+| Burnt Rubber | uncommon | Every second of drifting pays $1 for each 2 Heat. | payoff |
+| Hot Rims | uncommon | Heat never cools while a passenger is on board, and goes up to 15. | booster |
+| Slide-In Service | rare | Drift through a stop and it counts, at any speed. +1 s for every 4 Heat. | payoff, Full House |
+| Meltdown | legendary | With 10 Heat or more the taxi burns: +50% cash, +10% speed and acceleration, and the cars in your way are wrecked. | payoff |
+| Daredevil License | cursed | Style points ×2 and style weight +0.3 for all passengers. **Curse:** Safety rating is always 0. | fuel, Air Raxi, Devil's Garage |
 
-**Rare**
-| # | Name | Effect | Tags |
+**🪽 Air Raxi**
+
+| Power | Rarity | Effect | Role, other builds |
 |---|---|---|---|
-| 21 | Double Booking | Carry 2 passengers at once (2 destinations, both ratings tracked) | cash, time |
-| 22 | Time Bank | Seconds delivered under par are added to the timer at 50% | time, speed |
-| 23 | Ghost Cab *(active)* | 4 s pass through traffic, props & pedestrians (no damage), 25 s cooldown | safety, chaos |
-| 24 | Shockwave *(active)* | Blasts all traffic within 25 m away, 18 s cooldown, style +30 per car | chaos, style |
-| 25 | Second Shift | First time the timer hits 0, restore 20 s (unique, consumed) | time |
-| 26 | Stunt Show | Each jump gives ×1.5 style for 5 s (stacks multiplicatively up to ×3) | style |
+| Roll Cage | uncommon | Never flips. Auto-righting is instant & free. −30% car damage taken. | booster, Wrecking Crew |
+| Frequent Flyer | uncommon | The clock stands still while you are in the air. | payoff |
+| Stunt Show | rare | Each jump makes Miles and style count ×1.5 for 5 s. Miles up to ×2, style up to ×3. | booster |
+| Moon Springs | rare | Half the gravity in the air, and landings never hurt. | booster |
+| Trampoline Tires | common | A clean landing throws you up once more, 35% as high (55% with a second stack). | fuel |
+| Air Miles | uncommon | +3% cash for every Mile on this ride, up to +100%. | payoff |
+| Landing Party | rare | A landing after 1 s in the air wrecks the cars around you. The longer the flight, the wider the blast. | payoff, Wrecking Crew |
+| First Class | legendary | Fly over a stop and it counts, for +30% cash. | payoff |
+| Hydraulics | uncommon, ability | Active: Hop 4 m into the air anywhere! 6 s cooldown. | fuel, Button Masher |
+| Barrel Roll | uncommon, ability | Active: roll sideways, untouchable. Every car you roll past is a near miss. 5 s cooldown. | fuel, Close Shave, Button Masher |
+| Pocket Ramp | uncommon, ability | Active: throws a ramp onto the road ahead. 9 s cooldown. | fuel, Button Masher |
 
-**Legendary**
-| # | Name | Effect | Tags |
+**😬 Close Shave**
+
+| Power | Rarity | Effect | Role, other builds |
 |---|---|---|---|
-| 27 | Flux Capacitor *(active)* | 4 s bullet time: world at 40%, timer drains at 40%, 30 s cooldown | time |
-| 28 | Celebrity Chauffeur | Celebrities spawn 5× more often and always pay ×4 | cash |
-| 29 | Midas Meter | Every 3rd delivery pays triple cash and triple time bonus | cash, time |
+| Rush Hour Hero | uncommon | A near miss gives +0.3 s, and 0.1 s more for each Nerve you have. | payoff |
+| Dashcam Channel | uncommon | A near miss pays $1, and $1 more for every 2 Nerve. | payoff |
+| Windsock | uncommon | Tuck in behind a car for 1.2 s, then slingshot past it with a 1.5 s boost. | fuel, Flat Out |
+| Wrong-Way License | uncommon | In the oncoming lane: +15% speed and acceleration, $1 a second, and near misses give 2 Nerve. | fuel, Flat Out |
+| Rush Hour FM | common | +20% traffic per stack. | fuel, Wrecking Crew |
+| Nerves of Steel | uncommon | A crash takes only half your Nerve, and it goes up to 15. | booster |
+| Danger Money | uncommon | +5% cash for each Nerve you arrive with. | payoff |
+| Matador Cape | rare | Every second car you narrowly miss swerves and wrecks itself. | payoff, Wrecking Crew |
+| Bullet Dodge | legendary | With 10 Nerve every near miss slows the world and the clock for a second. | payoff |
+| Vampire Cab | cursed | Every near miss gives +1.2 s and repairs 1% of the car. **Curse:** Pickups give 40% less time. | payoff, Devil's Garage |
 
-**Cursed (Devil's Deal)**
-| # | Name | Upside | Downside |
+**🔩 Wrecking Crew**
+
+| Power | Rarity | Effect | Role, other builds |
 |---|---|---|---|
-| 30 | Glass Cannon Engine | +25% top speed & accel | Every crash costs 2 s of timer and +50% damage taken |
-| 31 | Daredevil License | Style ×2, style weight +0.3 for all passengers | Safety rating is always 0 |
-| 32 | Lone Wolf | Time bonuses +30% | No minimap for the rest of the shift |
+| Bulldozer Bumper | uncommon | +60% car mass, and the engine keeps its pull. Traffic flies away without slowing you, −50% traffic hit penalty. | fuel |
+| Duct Tape | common | Damage slows you down 50% less per stack, and every delivery tapes 3% back together. | tool |
+| Crash Test Dummy | uncommon | Every wreck pays $1 more, and another $1 for every 40 Scrap, up to $4. | payoff |
+| Bison Horns | uncommon | Ram cars at 70 km/h or more: no damage, no penalty, and your combo lives on. | fuel |
+| Pinball Bumpers | uncommon | Walls bounce you back without damage or penalty, and shake 1 Scrap loose. | fuel |
+| Spring Fist | uncommon | Punches the car you are about to hit out of the way. Reloads in 6 s, and 1 s sooner with every wreck. | fuel |
+| Kopciuch Stove | uncommon | Burns whatever you smash, cars too: +8% speed and acceleration for 6 s, up to 3 at once. | payoff, Flat Out |
+| Tesla Coil | rare | Every 4 s lightning wrecks the nearest car within 16 m. Every 25 Scrap makes it 0.25 s faster, down to 3 s. | fuel |
+| Scrap Dealer | uncommon | +1% cash for every Scrap, up to +100%. | payoff |
+| Spare Parts | common | Every 3rd wreck gives +2 s and fixes 2% of the car. | payoff |
+| Domino Effect | rare | A car you wreck also wrecks the next car it hits. | booster |
+| Wrecking Ball | rare | A ball on a chain swings out behind you in every drift and wrecks what it meets. | fuel, Sideways |
+| Shockwave | rare, ability | Active: Blast all traffic within 25 m away (+30 style per car). 18 s cooldown. | fuel, Button Masher |
+| Yoink Magnet | rare, ability | Active: flings the car ahead over your roof for $5 and style. 8 s cooldown. | fuel, Button Masher |
+| Bowling Ball | rare, ability | Active: rolls a giant ball down the road. $3 per car, and $25 more for a strike of 4. 15 s cooldown. | fuel, Button Masher |
+| Deep Freeze | rare, ability | Active: freezes all traffic within 90 m for 5 s. Smash the ice for $3 each. 22 s cooldown. | fuel, Button Masher |
+| Rocket Booster | legendary, ability | Active: 2.5 s of rocket, +190 km/h top speed and 5× the standard acceleration. Everything flies out of the way and nothing hurts. 26 s cooldown. | payoff, Flat Out, Button Masher |
+| Monster Raxi | legendary, ability | Active: 8 s on giant wheels. Flatten cars for $3 and style each. 28 s cooldown. | payoff, Button Masher |
 
-### 10.4 More powers (#35–90)
+**💨 Flat Out**
 
-**Common**
-| # | Name | Effect | Tags |
+| Power | Rarity | Effect | Role, other builds |
 |---|---|---|---|
-| 35 | Barn Door Spoiler | +7% steering, and up to +15% grip the faster you go (stack 3) | handling |
-| 36 | Piggy Bank | Every delivery pays 5% interest on your wallet, up to $15 (stack 3) | cash |
-| 37 | Duct Tape | Damage slows you down 50% less, and every delivery tapes 3% back together (stack 2) | safety |
-| 38 | Foam Finger | Points at your next stop. Pick up and drop off from 3 m further away (stack 2) | time |
-| 39 | Jump Leads | Ability cooldowns −12% (stack 3) | speed, chaos |
-| 40 | Rainbow Tires | Drifting earns +40% style, in every color (stack 2) | style |
-| 41 | Rooftop Billboard | Ads pay $1 for every 80 m you drive (stack 3) | cash |
-| 42 | Coin Trail | Every pickup lays 10 coins along your route, $1 each. Get them all for +3 s (stack 3, +5 coins) | cash, time |
-| 43 | CB Radio | Truckers clear the road for you: 20% less traffic (stack 2) | safety |
-| 44 | Drag Chute | Braking above 60 km/h is 90% stronger. The parachute helps | handling |
+| Turbocharger | common | +30 km/h top speed & +30% acceleration per stack. | fuel |
+| Quick Hands | common | Rolling pickups & drop-offs at up to 8 m/s. | booster, Full House |
+| Time Bank | rare | Seconds delivered under par time are added to your timer at 50%. | payoff |
+| Drag Chute | common | Braking above 60 km/h is 90% stronger. The parachute helps. | tool |
+| Hamster Drive | uncommon | +2% speed and acceleration for each Momentum. | payoff |
+| Ejector Seat | rare | Drop off at any speed. Your passenger takes the parachute. | booster, Full House |
+| Tractor Beam | rare | Pick up at any speed, from up to 14 m away. | booster, Full House |
+| Time Gates | rare | Two gates on the way to every stop: +2 s, a short boost and 3 Momentum each. | fuel |
+| Tailwind | uncommon | Every boost lasts 50% longer and gives 1 Momentum. A small boost during Nitro or the Rocket makes that one burn longer. | booster |
+| Fotoradar | uncommon | A speed camera catches your fastest moment on every stretch above 100 km/h. It pays $1 for every 10 km/h over 100, 10% more for each Momentum, and double in a fast corner. | payoff |
+| Sound Barrier | rare | At 10 Momentum the clock runs 40% slower for as long as you keep it. | payoff |
+| Nitro Tank | uncommon, ability | Active: Nitro boost (+63 km/h top speed, 3× the standard acceleration) — usually lasts 3 s, or sometimes randomly 1–5 s. 12 s cooldown. | fuel, Button Masher |
+| Wormhole | legendary, ability | Active: jump 150 m ahead along your route. 22 s cooldown. | payoff, Button Masher |
+| Glass Cannon Engine | cursed | +25% top speed & acceleration. **Curse:** Every crash costs 2 s of timer and +50% car damage taken. | fuel, Devil's Garage |
+| Brick on the Pedal | cursed | +20% top speed and +40% acceleration. **Curse:** The throttle is stuck. Brake to stop! | fuel, Devil's Garage |
 
-**Uncommon**
-| # | Name | Effect | Tags |
-|---|---|---|---|
-| 45 | Bubble Wrap | The first crash after every pickup pops the wrap instead of hurting you | safety |
-| 46 | Dashcam Channel | Near misses pay $2, and $1 more for each one within 6 s of the last (up to $8) | cash, style |
-| 47 | Flint Tires | Hold a drift to strike blue, orange, then purple sparks. Let go for a 0.6, 1.2 or 2 s boost | speed, style |
-| 48 | Windsock | Tuck in behind a car for 1.2 s, then slingshot past it with a 1.5 s boost | speed |
-| 49 | Last Orders Bell | Under 20 s on the clock: +20% top speed, +30% acceleration and +50% cash | time, speed, cash |
-| 50 | Storm Umbrella | Rain, rush hour and road works pay +60% cash, and rain is no longer slippery (from tier 2) | cash, handling |
-| 51 | Crash Test Dummy | Every crash pays $4 of insurance, up to 6 claims per ride | cash, chaos |
-| 52 | Holiday Luggage | Rides over 1.2 km: +5 s when you pick them up and +50% cash when you deliver | cash, time |
-| 53 | Five-Star Rating | Each A or S grade in a row adds a star worth +8% cash, up to five. Anything less starts over | cash, safety |
-| 54 | Wrong-Way License | The oncoming lane is yours: +15% top speed and $1 a second while you are in it | speed, chaos, cash |
-| 55 | Fuzzy Dice | Every draft comes with a free reroll | — |
-| 56 | Wind-Up Key | The shift clock runs 7% slower (stack 3) | time |
-| 57 | Bison Horns | Ram cars at 70 km/h or more: no damage, no penalty, +$3, and your combo lives on | chaos, cash |
-| 58 | Hamster Drive | Above 60 km/h the hamster speeds up: +2% speed every second, up to +24%. A crash stops the wheel | speed |
-| 59 | Garden Gnome | Fixes 1% of the car every 2.5 s, unless you crashed in the last 8 s | safety |
-| 60 | Pinball Bumpers | Walls bounce you back for $2 and style, without damage or penalty | chaos, style |
-| 61 | Spring Fist | Punches the car you are about to hit out of the way. Reloads in 6 s | chaos, safety |
-| 62 | Kopciuch Stove | Burns whatever you smash: each bench, bin or lamp gives +8% speed for 6 s, up to 3 at once | speed, chaos |
-| 63 | Fireworks Rack | An S grade sets them off: +6 s, and every ability is ready again | style, time |
-| 64 | One-Armed Bandit | Every delivery pulls the lever: win cash, time, a repair, or the $100 jackpot | cash |
-| 65 | Barrel Roll *(active)* | Roll sideways to where you steer. Cars cannot touch you while you spin. 5 s cooldown | style, safety |
-| 66 | Pocket Ramp *(active)* | Throws a ramp onto the road ahead. 9 s cooldown | style |
-| 67 | Borrowed Siren *(active)* | 6 s of blue lights. Everyone pulls over and stops. 18 s cooldown | safety, chaos |
+**🔘 Button Masher**
 
-**Rare**
-| # | Name | Effect | Tags |
+| Power | Rarity | Effect | Role, other builds |
 |---|---|---|---|
-| 68 | Disco Ball | Style combos last three times longer and climb to ×5 | style |
-| 69 | Moon Springs | Half the gravity in the air, and landings never hurt | style |
-| 70 | Duck Squad | Every delivery adds a duck to your convoy, worth +4% cash, up to 8. A crash loses the last one | cash, safety |
-| 71 | Golden Ticket | Your next 3 drafts hold nothing but rare and legendary cards | — |
-| 72 | Ejector Seat | Drop off at any speed. Your passenger takes the parachute | time, chaos |
-| 73 | Tractor Beam | Pick up at any speed, from up to 14 m away | time, chaos |
-| 74 | Newton's Cradle | Using an ability has a 35% chance to make all of them ready again | chaos, speed |
-| 75 | Tesla Coil | Every 4 s lightning throws the nearest car within 16 m aside: +$2 and style | chaos |
-| 76 | Time Gates | Two gates stand on the way to every stop: +2 s and a short boost each | time, speed |
-| 77 | Mystery Crate | Opens at once: two random powers. No refunds | chaos |
-| 78 | Yoink Magnet *(active)* | Flings the car ahead over your roof for $5 and style. 8 s cooldown | chaos, style |
-| 79 | Bowling Ball *(active)* | Rolls a giant ball down the road. $3 per car, and $25 more for a strike of 4. 15 s cooldown | chaos, cash |
-| 80 | Deep Freeze *(active)* | Freezes all traffic within 90 m for 5 s. Smash the ice for $3 each. 22 s cooldown | chaos, safety |
-| 81 | Snooze Button *(active)* | The shift clock stops for 5 s. 32 s cooldown | time |
+| Jump Leads | common | Ability cooldowns −12% per stack. | fuel, Air Raxi |
+| Fireworks Rack | uncommon | An S grade sets them off: +6 s, and every ability is ready again. | payoff, White Gloves |
+| Newton's Cradle | rare | Using an ability has a 35% chance to make all of them ready again. | booster |
+| Egg Timer | common | Every ability you use gives +1 s per stack. | payoff |
+| Static Cling | uncommon | +6% cash for every ability used on this ride, up to +200%. | payoff |
+| Spare Battery | uncommon | Every ability stores a second use. | booster |
+| Glovebox | rare | Room for a third ability. | booster |
+| Echo Chamber | legendary | Every ability goes off twice. | payoff |
+| Ghost Cab | rare, ability | Active: 4 s phase through traffic, props & pedestrians with zero damage. 25 s cooldown. | fuel, Close Shave |
+| Borrowed Siren | uncommon, ability | Active: 6 s of blue lights. Everyone pulls over and stops. 18 s cooldown. | fuel |
 
-**Legendary**
-| # | Name | Effect | Tags |
-|---|---|---|---|
-| 82 | Mini Raxi | A tiny taxi follows you with fares of its own: every delivery pays 35% again | cash |
-| 83 | Rocket Booster *(active)* | 2.5 s of rocket: +190 km/h top speed, 5× the standard acceleration. Everything flies out of the way and nothing hurts. 26 s cooldown | speed, chaos |
-| 84 | Wormhole *(active)* | Jump 150 m ahead along your route. 22 s cooldown | speed, time |
-| 85 | Monster Raxi *(active)* | 8 s on giant wheels. Flatten cars for $3 and style each. 28 s cooldown | chaos, style |
+**🫧 White Gloves**
 
-**Cursed (Devil's Deal)**
-| # | Name | Upside | Downside |
+| Power | Rarity | Effect | Role, other builds |
 |---|---|---|---|
-| 86 | Loan Shark | $250 in your wallet, right now | The shark bites off 20% of every delivery |
-| 87 | Vampire Cab | Every near miss gives +1.2 s and repairs 1% of the car | Pickups give 40% less time |
-| 88 | Brick on the Pedal | +20% top speed and +40% acceleration | The throttle is stuck. Brake to stop! |
-| 89 | Fake Mustache | +35% cash from every delivery | No license! Passing a police car above 70 km/h costs a $12 fine |
-| 90 | Ticking Bomb | +60% cash from every delivery | Every ride is on a fuse. A quarter over par time it blows: −15% condition, −5 s |
+| Smooth Operator | common | Safety penalties −20% per stack, and a ride without a crash is rated 8% better. | booster |
+| Air Freshener | common | A ride without a crash gives +4 s per stack. | payoff |
+| Tip Jar | common | Passenger tips +25% per stack. | payoff, Fat Wallet |
+| Loud Horn | common | Horn (H) makes traffic ahead swerve aside strongly. | tool |
+| Celebrity Chauffeur | legendary | Celebrities spawn 5× more often and always pay ×4 cash. | payoff, Full House |
+| CB Radio | common | Truckers clear the road for you: 20% less traffic per stack. | tool |
+| Bubble Wrap | uncommon | +1 Wrap at every pickup. A Wrap that pops also fixes 2% of the car. | fuel |
+| Five-Star Rating | uncommon | Each A or S grade in a row adds a star worth +8% cash, up to ten. A lower grade costs two. | payoff |
+| Garden Gnome | uncommon | Fixes 1% of the car every 2.5 s, and adds 1 Wrap every 20 s. | fuel, Wrecking Crew |
+| Duck Squad | rare | Every delivery adds a duck to your convoy, worth +4% cash, up to 8. A crash loses the last one. | payoff |
+| Extra Layer | common | +1 Wrap at every pickup per stack. | fuel |
+| Sealed Delivery | uncommon | +12% cash for every Wrap still on at the drop-off, for up to 12. | payoff |
+| Green Wave | uncommon | +2% speed and acceleration for every 8 s without a crash, up to +24%. | payoff, Flat Out |
+| Packing Peanuts | rare | Wrap stays on after the drop-off. | booster |
+| Airbag Cannon | rare | When a Wrap pops, it blasts the cars around you away. Each one is a wreck. | payoff, Wrecking Crew |
+
+**💵 Fat Wallet**
+
+| Power | Rarity | Effect | Role, other builds |
+|---|---|---|---|
+| Mechanic's Discount | uncommon | Shop prices −15% and garage repairs −25% per stack. | tool |
+| Midas Meter | legendary | Every 3rd delivery pays TRIPLE cash and TRIPLE time bonus. | payoff, Full House |
+| Piggy Bank | common | Every delivery pays 5% interest on your wallet per stack (up to $15 each). | payoff |
+| Rooftop Billboard | common | Ads pay $1 for every 80 m you drive, per stack. | fuel, Flat Out |
+| Coin Trail | common | Every pickup lays 10 coins along your route, $1 each (+5 coins per stack). Get them all for +3 s. | fuel |
+| One-Armed Bandit | uncommon | Every delivery pulls the lever: win cash, time, a repair, or the $100 jackpot. | fuel |
+| Mini Raxi | legendary | A tiny taxi follows you with fares of its own: every delivery pays 35% again. | payoff, Full House |
+| Money Clip | uncommon | +1% cash for every $15 in your wallet, up to +60%. | payoff |
+| Coin Magnet | uncommon | Coins fly to you, and each is worth $1 more for every $200 in your wallet, up to $5. | booster |
+| Money to Burn | uncommon | +1% speed and acceleration for every $40 in your wallet, up to +20%. | payoff, Flat Out |
+| Time Is Money | rare | When the clock runs out, your wallet pays for more: $4 a second at first, a quarter dearer for every 10 s bought. | payoff |
+| Loan Shark | cursed | $250 in your wallet, right now. **Curse:** The shark bites off 20% of every delivery. | fuel, Devil's Garage |
+| Fake Mustache | cursed | +35% cash from every delivery. **Curse:** No license! Passing a police car above 70 km/h costs a $12 fine. | payoff, Devil's Garage |
+
+**👥 Full House**
+
+| Power | Rarity | Effect | Role, other builds |
+|---|---|---|---|
+| Chain Reaction | uncommon | The delivery combo climbs to ×3 instead of ×2, and lasts 15 s between rides instead of 8 s. | booster |
+| Double Booking | uncommon | Room for a second passenger. | fuel |
+| Foam Finger | common | Points at your next stop. Pick up and drop off from 3 m further away per stack. | fuel |
+| Holiday Luggage | uncommon | Rides over 1.2 km: +5 s when you pick them up and +50% cash when you deliver. | payoff |
+| Folding Seat | uncommon | +1 seat. | fuel |
+| Group Ticket | uncommon | +12% cash for every other passenger on board at a drop-off. | payoff |
+| Carpool Lane | rare | The clock runs 5% slower for each passenger on board. | payoff |
+| Party Bus | legendary | +1 seat, and one stop picks up everyone waiting nearby. | payoff |
+
+**😈 Devil's Garage**
+
+| Power | Rarity | Effect | Role, other builds |
+|---|---|---|---|
+| Black Cat | uncommon | Every draft comes with a Devil's Deal. | fuel |
+| Fine Print | uncommon | Your curses only bite half as hard. | booster |
+| Devil's Tail | rare | +8% cash and +2% speed and acceleration for every curse you carry. | payoff |
+| Lone Wolf | cursed | Pickup & delivery time bonuses +30%. **Curse:** Minimap is disabled for the rest of the shift. | fuel |
+
+**⏰ Last Call**
+
+| Power | Rarity | Effect | Role, other builds |
+|---|---|---|---|
+| Second Shift | rare | First time the timer hits 0, restore +20 s (consumed). | booster |
+| Last Orders Bell | uncommon | Under 20 s on the clock: +20% top speed, +30% acceleration and +50% cash. | payoff |
+| Wind-Up Key | uncommon | The shift clock runs 7% slower per stack. | fuel |
+| Photo Finish | uncommon | A drop-off with less than 10 s left pays double and gives +8 s. | payoff |
+| Overtime | rare | Under 20 s the clock runs at half speed. | booster |
+| Borrowed Time | legendary | At every drop-off, all time above 45 s is paid out: $3 a second. | payoff |
+| Flux Capacitor | legendary, ability | Active: for 4 s the world and the clock run at 40%, but your taxi does not. 30 s cooldown. | payoff, Button Masher, Close Shave |
+| Snooze Button | rare, ability | Active: the shift clock stops for 5 s. 32 s cooldown. | fuel, Button Masher |
+| Ticking Bomb | cursed | +60% cash from every delivery. **Curse:** Every ride is on a fuse. A quarter over par time it blows: −15% condition, −5 s. | payoff, Devil's Garage, Flat Out |
+
+**Without a build**
+
+| Power | Rarity | Effect | Role, other builds |
+|---|---|---|---|
+| Generous Meter | common | +12% pickup time bonus per stack. | tool |
+| Lucky Charm | uncommon | Power drafts offer 4 cards instead of 3. | tool |
+| Local Knowledge | uncommon | Full speed off-road, and the arrow shows the straight way across. | tool |
+| Padded Bumper | uncommon | Hitting a pedestrian damages the car 75% less. | tool |
+| Coffee Thermos | common | +8 s right now, and +1 s on every delivery per stack. | tool |
+| Storm Umbrella | uncommon | Rain, rush hour and road works pay +60% cash, and rain is no longer slippery. | tool |
+| Fuzzy Dice | uncommon | Every draft comes with a free reroll. | tool |
+| Golden Ticket | rare | Your next 3 drafts hold nothing but rare and legendary cards. | tool |
+| Mystery Crate | rare | Opens at once: two random powers. No refunds. | tool |
+| Club Jacket | uncommon | +4% cash for every power of the build you own most of. | payoff |
+
+### 10.4 Pairs
+`PAIRS` in `builds.ts` lists powers that do something together that none of them can do alone. The first time they meet on the taxi, the game shows the name and writes it into the notebook.
+
+| Pair | Powers | Together |
+|---|---|---|
+| Eternal Flame | Hot Rims + Drift King | Heat never drops during a ride, so every drift gives back up to 0.75 s a second. |
+| Swing Dance | Wrecking Ball + Hot Rims | The ball swings in every drift, and drifting is all you do. |
+| Moon Landing | Hydraulics + Moon Springs + Trampoline Tires | One hop becomes a long flight and a second one. |
+| Meteor | Landing Party + Hydraulics | A wrecking blast on demand, wider with every second of flight. |
+| Traffic Jam Session | Rush Hour FM + Rush Hour Hero | More cars to miss, and each miss buys time. |
+| Ice in the Veins | Nerves of Steel + Danger Money | 15 Nerve pays +75% on every fare, and one crash takes only half of it. |
+| Look, No Hands | Matador Cape + Scrap Dealer | Collect Scrap without touching a car. |
+| Chain Lightning | Tesla Coil + Domino Effect + Spare Parts | Lightning wrecks cars in twos, and every third wreck gives 2 s. |
+| Bull in a Coal Shop | Bison Horns + Kopciuch Stove | Every rammed car burns: +24% speed after three. |
+| No Brakes | Tractor Beam + Ejector Seat + Hamster Drive | No stop ever breaks the Momentum. |
+| Slipstream Special | Tailwind + Windsock + Nitro Tank | Every slipstream makes the running boost longer. |
+| Time Warp | Sound Barrier + Disco Ball | Momentum survives a corner, so the clock stays slow. |
+| Rolling Thunder | Newton's Cradle + Spare Battery + Barrel Roll | Rolls back to back, each past another car. |
+| Double Strike | Echo Chamber + Bowling Ball | Two balls and two chances of a $25 strike. |
+| Handle with Care | Packing Peanuts + Extra Layer + Sealed Delivery | Wrap grows with every pickup and pays every fare. |
+| Crash Test | Airbag Cannon + Bubble Wrap + Scrap Dealer | Crashing on purpose earns Scrap and costs no rating. |
+| Compound Interest | Money Clip + Piggy Bank | Saving pays interest and raises every fare. |
+| Gold Rush | Coin Trail + Coin Magnet | Coins come to you, worth up to $5 each. |
+| Night Bus | Folding Seat + Group Ticket + Chain Reaction | Every extra passenger pays, and the combo never ends. |
+| Slide Show | Slide-In Service + Double Booking | Slide past two stops in one drift. |
+| Bad Luck Club | Black Cat + Devil's Tail | A curse in every draft, and each one makes you faster and richer. |
+| Closing Time | Overtime + Last Orders Bell + Photo Finish | The last 20 seconds last twice as long and pay the most. |
 
 ### 10.5 Looks
-Every power shows on the taxi: bolted to the bodywork, on the wheels, or standing on the boot, the roof or the bonnet, with racks for the overflow. A second or third stack adds to the part. The parts are Blender models (see "Taxi powers" in the README), and the pictures on cards, HUD chips and ability slots are rendered from the same models. Effects such as flames, lightning and shockwaves are drawn in code in `src/fx/`.
+Every power shows on the taxi: bolted to the bodywork, on the wheels, or standing on the boot, the roof or the bonnet, with racks for the overflow. A second or third stack adds to the part. Numbers show as well: the rims glow with Heat, Scrap piles up on the roof, and Wrap covers the taxi. The parts are Blender models (see "Taxi powers" in the README), and the pictures on cards, HUD chips and ability slots are rendered from the same models. Effects such as flames, lightning and shockwaves are drawn in code in `src/fx/`.
 
 ### 10.6 Extensibility
 Adding a power = adding one `PowerDef` object to a file in `src/powers/powers/`. The registry auto-collects it. Cursed powers must define upside and `curse` separately so that Cleanse works. The `?debug` panel can give any power for testing. Until it has a model and a picture, a new power shows its emoji.
@@ -687,17 +804,17 @@ Adding a power = adding one `PowerDef` object to a file in `src/powers/powers/`.
 ## 11. UI / HUD
 
 **HUD layout (1080p reference, scales with viewport):**
-- **Top center:** shift timer (huge, flashes red with ticking audio under 10 s). Floating "+16 s" on bonuses.
+- **Top center:** shift timer (huge, flashes red with ticking audio under 10 s). Floating "+16 s" on bonuses. Under it the numbers of the builds, and the name of a pair when it comes together.
 - **Top right:** score, wallet (spendable cash) and combo multiplier. Draft progress "●●○ next power".
 - **Under the speedometer:** car condition bar (flashes under 30%), blinker indicators.
 - **Break mode:** frozen timer with a "BREAK" banner, garage arrow and a "B: back to work" hint.
 - **Top left:** current fare panel: passenger portrait/emoji, type, destination name, distance remaining, three live rating bars (speed/style/safety) with weight icons, patience bar.
 - **Above car (3D):** nav arrow. Destination beam in world.
 - **Center:** style popups and combo counter, grade stamp on delivery ("S!").
-- **Bottom left:** minimap. **Bottom right:** speedometer (km/h) + ability slots with cooldown sweeps and key hints (Q/E/Shift). On touch screens the Q and E buttons show the same pictures and cooldowns.
+- **Bottom left:** minimap. **Bottom right:** speedometer (km/h) + ability slots with cooldown sweeps and key hints (Q/E/F/Shift). On touch screens the Q and E buttons show the same pictures and cooldowns.
 - **Owned powers:** a row of small pictures with stack count and live counter (ducks in tow, stars, seconds on the fuse).
 
-**Screens:** Main Menu (New Shift, How to Play, Settings, High Scores), Pause (Resume, Restart, Settings, Quit), Draft, Shop, Shift Over, Settings (master/music/sfx volume, graphics preset, resolution scale, camera shake toggle, speed units, show controls). Key rebinding comes in M10. Every screen can be navigated with the keyboard via the `ui*` actions.
+**Screens:** Main Menu (New Shift, How to Play, Settings, High Scores), Pause (Resume, Restart, Settings, Quit), Draft, Shop, Shift Over, Notebook (pairs found so far, blank pages for the others, best score with each build), Settings (master/music/sfx volume, graphics preset, resolution scale, camera shake toggle, speed units, show controls). Key rebinding comes in M10. Every screen can be navigated with the keyboard via the `ui*` actions.
 
 **Style:** bold arcade fonts (one free web font, e.g. "Bungee" or "Russo One", bundled locally), yellow/black taxi palette, punchy CSS animations.
 
@@ -712,7 +829,7 @@ Adding a power = adding one `PowerDef` object to a file in `src/powers/powers/`.
 ---
 
 ## 13. Persistence
-`localStorage` key `raxi.v1`: `{ settings, highScores[10], stats: { shifts, totalDeliveries, bestScore }, bindings }`. Version the schema and handle migration and corrupt data safely.
+`localStorage` key `raxi.v1`: `{ settings, highScores[10], stats: { shifts, totalDeliveries, bestScore }, bindings, pairs, buildBests }`. Version the schema and handle migration and corrupt data safely.
 
 ---
 

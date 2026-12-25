@@ -49,7 +49,9 @@ export interface GameEvents {
   'style:driftTick': { dt: number; speed: number; slipDeg: number };
   'style:airTick': { dt: number; height: number };
   'style:jumpLand': { airtime: number; clean: boolean; dropHeight: number };
-  'style:nearMiss': { relSpeed: number; distance: number };
+  'style:nearMiss': { relSpeed: number; distance: number; carId?: number };
+  /** A bend taken near the limit of grip */
+  'style:corner': { speedKmh: number };
   'style:propSmash': { x: number; y: number; z: number };
   'style:comboBreak': { lostCombo: number };
 
@@ -58,6 +60,10 @@ export interface GameEvents {
     impulse: number;
     penalty: number;
   };
+  /** The taxi or one of its powers threw, crushed or smashed a car. Every car counts once. */
+  'car:wrecked': { x: number; y: number; z: number };
+  /** A layer of Wrap took a crash */
+  'wrap:pop': { left: number };
   'safety:pedScare': { distance: number };
   /** The taxi hit someone; `speed` in m/s */
   'ped:hit': { x: number; y: number; z: number; speed: number; wasPassenger: boolean };
