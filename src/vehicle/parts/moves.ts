@@ -20,7 +20,7 @@ import {
 } from './motion';
 
 /** Seconds the fist takes to get out, stays out and needs to come back. */
-const PUNCH = { out: 0.08, stay: 0.1, back: 0.55, reach: 3.1, folded: 0.2 };
+const PUNCH = { out: 0.08, stay: 0.1, back: 0.55, reach: 3.1, folded: 0.12 };
 
 export const MOVES: Record<string, Move> = {
   ...COMBO_MOVES,
@@ -42,9 +42,9 @@ export const MOVES: Record<string, Move> = {
   rocket_booster(rig, now) {
     const burning = now.counter('rocket_booster') ? 1 : 0;
     const joint = rig.at('still');
-    joint.position.z -= rig.ease('push', burning * 0.1, 12, now.dt);
-    joint.position.x += Math.sin(now.time * 83) * 0.014 * burning;
-    joint.position.y += Math.sin(now.time * 101) * 0.014 * burning;
+    joint.position.z -= rig.ease('push', burning * 0.04, 12, now.dt);
+    joint.position.x += Math.sin(now.time * 83) * 0.006 * burning;
+    joint.position.y += Math.sin(now.time * 101) * 0.006 * burning;
   },
 
   hydraulics(rig, now) {
@@ -198,7 +198,7 @@ export const MOVES: Record<string, Move> = {
     // Fires a salute with every crash and every delivery
     const age = Math.min(now.since.crash, now.since.delivery);
     const barrel = rig.at('barrel');
-    barrel.position.z += 0.24 * fresh(age, 0.5) ** 2;
+    barrel.position.z += 0.14 * fresh(age, 0.5) ** 2;
     barrel.rotation.x = 0.06 * Math.sin(now.time * 1.3);
   },
 
@@ -215,12 +215,18 @@ export const MOVES: Record<string, Move> = {
     rig.at('tail').rotation.y = Math.sin(angle) * (0.22 + happy * 0.35);
   },
 
+  barn_door_spoiler(rig, now) {
+    // Raise the wing just clear of the booster fins. The struts pivot at the boot.
+    const lift = rig.ease('lift', now.powers.has('rocket_booster') ? 0.21 : 0, 12, now.dt);
+    rig.at('struts').stretch.y = 1 + lift / 0.17;
+    for (const [name, joint] of rig.joints) if (name !== 'struts') joint.position.y += lift;
+  },
+
   midas_meter(rig, now) {
     const crown = rig.at('crown');
     const triple = now.shift.deliveries % 3 === 2;
     const eager = rig.ease('eager', triple ? 1 : 0, 4, now.dt);
-    if (now.powers.has('roof_billboard')) crown.position.y = now.powers.getStacks('roof_billboard') >= 3 ? 2.6 : 2.27;
-    crown.position.y += eager * (0.07 + 0.05 * Math.sin(now.time * 4));
+    crown.position.y += eager * (0.04 + 0.025 * Math.sin(now.time * 4));
     crown.rotation.y = rig.turn('angle', 0.5 + eager * 2.5, now.dt) % TURN;
     sizeOf(crown, 1 + eager * 0.35);
   },

@@ -330,7 +330,8 @@ def piggy_bank():
         ), 'Pink', voxel=0.013, smooth=4, tris=460)
         for s in (-1, 1):
             pig.ball((s * 0.017, 0.21, 0.25), (0.009, 0.013, 0.006), 'Rose', segs=6, rings=4)
-            pig.ball((s * 0.045, 0.265, 0.21), 0.014, 'Ink', segs=7, rings=5)
+            pig.ball((s * 0.047, 0.265, 0.21), 0.021, 'Ink', segs=8, rings=6)
+            pig.ball((s * 0.047 - 0.005, 0.272, 0.228), 0.007, 'Snow', segs=6, rings=4)
             pig.extrude([(-0.04, 0), (0.04, 0), (0.005, 0.075)], 0.018, 'Rose', (s * 0.06, 0.29, 0.13), rot=(-20, 0, -s * 24), bevel=0.004)
         pig.torus((0, 0.23, -0.185), 0.022, 0.008, 'Rose', axis='z', segs=9, sides=5, a0=-40, a1=280)
         pig.box((0, 0.328, -0.01), (0.075, 0.012, 0.014), 'Ink', bevel=0)
@@ -443,7 +444,8 @@ def last_orders_bell():
 
 def storm_umbrella():
     p = Part('storm_umbrella')
-    p.cylinder((0, 0.035, 0), 0.13, 0.07, 'Stone', segs=14, bevel=0.015)
+    p.lathe([(0, 0), (0.12, 0), (0.105, 0.04), (0.05, 0.065), (0, 0.065)],
+            ['Coal', 'Red', 'Snow', 'Gold'], segs=16)
     p.cylinder((0, 0.45, 0), 0.014, 0.85, 'Wood', segs=7)
     closed = Part('storm_umbrella__closed')
     n = fine(8)
@@ -454,7 +456,7 @@ def storm_umbrella():
     closed.torus((0, 0.42, 0), 0.068, 0.01, 'Gold', segs=10, sides=4)
     canopy = Part('storm_umbrella__canopy')
     panels, rings_ = 8, fine(4)
-    r, top, drop = 0.82, 1.0, 0.27
+    r, top, drop = 0.54, 0.94, 0.22
     verts, faces, mats = [], [], []
     steps = 2
     for i in range(panels * steps + 1):
@@ -475,7 +477,7 @@ def storm_umbrella():
     canopy.add(verts, faces, mats + mats, angle=25, fix_normals=False)
     for i in range(panels):
         a = 2 * math.pi * i / panels
-        canopy.limb([(0, top - 0.3, 0), (r * 0.55 * math.cos(a), top - 0.1, r * 0.55 * math.sin(a))], 0.007, 'Chrome', segs=4, ends=False)
+        canopy.limb([(0, top - 0.23, 0), (r * 0.55 * math.cos(a), top - 0.1, r * 0.55 * math.sin(a))], 0.007, 'Chrome', segs=4, ends=False)
         canopy.ball((r * math.cos(a), top - drop - 0.005, r * math.sin(a)), 0.014, 'Gold', segs=5, rings=4)
     canopy.cone((0, top + 0.03, 0), 0.016, 0.006, 0.08, 'Gold', segs=8)
     return [p.done(), closed.done(pivot=(0, 0.3, 0)), canopy.done(pivot=(0, 0.75, 0), reach=0.5, shade=0.4)]
@@ -621,11 +623,14 @@ def garden_gnome():
         p.ball((0, 0.24, 0.07), (0.055, 0.06, 0.035), 'Snow', segs=10, rings=8),
         p.ball((0, 0.2, 0.085), (0.028, 0.045, 0.022), 'Snow', segs=8, rings=6),
     ), 'Snow', voxel=0.009, smooth=2, tris=150)
-    p.ball((0, 0.335, 0.078), 0.02, 'Rose', segs=8, rings=6)
+    p.ball((0, 0.33, 0.078), 0.03, 'Rose', segs=8, rings=6)
     for s in (-1, 1):
-        p.ball((s * 0.028, 0.353, 0.062), 0.008, 'Ink', segs=5, rings=4)
+        p.ball((s * 0.033, 0.353, 0.062), 0.014, 'Ink', segs=5, rings=4)
         p.limb([(s * 0.006, 0.314, 0.08), (s * 0.045, 0.31, 0.066)], [0.012, 0.006], 'Snow', segs=5)
-    p.lathe([(0, 0.365), (0.09, 0.365), (0.088, 0.385), (0.05, 0.45), (0.02, 0.52), (0, 0.55)], 'Red', segs=14)
+    p.torus((0, 0.378, 0), 0.089, 0.014, 'DarkRed', segs=14, sides=5)
+    p.limb([(0, 0.38, 0), (-0.01, 0.445, 0), (-0.048, 0.495, 0), (-0.105, 0.51, 0)],
+           [0.096, 0.072, 0.04, 0.008], 'Red', segs=12, steps=3)
+    p.ball((-0.105, 0.51, 0), 0.024, 'Gold', segs=8, rings=5)
     p.limb([(-0.1, 0.24, 0), (-0.14, 0.18, 0.03), (-0.11, 0.14, 0.07)], [0.034, 0.03, 0.026], 'Blue', segs=7, steps=2)
     p.ball((-0.1, 0.13, 0.085), 0.026, 'Flesh', segs=7, rings=5)
     arm = Part('garden_gnome__arm')
@@ -761,23 +766,22 @@ def one_armed_bandit():
 
 def disco_ball():
     p = Part('disco_ball')
-    p.cylinder((0, 0.015, 0), 0.12, 0.03, 'Coal', segs=14, bevel=0.008)
-    p.limb([(0, 0.02, -0.02), (0, 0.5, -0.16), (0, 0.62, -0.12), (0, 0.63, 0)], 0.012, 'Chrome', segs=6, steps=4)
-    p.cylinder((0, 0.6, 0), 0.008, 0.06, 'Chrome', segs=5)
-    p.cylinder((0, 0.565, 0), 0.03, 0.02, 'Chrome', segs=8)
+    # A spinning mirror ball on a miniature turntable.
+    p.lathe([(0, 0), (0.15, 0), (0.15, 0.03), (0.14, 0.042), (0.055, 0.05), (0.03, 0.11), (0, 0.11)],
+            ['Coal', 'Coal', 'Teal', 'GunMetal', 'Gold', 'Gold'], segs=16)
     ball = Part('disco_ball__ball')
-    r, c = 0.19, 0.37
-    rows = 11
+    r, c = 0.18, 0.26
+    rows = 7
     for j in range(rows):
         t0, t1 = math.pi * j / rows, math.pi * (j + 1) / rows
         tm = (t0 + t1) / 2
-        n = max(5, round(20 * math.sin(tm)))
+        n = max(5, round(14 * math.sin(tm)))
         for i in range(n):
             a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 0.93) / n
             t1b = lerp(t0, t1, 0.93)
             quad = [(r * math.sin(t) * math.cos(a), c + r * math.cos(t), r * math.sin(t) * math.sin(a)) for t, a in ((t0, a0), (t1b, a0), (t1b, a1), (t0, a1))]
             h = (i * 7 + j * 13) % 11
-            mat = 'GlowWhite' if h == 0 else 'GlowPink' if h == 5 else 'GlowCyan' if h == 8 else 'Chrome' if h % 2 else 'Iron'
+            mat = 'GlowWhite' if h == 0 else 'HotPink' if h == 5 else 'Teal' if h == 8 else 'Chrome' if h % 2 else 'Iron'
             quad = list(dict.fromkeys(quad))
             if len(quad) > 2:
                 ball.add(quad, [list(range(len(quad)))[::-1]], mat, angle=1)
@@ -1149,35 +1153,35 @@ def wormhole():
 # -- racks ---------------------------------------------------------------------------------------
 
 
+def magnetic_foot():
+    """Rubber pad with a thin taxi-yellow edge, in the same local units as the toy."""
+    p = Part('rack_foot')
+    p.lathe([(0, -0.055), (0.155, -0.055), (0.18, -0.03), (0.18, -0.018), (0.163, 0), (0, 0)],
+            ['Gum', 'Gum', 'Taxi', 'Coal', 'Gum'], segs=18)
+    return [p.done()]
+
+
 def rear_carrier():
-    """Hangs behind the boot, in car coordinates."""
+    """One little step clipped to the bumper underneath each rear toy."""
     p = Part('rack_carrier')
-    y, z0, z1, half = 0.7, 2.5, 2.96, 0.74
-    p.limb([(-half, y, z0), (-half, y, z1), (half, y, z1), (half, y, z0)], 0.02, 'Chrome', segs=7, ends=True)
-    for i in range(7):
-        x = -half + 2 * half * (i + 0.5) / 7
-        p.box((x, y, (z0 + z1) / 2), (0.05, 0.018, z1 - z0), 'GunMetal', bevel=0.004)
+    p.box((0, -0.02, 0), (0.31, 0.04, 0.29), 'GunMetal', bevel=0.016, segs=2)
     for s in (-1, 1):
-        p.limb([(s * 0.5, y - 0.015, 2.9), (s * 0.5, 0.42, 2.4)], 0.018, 'Chrome', segs=6)
-        p.box((s * 0.66, y - 0.02, z1 + 0.012), (0.1, 0.04, 0.02), 'GlowRed', bevel=0.006)
+        p.limb([(s * 0.09, -0.03, 0.08), (s * 0.09, -0.17, -0.21)], 0.014, 'Coal', segs=6)
+    p.box((0, -0.02, 0.145), (0.135, 0.022, 0.006), 'Red', bevel=0.003)
     return [p.done()]
 
 
 def roof_deck():
-    """One more storey for the roof: posts from y = 0 up to a deck at y = 0.62."""
+    """Low luggage rails. The two slats line up with DECK_SPOTS in shelf.ts."""
     p = Part('rack_deck')
-    h, hx, z0, z1 = 0.62, 0.6, -0.72, 0.72
-    for x in (-hx, hx):
-        for z in (z0, z1):
-            p.limb([(x, 0, z), (x, h, z)], 0.02, 'Chrome', segs=6)
-        p.limb([(x, h, z0), (x, h, z1)], 0.02, 'Chrome', segs=6)
-    for z in (z0, z1):
-        p.limb([(-hx, h, z), (hx, h, z)], 0.02, 'Chrome', segs=6)
-    for i in range(6):
-        p.box((0, h - 0.004, lerp(z0, z1, (i + 0.5) / 6)), (2 * hx, 0.016, 0.07), 'GunMetal', bevel=0.004)
+    h = 0.4
     for s in (-1, 1):
-        p.limb([(s * hx, 0.05, z0), (s * hx, h - 0.05, z0 + 0.42)], 0.011, 'Chrome', segs=5)
-        p.limb([(s * hx, 0.05, z1), (s * hx, h - 0.05, z1 - 0.42)], 0.011, 'Chrome', segs=5)
+        x = s * 0.53
+        for z in (-0.35, 0.35):
+            p.limb([(x, -0.04, z), (x, h - 0.01, z)], 0.012, 'GunMetal', segs=6)
+            p.cylinder((x, h - 0.012, z), 0.023, 0.024, 'Taxi', segs=8)
+        p.box((x, h - 0.017, 0), (0.033, 0.028, 0.72), 'Coal', bevel=0.007)
+        p.box((0, h - 0.012, s * 0.24), (1.07, 0.024, 0.146), 'GunMetal', bevel=0.006)
     return [p.done()]
 
 
@@ -1185,4 +1189,4 @@ SHELF = [generous_meter, smooth_operator, tip_jar, local_knowledge, mechanics_di
          piggy_bank, jump_leads, coin_trail, dashcam, last_orders_bell, storm_umbrella, crash_dummy, holiday_luggage, wrong_way_license, hamster_drive,
          garden_gnome, kopciuch_stove, fireworks_rack, one_armed_bandit, disco_ball, ejector_seat, tractor_beam, newtons_cradle, tesla_coil, time_gates,
          mystery_crate, brick_on_pedal, ticking_bomb, shockwave, flux_capacitor, pocket_ramp, yoink_magnet, bowling_ball, deep_freeze, snooze_button, wormhole]
-RACKS = [rear_carrier, roof_deck]
+RACKS = [magnetic_foot, rear_carrier, roof_deck]

@@ -10,7 +10,7 @@ import { PowerMaterialName, getPowerPiece, powerPieceNames, wornMaterials } from
 import { Cape } from './Cape';
 import { MOVES } from './moves';
 import { Joint, Rig } from './Rig';
-import { DECK_RISE, ROOF, STANDING_PARTS, arrangeShelf } from './shelf';
+import { DECK_RISE, ROOF, STANDING_PARTS, TOY_SCALE, arrangeShelf } from './shelf';
 import { Sway } from './Sway';
 
 /** What the parts react to, looked at once per frame. */
@@ -170,12 +170,17 @@ export class PowerParts {
       } else {
         const piece = getPowerPiece(pieceName)!;
         const joint = new Joint(piece, (before + added) * STAGGER);
-        if (part === '' && !standing) joint.centreOn(middleOf(piece.geometry.values()));
+        if (part === '' && !standing) joint.centreOn(middleOf(piece.geometry.values()).add(piece.pivot));
         rig.joints.set(label, joint);
         rig.root.add(joint);
       }
       added++;
     };
+    if (rig.stacks === 0 && STANDING_PARTS.has(rig.id)) {
+      const foot = new Joint(getPowerPiece('rack_foot'), before * STAGGER);
+      rig.joints.set('foot', foot);
+      rig.root.add(foot);
+    }
     for (const name of powerPieceNames()) {
       const { power, copy, part } = readName(name);
       if (power !== rig.id || copy > stacks || copy <= rig.stacks) continue;
@@ -205,13 +210,9 @@ export class PowerParts {
     this.loadHeight = layout.top - ROOF;
 
     const { joints, root } = this.rack;
-    for (const [name, joint] of joints) {
-      const kept = name === 'carrier' ? layout.carrier : Number(name.slice(4)) < layout.decks.length;
-      if (kept) continue;
-      joint.removeFromParent();
-      joints.delete(name);
-    }
+    const used = new Set<string>();
     const put = (name: string, piece: string, place: (joint: Joint) => void) => {
+      used.add(name);
       let joint = joints.get(name);
       if (!joint) {
         if (!getPowerPiece(piece)) return;
@@ -221,7 +222,9 @@ export class PowerParts {
       }
       place(joint);
     };
-    if (layout.carrier) put('carrier', 'rack_carrier', () => {});
+    layout.carriers.forEach(({ x, y, z }, i) => {
+      put(`step${i}`, 'rack_carrier', (joint) => joint.rest.set(x, y, z));
+    });
     layout.decks.forEach((floor, i) => {
       const below = i === 0 ? ROOF : layout.decks[i - 1];
       put(`deck${i}`, 'rack_deck', (joint) => {
@@ -229,6 +232,11 @@ export class PowerParts {
         joint.tall = (floor - below) / DECK_RISE;
       });
     });
+    for (const [name, joint] of joints) {
+      if (used.has(name)) continue;
+      joint.removeFromParent();
+      joints.delete(name);
+    }
   }
 
   private dropMeshes(): void {
@@ -316,8 +324,9 @@ export class PowerParts {
   private standUp(rig: Rig, dt: number): void {
     const { x, z, squash } = this.sway.stands[rig.stand];
     rig.root.position.lerp(rig.place, 1 - Math.exp(-9 * dt));
-    rig.root.rotation.set(x.value, 0, z.value);
-    rig.root.scale.set(1 - squash.value * 0.5, 1 + squash.value, 1 - squash.value * 0.5);
+    rig.root.rotation.set(x.value * 0.65, 0, z.value * 0.65);
+    const bounce = squash.value * 0.65;
+    rig.root.scale.set(1 - bounce * 0.5, 1 + bounce, 1 - bounce * 0.5).multiplyScalar(TOY_SCALE);
   }
 
   /** The bone of a moving piece, or null when the taxi has no such piece. */

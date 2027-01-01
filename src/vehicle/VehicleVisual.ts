@@ -159,7 +159,7 @@ export class VehicleVisual {
   private readonly dents: Dents;
 
   private readonly exhausts: Flame[] = [];
-  private readonly rocket = new Flame(0.4, 4.4, { hot: 0xffe9a8, tip: 0xff4a12, diamonds: true });
+  private readonly rocket = new Flame(0.22, 2.6, { hot: 0xffe9a8, tip: 0xff4a12, diamonds: true });
   /** Left and right side jets of the barrel roll */
   private readonly jets = [-1, 1].map(() => new Flame(0.11, 1.5, { hot: 0xbdf3ff, tip: 0x3d7bff }));
   private readonly wheelGap = [0.6, 0.6, 0.6, 0.6];
@@ -282,7 +282,7 @@ export class VehicleVisual {
       this.exhausts.push(flame);
       frame.add(flame.mesh);
     }
-    this.rocket.mesh.position.set(0, 1.36, 2.96);
+    this.rocket.mesh.position.set(0, 1.25, 2.6);
     frame.add(this.rocket.mesh);
     this.jets.forEach((jet, i) => {
       const side = i === 0 ? -1 : 1;

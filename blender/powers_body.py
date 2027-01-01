@@ -178,7 +178,7 @@ def loan_shark():
     p = Part('loan_shark')
     # Dorsal fin on the roof
     fin = [(-0.24, 0), (0.22, 0), (0.12, 0.1), (0.0, 0.26), (-0.14, 0.4), (-0.17, 0.41), (-0.13, 0.22), (-0.15, 0.08)]
-    side_profile(p, [(x, y + 1.42) for x, y in fin], 0.07, 'Wolf', bevel=0.022)
+    side_profile(p, [(0.62 * x, 0.56 * y + 1.42) for x, y in fin], 0.05, 'Wolf', bevel=0.022)
     for obj in p.parts[-1:]:
         for v in obj.data.vertices:
             v.co.y -= 0.84
@@ -220,9 +220,9 @@ def fake_mustache():
                         p.ball((0.075, mouth_y + 0.165, 0.07), 0.055, 'Flesh', segs=8, rings=6),
                         p.ball((-0.075, mouth_y + 0.165, 0.07), 0.055, 'Flesh', segs=8, rings=6)), 'Flesh', voxel=0.018, smooth=3, tris=220)
 
-    with p.at((0, 0, NOSE - 0.06), (0, 180, 0)):
+    with p.at((0, 0.21, NOSE - 0.025), (0, 180, 0), scale=0.62):
         disguise(0.6, 0.66, 0.2, 0.36)
-    with p.at((0, 0, TAIL + 0.05)):
+    with p.at((0, 0.31, TAIL + 0.025), scale=0.62):
         disguise(0.66, 0.85, 0.2, 0.52)
     return [p.done()]
 
@@ -567,7 +567,7 @@ def glass_cannon():
 
 def daredevil_license():
     p = Part('daredevil_license')
-    with p.both_sides():
+    with p.both_sides(), p.at((0.16, 0.56, 0), scale=0.6):
         p.limb([(0.42, 1.38, 0.0), (0.52, 1.5, -0.01), (0.55, 1.62, -0.04), (0.47, 1.76, -0.1)], [0.085, 0.07, 0.048, 0.008], 'Red', segs=9, steps=3)
         for i in range(2):
             p.torus((0.48 + i * 0.05, 1.45 + i * 0.075, -0.004), 0.079 - i * 0.012, 0.008, 'DarkRed', segs=12, sides=4)
@@ -580,7 +580,7 @@ def daredevil_license():
 
 def lone_wolf():
     p = Part('lone_wolf')
-    with p.both_sides():
+    with p.both_sides(), p.at((0.15, 0.54, 0.08), scale=0.62):
         for mat, grow, dz in (('Wolf', 1.0, 0.0), ('Pink', 0.6, 0.022)):
             outline = [(-0.13 * grow, 0), (0.13 * grow, 0), (0.05 * grow, 0.3 * grow), (0.0, 0.33 * grow)]
             p.extrude(outline, 0.05, mat, (0.4, 1.41 + (0.02 if dz else 0), 0.2 + dz), rot=(-8, -12, -12), bevel=0.014)
@@ -636,25 +636,26 @@ def barn_door(p, y, z, width, depth, lean):
 
 def barn_door_spoiler():
     p = Part('barn_door_spoiler')
-    barn_door(p, 1.7, 2.32, 1.72, 0.5, 14)
-    with p.both_sides():
-        side = [(-2.3, 1.09), (-2.12, 1.09), (-2.2, 1.4), (-2.24, 1.7), (-2.4, 1.66), (-2.33, 1.4)]
-        side_profile(p, side, 0.035, 'Coal', x=0.66, bevel=0.006)
+    # A single ducktail. Upgrades add end plates and a tiny weather vane
+    # instead of piling another whole door onto the boot.
+    with p.at((0, 1.28, 2.35), scale=0.66):
+        barn_door(p, 0, 0, 1.72, 0.41, 12)
+    # The struts extend from the boot when a rocket shares the same space.
+    struts = Part('barn_door_spoiler__struts')
     two = Part('barn_door_spoiler__2')
-    barn_door(two, 2.05, 2.4, 1.6, 0.46, 20)
-    with two.both_sides():
-        two.box((0.66, 1.88, 2.34), (0.035, 0.36, 0.14), 'Coal', bevel=0.006, rot=(12, 0, 0))
+    for s in (-1, 1):
+        x = s * 0.41
+        struts.box((x, 1.11, 2.24), (0.09, 0.025, 0.14), 'Gum', bevel=0.01)
+        struts.limb([(x, 1.11, 2.24), (x, 1.28, 2.36)], 0.021, 'GunMetal', segs=6)
+        side_profile(two, [(-2.51, 1.21), (-2.47, 1.36), (-2.21, 1.32), (-2.21, 1.26)], 0.025, 'Red', x=s * 0.57, bevel=0.006)
+        two.box((s * 0.57, 1.29, 2.49), (0.028, 0.022, 0.022), 'GlowAmber', bevel=0.004)
     three = Part('barn_door_spoiler__3')
-    barn_door(three, 2.38, 2.5, 1.46, 0.42, 26)
-    with three.both_sides():
-        three.box((0.62, 2.22, 2.44), (0.035, 0.34, 0.13), 'Coal', bevel=0.006, rot=(14, 0, 0))
-    # Weather vane
-    three.cylinder((0, 2.58, 2.46), 0.011, 0.36, 'Coal', segs=6)
-    three.limb([(0, 2.6, 2.26), (0, 2.6, 2.66)], 0.009, 'Coal', segs=5)
+    three.cylinder((0, 1.36, 2.35), 0.009, 0.16, 'Coal', segs=6)
+    three.limb([(0, 1.39, 2.25), (0, 1.39, 2.45)], 0.006, 'Coal', segs=5)
     rooster = [(-0.17, 0.14), (-0.13, 0.04), (-0.05, 0.0), (0.05, 0.0), (0.1, 0.06), (0.11, 0.13), (0.15, 0.15), (0.115, 0.175), (0.09, 0.22), (0.06, 0.2),
                (0.05, 0.12), (-0.03, 0.1), (-0.08, 0.17), (-0.13, 0.22)]
-    three.extrude(rooster, 0.02, 'Gold', (0, 2.72, 2.46), rot=(0, 90, 0), bevel=0.004)
-    return [p.done(), two.done(), three.done()]
+    three.extrude(rooster, 0.035, 'Gold', (0, 1.43, 2.35), rot=(0, 90, 0), bevel=0.005, scale=0.48)
+    return [p.done(), struts.done(pivot=(0, 1.11, 2.24)), two.done(), three.done()]
 
 
 def roll_cage():
@@ -700,7 +701,9 @@ def midas_meter():
         a = 2 * math.pi * i / n
         p.ball((r * 1.22 * math.cos(a), y + 0.215, r * 1.22 * math.sin(a)), 0.022, 'Gold', segs=6, rings=5)
         p.ball((r * 1.03 * math.cos(a), y + 0.055, r * 1.03 * math.sin(a)), 0.02, ('GlowRed', 'GlowCyan', 'GlowGreen')[(i // 2) % 3], segs=6, rings=4, angle=15)
-    return [p.done(pivot=(0, y, 0))]
+    crown = p.done(pivot=(0, y, 0))
+    crown.location.y = -0.42  # centre of the taxi lamp in Blender
+    return [crown]
 
 
 def stunt_show():
@@ -719,17 +722,19 @@ def stunt_show():
 
 def roof_billboard():
     p = Part('roof_billboard')
-    y, z = 1.98, 0.42
-    with p.both_sides():
-        p.limb([(0.52, 1.42, z - 0.16), (0.63, 1.72, z), (0.65, y, z)], 0.02, 'GunMetal', segs=6)
-        p.limb([(0.52, 1.42, z + 0.16), (0.63, 1.72, z)], 0.018, 'GunMetal', segs=6)
-        p.cylinder((0.65, y, z), 0.05, 0.05, 'Coal', axis='x', segs=12)
+    # A little rolling destination blind in front of the TAXI lamp.
+    y, z = 1.605, 0.1
+    for s in (-1, 1):
+        x = s * 0.335
+        p.box((x, 1.426, z), (0.083, 0.04, 0.16), 'Gum', bevel=0.012)
+        p.limb([(x, 1.43, z), (x, y, z)], 0.017, 'GunMetal', segs=7)
+        p.cylinder((x, y, z), 0.034, 0.056, 'Taxi', axis='x', segs=12, bevel=0.006)
     prism = Part('roof_billboard__prism')
     side, half = 0.5, 0.58
     out = side / (2 * math.sqrt(3))
     ads = (('KEBAB 24H', 'Red', 'Yellow'), ('SKUP AUT', 'Navy', 'Snow'), ('OPONY', 'Taxi', 'Ink'))
     for i, (text, back, ink) in enumerate(ads):
-        with prism.at((0, y, z), (-120 * i, 0, 0)):
+        with prism.at((0, y, z), (-120 * i, 0, 0), scale=0.52):
             prism.box((0, 0, out - 0.012), (2 * half, side - 0.04, 0.024), back, bevel=0)
             prism.box((0, 0, out + 0.002), (2 * half - 0.05, side - 0.09, 0.004), ink, bevel=0)
             prism.box((0, 0, out + 0.005), (2 * half - 0.075, side - 0.115, 0.006), back, bevel=0)
@@ -747,18 +752,14 @@ def roof_billboard():
                 prism.cylinder((-0.38, 0, out + 0.01), 0.06, 0.012, 'Silver', axis='z', segs=12)
     for s in (-1, 1):
         tri = [(side / math.sqrt(3) * math.sin(math.radians(120 * k + 60)), side / math.sqrt(3) * math.cos(math.radians(120 * k + 60))) for k in range(3)]
-        prism.extrude([(a, b) for a, b in tri], 0.03, 'Coal', (s * half, y, z), rot=(0, 90, 0), bevel=0.004)
+        prism.extrude(tri, 0.03, 'Coal', (s * half * 0.52, y, z), rot=(0, 90, 0), bevel=0.004, scale=0.52)
     two = Part('roof_billboard__2')
-    for x in (-0.4, 0.0, 0.4):
-        two.limb([(x, y - 0.32, z + 0.02), (x, y - 0.36, z + 0.3), (x, y - 0.28, z + 0.42)], 0.01, 'Chrome', segs=5, steps=2)
-        with two.at((x, y - 0.25, z + 0.42), (-40, 0, 0)):
-            two.lathe([(0, 0.05), (0.03, 0.045), (0.055, -0.01), (0.045, -0.01), (0, 0.01)], ['Coal', 'Coal', 'Coal', 'GlowYellow'], axis='z', segs=10)
-    two.limb([(-0.62, y - 0.32, z), (0.62, y - 0.32, z)], 0.014, 'Chrome', segs=5)
     three = Part('roof_billboard__3')
-    with three.both_sides():
-        three.limb([(0.66, y - 0.3, z + 0.0), (0.7, y, z), (0.66, y + 0.36, z), (0.55, y + 0.42, z)], 0.018, 'GlowPink', segs=6, steps=3)
-        three.extrude(star(5, 0.12, 0.05), 0.03, 'GlowYellow', (0.66, y + 0.47, z), bevel=0.006)
-    three.limb([(-0.55, y + 0.42, z), (0.55, y + 0.42, z)], 0.018, 'GlowCyan', segs=6)
+    for s in (-1, 1):
+        x = s * 0.365
+        two.cylinder((x, y, z), 0.025, 0.018, 'GlowCyan', axis='x', segs=10)
+        three.limb([(x, y, z), (s * 0.39, y + 0.1, z)], 0.008, 'Brass', segs=6)
+        three.extrude(star(5, 0.058, 0.027), 0.022, 'Gold', (s * 0.39, y + 0.113, z), bevel=0.004)
     return [p.done(), prism.done(pivot=(0, y, z)), two.done(), three.done()]
 
 
@@ -785,7 +786,7 @@ def foam_finger():
 
 def cb_radio():
     parts = []
-    for name, base, height, mat in (('cb_radio__whip', (0.74, 1.02, 1.95), 1.35, 'Orange'), ('cb_radio__2__whip', (0.84, 0.97, -0.98), 1.1, 'Lime')):
+    for name, base, height, mat in (('cb_radio__whip', (0.74, 1.065, 1.95), 1.35, 'Orange'), ('cb_radio__2__whip', (0.84, 0.97, -0.98), 1.1, 'Lime')):
         p = Part(name)
         x, y, z = base
         p.cylinder((x, y + 0.01, z), 0.045, 0.05, 'Coal', segs=10, bevel=0.01)
@@ -800,7 +801,7 @@ def cb_radio():
 
 
 def lucky_charm():
-    base = (-0.74, 1.02, 1.95)
+    base = (-0.74, 1.065, 1.95)
     x, y, z = base
     p = Part('lucky_charm__clover')
     p.cylinder((x, y + 0.01, z), 0.04, 0.04, 'Gold', segs=10, bevel=0.008)

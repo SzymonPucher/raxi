@@ -834,16 +834,20 @@ def photo_finish():
     out = []
     poles = Part('photo_finish')
     for s, side in ((-1, 'l'), (1, 'r')):
-        x, z = s * 0.84, 2.3
-        poles.limb([(x, 0.72, z), (x + s * 0.06, 1.75, z + 0.06)], 0.012, 'Chrome', segs=6)
-        poles.ball((x + s * 0.06, 1.77, z + 0.06), 0.026, 'Gold', segs=8, rings=6)
+        x, z = s * 0.695, 2.22
+        poles.cylinder((x, 1.05, z), 0.033, 0.048, 'Gum', segs=8)
+        poles.limb([(x, 1.05, z), (x, 1.41, z)], 0.009, 'Chrome', segs=6)
+        poles.ball((x, 1.415, z), 0.019, 'Gold', segs=8, rings=6)
         flag = Part(f'photo_finish__flag_{side}')
-        for i in range(6):
-            for k in range(4):
-                z0, y0 = z + 0.09 + i * 0.085, 1.7 - k * 0.085
-                wave = 0.02 * math.sin(i * 1.2)
-                flag.box((x + s * 0.055 + wave, y0, z0), (0.01, 0.086, 0.086), 'Snow' if (i + k) % 2 else 'Ink', bevel=0)
-        out.append(flag.done(pivot=(x + s * 0.055, 1.6, z + 0.05), shade=0.2))
+        # A tapered pennant, with a folded leading edge around the pole.
+        for i in range(5):
+            for k in range(3):
+                if i == 4 and k != 1:
+                    continue
+                wave = 0.012 * math.sin(i * 1.2)
+                flag.box((x + wave, 1.36 - k * 0.052, z + 0.026 + i * 0.052),
+                         (0.012, 0.053, 0.053), 'Snow' if (i + k) % 2 else 'Ink', bevel=0)
+        out.append(flag.done(pivot=(x, 1.31, z), shade=0.2))
     return [poles.done(), *out]
 
 

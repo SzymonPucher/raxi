@@ -3,10 +3,10 @@ import { Sway } from './Sway';
 
 const ROWS = 10;
 const COLUMNS = 9;
-const LENGTH = 0.95;
+const LENGTH = 0.53;
 /** Between the two clasps at the back of the roof */
-const TOP = { y: 1.425, z: 1.38, halfWidth: 0.5 };
-const HEM_HALF_WIDTH = 0.66;
+const TOP = { y: 1.42, z: 1.38, halfWidth: 0.27 };
+const HEM_HALF_WIDTH = 0.36;
 /** The taxi from the roof over the rear window to the boot lid, [z, y] along its middle */
 const BODYWORK = [
   [1.3, 1.411],
@@ -117,11 +117,11 @@ export class Cape {
     for (let row = 0; row < ROWS; row++) {
       const t = row / (ROWS - 1);
       const half = TOP.halfWidth + (HEM_HALF_WIDTH - TOP.halfWidth) * t;
-      const aside = -sway.whip.z.value * 0.8 * t * t;
+      const aside = -sway.whip.z.value * 0.44 * t * t;
       for (let column = 0; column < COLUMNS; column++) {
         const u = (column / (COLUMNS - 1)) * 2 - 1;
-        const fold = Math.sin(u * 7 + time * 0.35 + t * 2) * (0.012 + 0.035 * wind) * t;
-        const curl = u * u * 0.09 * wind * t;
+        const fold = Math.sin(u * 7 + time * 0.35 + t * 2) * (0.007 + 0.02 * wind) * t;
+        const curl = u * u * 0.05 * wind * t;
         const x = u * half + aside;
         const height = Math.max(y + fold - curl, bodyworkHeight(x, z) + 0.02);
         position.setXYZ(row * COLUMNS + column, x, height, z);

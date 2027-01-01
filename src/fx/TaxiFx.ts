@@ -4,6 +4,7 @@ import { Shift } from '../gameplay/Shift';
 import { PowerManager } from '../powers/PowerManager';
 import { PowerSense } from '../powers/PowerTypes';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
+import { TOY_SCALE } from '../vehicle/parts/shelf';
 import { VehicleVisual } from '../vehicle/VehicleVisual';
 import { EffectsManager } from './EffectsManager';
 import { FloorLight } from './FloorLight';
@@ -262,7 +263,7 @@ export class TaxiFx {
     if (powers.getSlot('rocket_booster')?.isActive && this.every('rocket', 0.016, dt)) {
       // Several at a time, spread over the way the taxi makes in between
       for (let i = 0; i < 3; i++) {
-        const p = visual.pointOnBody((Math.random() - 0.5) * 0.5, 1.36 + (Math.random() - 0.5) * 0.5, 4.5 + Math.random(), this.at);
+        const p = visual.pointOnBody((Math.random() - 0.5) * 0.5, 1.25 + (Math.random() - 0.5) * 0.28, 3.5 + Math.random(), this.at);
         fx.glow.spawn(p.x, p.y, p.z, velocity.x * 0.35, (Math.random() - 0.5) * 3, velocity.z * 0.35, {
           life: 0.25 + Math.random() * 0.2,
           size: 0.7,
@@ -291,11 +292,11 @@ export class TaxiFx {
     }
 
     // Glints: on the ball while the party is on, on the crown before a triple, on the open crate
-    if (this.party > 0.1 && this.every('disco', 0.12, dt)) this.glint('disco_ball', 'ball', 0.2, 0xffffff);
+    if (this.party > 0.1 && this.every('disco', 0.12, dt)) this.glint('disco_ball', 'ball', 0.1, 0xffffff);
     if (powers.has('midas_meter') && shift.deliveries % 3 === 2 && this.every('midas', 0.14, dt)) {
-      this.glint('midas_meter', 'crown', 0.3, 0xffd740);
+      this.glint('midas_meter', 'crown', 0.16, 0xffd740);
     }
-    if (powers.has('mystery_crate') && this.every('crate', 0.5, dt)) this.glint('mystery_crate', 'light', 0.15, 0x84ffff);
+    if (powers.has('mystery_crate') && this.every('crate', 0.5, dt)) this.glint('mystery_crate', 'light', 0.08, 0x84ffff);
 
     const wrapped = powers.getCounter('wrap') > 0;
     if (this.wrapped && !wrapped) {
@@ -319,7 +320,7 @@ export class TaxiFx {
     const jitter = () => (Math.random() - 0.5) * 2 * spread;
     const { x, y, z } = this.at;
     const v = vehicle.velocity;
-    fx.glow.spawn(x + jitter(), y + jitter(), z + jitter(), v.x, v.y + 0.4, v.z, { life: 0.45, size: 0.55, color, star: true });
+    fx.glow.spawn(x + jitter(), y + jitter(), z + jitter(), v.x, v.y + 0.4, v.z, { life: 0.45, size: 0.3, color, star: true });
   }
 
   private smoke(dt: number): void {
@@ -342,7 +343,7 @@ export class TaxiFx {
       if (this.every('stove', logs > 0 ? 0.07 : 0.3, dt) && visual.partPosition('kopciuch_stove', 'fire', this.at)) {
         // The chimney stands behind the door of the stove
         const { x, y, z } = this.at;
-        effects.puff(x, y + 0.5, z, velocity.x * 0.55, 1.3 + logs * 0.35, velocity.z * 0.55, {
+        effects.puff(x, y + 0.5 * TOY_SCALE, z, velocity.x * 0.55, 1.3 + logs * 0.35, velocity.z * 0.55, {
           life: 0.8 + logs * 0.15,
           from: 0.4,
           to: 1.1 + logs * 0.4,
@@ -356,7 +357,7 @@ export class TaxiFx {
     if (powers.has('coffee_thermos') && this.every('coffee', 0.45, dt)) {
       if (visual.partPosition('coffee_thermos', 'still', this.at)) {
         const { x, y, z } = this.at;
-        effects.puff(x, y + 0.5, z, velocity.x * 0.85, 0.7, velocity.z * 0.85, { life: 0.7, from: 0.1, to: 0.45, color: 0xffffff, rise: 0.2 });
+        effects.puff(x, y + 0.5 * TOY_SCALE, z, velocity.x * 0.85, 0.7, velocity.z * 0.85, { life: 0.7, from: 0.1, to: 0.45, color: 0xffffff, rise: 0.2 });
       }
     }
 
@@ -374,7 +375,7 @@ export class TaxiFx {
     }
 
     if (powers.getSlot('rocket_booster')?.isActive && this.every('exhaust', 0.03, dt)) {
-      const p = visual.pointOnBody((Math.random() - 0.5) * 0.5, 1.2, 6, this.at);
+      const p = visual.pointOnBody((Math.random() - 0.5) * 0.35, 1.2, 4.7, this.at);
       effects.puff(p.x, p.y, p.z, velocity.x * 0.12, 0.6, velocity.z * 0.12, { life: 1.1, from: 0.7, to: 3.4, color: 0xf1ede6, rise: 0.3 });
     }
 

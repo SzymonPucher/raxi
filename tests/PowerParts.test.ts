@@ -14,7 +14,7 @@ import { ArcadeVehicle } from '../src/vehicle/ArcadeVehicle';
 import { getPowerPiece, powerPieceNames, registerPowerModels } from '../src/vehicle/PowerModels';
 import { MOVES } from '../src/vehicle/parts/moves';
 import { PowerParts, readName } from '../src/vehicle/parts/PowerParts';
-import { ROOF, STANDING_PARTS, arrangeShelf } from '../src/vehicle/parts/shelf';
+import { DECK_RISE, ROOF, STANDING_PARTS, arrangeShelf } from '../src/vehicle/parts/shelf';
 import { VehicleStats } from '../src/vehicle/VehicleStats';
 import { HeightMap } from '../src/world/HeightMap';
 import { makeMockCtx } from './helpers/powerCtx';
@@ -78,7 +78,7 @@ describe('The places on the taxi', () => {
       const spots = [...places.values()];
       spots.forEach((a, i) =>
         spots.slice(i + 1).forEach((b) => {
-          const apart = Math.abs(a.y - b.y) > 0.4 || Math.hypot(a.x - b.x, a.z - b.z) > 0.33;
+          const apart = Math.abs(a.y - b.y) >= DECK_RISE - 1e-6 || Math.hypot(a.x - b.x, a.z - b.z) > 0.33;
           expect(apart, `${n} parts: ${JSON.stringify([a, b])}`).toBe(true);
         })
       );
@@ -88,17 +88,29 @@ describe('The places on the taxi', () => {
   it('keeps the first parts off the roof storeys', () => {
     const { decks, top } = arrange(standing.slice(0, 9));
     expect(decks).toEqual([]);
-    expect(top).toBeLessThan(ROOF + 1);
+    expect(top).toBeLessThan(ROOF + 0.4);
   });
 
   it('builds storeys only for what does not fit below', () => {
-    expect(arrange(standing.slice(0, 11)).decks).toHaveLength(0);
-    expect(arrange(standing.slice(0, 12)).decks).toHaveLength(1);
-    expect(arrange(standing.slice(0, 18)).decks).toHaveLength(2);
+    expect(arrange(standing.slice(0, 15)).decks).toHaveLength(0);
+    expect(arrange(standing.slice(0, 16)).decks).toHaveLength(1);
+    const { decks, top } = arrange(standing.slice(0, 22));
+    expect(decks).toHaveLength(2);
+    // Includes the open umbrella on the upper deck.
+    expect(top).toBeLessThan(ROOF + 1.35);
+  });
+
+  it('reserves the centre of the bonnet for the turbo and only fits occupied bumper steps', () => {
+    expect(arrange(['tip_jar']).carriers).toHaveLength(0);
+    expect(arrange(['smoke_screen']).carriers).toHaveLength(1);
+    const { places, carriers, decks } = arrange(['turbocharger', ...standing.slice(0, 14)]);
+    expect(carriers).toHaveLength(2);
+    expect(decks).toHaveLength(1);
+    for (const { x, z } of places.values()) if (z < 0) expect(Math.abs(x)).toBeGreaterThan(0.3);
   });
 
   it('puts what needs the sky above the rest', () => {
-    const { places } = arrange([...standing.slice(0, 14), 'storm_umbrella', 'tractor_beam']);
+    const { places } = arrange([...standing.slice(0, 14), 'tractor_beam', 'storm_umbrella']);
     const highest = Math.max(...[...places.values()].map((p) => p.y));
     expect(places.get('storm_umbrella')!.y).toBe(highest);
   });
@@ -144,6 +156,50 @@ describe('PowerParts', () => {
     const meshes = () => body.children.filter((o): o is THREE.SkinnedMesh => (o as THREE.SkinnedMesh).isSkinnedMesh);
     return { parts, powers, events, body, run, meshes };
   }
+
+  it('shrinks the entire mounted toy, including hinges, without resizing the thrown box', () => {
+    const { parts, powers, run } = build(['doughnut_box']);
+    parts.setOwned(powers);
+    run(2);
+    const foot = parts.find('doughnut_box', 'foot')!;
+    const lid = parts.find('doughnut_box', 'lid')!;
+    const hinge = getPowerPiece('doughnut_box__lid')!.pivot;
+    expect(hinge.z).toBeCloseTo(-0.17);
+    const distance = lid.getWorldPosition(new THREE.Vector3()).distanceTo(foot.getWorldPosition(new THREE.Vector3()));
+    expect(distance).toBeCloseTo(hinge.length() * 0.5);
+    expect(foot.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(0.5);
+  });
+
+  it('keeps the fully upgraded spoiler, crown and rotating billboard below 1.85 metres at rest', () => {
+    const { parts, powers, run, meshes } = build(['barn_door_spoiler', 'midas_meter', 'roof_billboard']);
+    parts.setOwned(powers);
+    run(4);
+    for (const mesh of meshes()) {
+      mesh.computeBoundingBox();
+      expect(mesh.boundingBox!.max.y).toBeLessThan(1.85);
+    }
+    const crown = parts.find('midas_meter', 'crown')!;
+    expect(crown.position.y).toBeCloseTo(1.655);
+    expect(crown.position.z).toBeCloseTo(0.42);
+  });
+
+  it('extends the spoiler struts to clear the rocket without moving their feet', () => {
+    const { parts, powers, run } = build(['barn_door_spoiler']);
+    parts.setOwned(powers);
+    run(2);
+    const struts = parts.find('barn_door_spoiler', 'struts')!;
+    const foot = struts.position.clone();
+    const wing = parts.find('barn_door_spoiler', 'still')!;
+    const low = wing.position.y;
+
+    powers.acquire('rocket_booster', undefined, 0);
+    parts.setOwned(powers);
+    run(2);
+    expect(struts.position).toEqual(foot);
+    expect(struts.scale.y).toBeGreaterThan(2);
+    expect(wing.position.y - low).toBeGreaterThan(0.19);
+    expect(wing.position.y).toBeLessThan(1.55);
+  });
 
   it('draws all powers together in four goes at most', () => {
     const { parts, powers, meshes } = build(IDS);
