@@ -10,8 +10,8 @@ import {
   WORLD_WHEEL_RAY_FILTER,
   makeCollisionGroups,
 } from '../physics/collisionGroups';
-import { BOUNCE, Motion, carHull, yawInertia } from '../physics/crash';
-import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
+import { BODY_FRICTION, BOUNCE, Motion, carHull, yawInertia } from '../physics/crash';
+import { CollisionContactEvent, PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
 import { Footprint } from '../traffic/footprint';
 import { HeightMap } from '../world/HeightMap';
 import { DriftDetector, DriftEventsOut } from './DriftDetector';
@@ -219,9 +219,8 @@ export class ArcadeVehicle {
     const colDesc = RAPIER.ColliderDesc.convexHull(hull)!
       .setTranslation(0, -cfg.comOffsetY * 0.65, 0)
       .setMassProperties(cfg.mass, { x: 0, y: 0, z: 0 }, chassisInertia(cfg, cfg.mass), { x: 0, y: 0, z: 0, w: 1 })
-      .setFriction(0.15)
-      // Averaged with what it hits, which hardly bounces by itself
-      .setRestitution(BOUNCE * 2)
+      .setFriction(BODY_FRICTION)
+      .setRestitution(BOUNCE)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setCollisionGroups(makeCollisionGroups(CG.PLAYER, PLAYER_NORMAL_FILTER));
 
@@ -547,7 +546,7 @@ export class ArcadeVehicle {
    * Prevents Rapier depenetration or high-speed glancing impacts from catapulting the taxi
    * sky-high or flinging it far across the map.
    */
-  clampPostStepVelocity(hitTraffic = false): void {
+  clampPostStepVelocity(contacts: readonly CollisionContactEvent[] = []): void {
     const v = this.body.linvel();
     const eff = this.vehicleStats.getEffective(this.boost);
 
@@ -586,8 +585,12 @@ export class ArcadeVehicle {
 
     // 3. Cap sudden upward vertical launch from collisions (while still permitting ramp jumps & Hydraulics)
     let maxUpVel = this.hopGraceTimer <= 0 ? Math.min(14.5, Math.max(this.preStepVel.y + 3.0, 4.2)) : 16.5;
-    // A car-to-car hit should never lift the car off the road: keep it near its pre-impact height.
-    if (hitTraffic) maxUpVel = Math.min(maxUpVel, Math.max(this.preStepVel.y, 0) + 0.8);
+    // A vertical face must not launch the taxi. Leave landings on roofs and ramps alone.
+    const sideHit = contacts.some(({ tagA, tagB, direction }) => {
+      const other = tagA?.kind === 'player' ? tagB : tagB?.kind === 'player' ? tagA : null;
+      return (other?.kind === 'traffic' || other?.kind === 'building') && Math.abs(direction.y) < 0.5;
+    });
+    if (sideHit) maxUpVel = Math.min(maxUpVel, Math.max(this.preStepVel.y, 0) + 0.8);
     if (vy > maxUpVel) {
       vy = maxUpVel;
       changed = true;
@@ -972,7 +975,7 @@ export class ArcadeVehicle {
         let latImpulseMag = -wheelLatVel * wheelMassShare * cancelFraction;
         // Cap per-wheel normal lateral force to crisp sporty arcade tire peak (~2.15G * grip)
         const maxWheelLatForce = eff.mass * 0.25 * 25.5 * Math.max(0.4, eff.grip);
-        const maxWheelLatImp = maxWheelLatForce * dt;
+        const maxWheelLatImp = maxWheelLatForce * dt * (1 - 0.65 * this.stagger);
         if (Math.abs(latImpulseMag) > maxWheelLatImp) {
           latImpulseMag = Math.sign(latImpulseMag) * maxWheelLatImp;
         }

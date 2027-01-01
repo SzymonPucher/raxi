@@ -1,6 +1,6 @@
 import { BALANCE } from '../core/config/balance';
 import { Blow, Motion, Touch, measureBlow, ramp } from '../physics/crash';
-import { CollisionContactEvent, PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
+import { CollisionContactEvent, PhysicsWorld } from '../physics/PhysicsWorld';
 import { ArcadeVehicle } from '../vehicle/ArcadeVehicle';
 import { PileUp, TrafficCar } from './TrafficCar';
 import { TrafficManager } from './TrafficManager';
@@ -21,7 +21,7 @@ export interface Collision extends Blow {
   /** Velocity of `by` before the blow */
   vx: number;
   vz: number;
-  /** How high and wildly the car that was hit flies, from 0 to 1 */
+  /** Severity for debris and slow motion, from 0 to 1 */
   show: number;
   /** More than 1 if the taxi gets paid for the car: how many are wrecked in the same pile-up by now */
   pileUp: number;
@@ -57,13 +57,11 @@ const BULLDOZER_SHOVE = 0.6;
 const CYCLIST_CLOSING = 2.5;
 const SCRAPE_PACE = 4;
 
-/**
- * Finds out who has hit whom in a physics step and how hard, and makes the hard hits look the part. The physics
- * engine alone decides how everyone bounces off; only the car that was hit gets something on top.
- */
+/** Measure the impacts Rapier resolved and track which wrecks belong to the same pile-up. */
 export class Crashes {
   private readonly before = new Map<TrafficCar, Motion>();
   private readonly lastBlow = new Map<string, number>();
+  private readonly onRoad = new Set<TrafficCar>();
   private time = 0;
 
   constructor(
@@ -75,6 +73,7 @@ export class Crashes {
   reset(): void {
     this.before.clear();
     this.lastBlow.clear();
+    this.onRoad.clear();
   }
 
   /** Call right before the physics step, after everything has got its velocity. */
@@ -92,29 +91,43 @@ export class Crashes {
   afterStep(contacts: readonly CollisionContactEvent[], bulldozer = false): CrashReport {
     const collisions: Collision[] = [];
     const scrapes: Scrape[] = [];
-    for (const { colliderA, colliderB, tagA, tagB } of contacts) {
+    this.onRoad.clear();
+    for (const contact of contacts) {
+      const { tagA, tagB } = contact;
       if (!tagA || !tagB) continue;
-      const a = { tag: tagA, collider: colliderA };
-      const b = { tag: tagB, collider: colliderB };
-      const [one, other] = tagB.kind === 'player' || (tagA.kind !== 'player' && tagB.kind === 'traffic') ? [b, a] : [a, b];
-      const hitsTraffic = other.tag.kind === 'traffic';
-      if (!hitsTraffic && other.tag.kind !== 'building') continue;
-      const car = other.tag.kind === 'traffic' ? this.traffic.getCarById(other.tag.id) : null;
+      const flip = tagB.kind === 'player' || (tagA.kind !== 'player' && tagB.kind === 'traffic');
+      const [one, other] = flip ? [tagB, tagA] : [tagA, tagB];
+      if (one.kind !== 'player' && one.kind !== 'traffic') continue;
+      if (one.kind === 'traffic' && other.kind === 'ground' && Math.abs(contact.direction.y) > 0.7) {
+        const car = this.traffic.getCarById(one.id);
+        if (car) this.onRoad.add(car);
+        continue;
+      }
+      if (other.kind !== 'traffic' && other.kind !== 'building') continue;
+      const car = other.kind === 'traffic' ? this.traffic.getCarById(other.id) : null;
       if (car === undefined) continue;
-      if (one.tag.kind === 'player') {
-        this.taxiTouches(one.collider, other.collider, car, bulldozer, collisions, scrapes);
-      } else if (one.tag.kind === 'traffic') {
-        const wreck = this.traffic.getCarById(one.tag.id);
-        if (wreck) this.wreckTouches(wreck, one.collider, other.collider, car, collisions);
+      const { colliderA: a, colliderB: b } = contact;
+      const pair = a < b ? `${a} ${b}` : `${b} ${a}`;
+      // Keep scraping the same surface without counting another crash when the rear swings round.
+      if (this.lastBlow.has(pair)) {
+        this.lastBlow.set(pair, this.time);
+        if (one.kind === 'traffic') continue;
+      }
+      const touch = this.physics.touchBetween(contact);
+      if (!touch) continue;
+      if (flip) {
+        touch.nx = -touch.nx;
+        touch.nz = -touch.nz;
+      }
+      if (one.kind === 'player') {
+        this.taxiTouches(pair, touch, car, bulldozer, collisions, scrapes);
+      } else {
+        const wreck = this.traffic.getCarById(one.id);
+        if (wreck) this.wreckTouches(pair, wreck, touch, car, collisions);
       }
     }
+    for (const car of this.onRoad) car.rollOnRoad(this.physics.world.timestep);
     return { collisions, scrapes };
-  }
-
-  private touch(a: number, b: number): Touch | null {
-    const { world } = this.physics;
-    const [one, other]: Array<RAPIER.Collider | null> = [world.getCollider(a), world.getCollider(b)];
-    return one && other ? this.physics.touchBetween(one, other) : null;
   }
 
   private motionOf(car: TrafficCar): Motion {
@@ -129,15 +142,13 @@ export class Crashes {
   }
 
   private taxiTouches(
-    taxi: number,
-    other: number,
+    pair: string,
+    touch: Touch,
     car: TrafficCar | null,
     bulldozer: boolean,
     collisions: Collision[],
     scrapes: Scrape[]
   ): void {
-    const touch = this.touch(taxi, other);
-    if (!touch) return;
     const motion = this.vehicle.preImpactMotion;
     const blow = measureBlow(motion, car && this.motionOf(car), touch);
     if (blow.sliding > SCRAPE_PACE) {
@@ -147,7 +158,7 @@ export class Crashes {
     if (car) car.struck = true;
     const nudge = car?.isCyclist ? CYCLIST_CLOSING : BULLDOZER_CLOSING;
     const hard = blow.joltA >= BALANCE.crashMinJolt || (car && (bulldozer || car.isCyclist) && blow.closing >= nudge);
-    if (!hard || !this.isNew(car ? `taxi ${car.id}` : 'taxi wall')) return;
+    if (!hard || !this.isNew(pair)) return;
     const { nx, nz } = touch;
     let show = 0;
     if (car) {
@@ -159,12 +170,7 @@ export class Crashes {
     collisions.push({ ...blow, ...touch, by: null, car, vx: motion.vx, vz: motion.vz, show, pileUp: 0 });
   }
 
-  private wreckTouches(one: TrafficCar, a: number, b: number, other: TrafficCar | null, collisions: Collision[]): void {
-    // A wreck that leans on another one does so for seconds
-    const pair = other ? `${Math.min(one.id, other.id)} ${Math.max(one.id, other.id)}` : `${one.id} wall`;
-    if (this.lastBlow.has(pair)) return;
-    let touch = this.touch(a, b);
-    if (!touch) return;
+  private wreckTouches(pair: string, one: TrafficCar, touch: Touch, other: TrafficCar | null, collisions: Collision[]): void {
     let by = one;
     let car = other;
     // Whoever was hit first passes it on

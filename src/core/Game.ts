@@ -121,7 +121,7 @@ const CRASHES_SHOWN_WITHIN = 110;
 /** Metres that the hardest crash dents a car in, and the taxi */
 const CAR_DENT = 0.5;
 const TAXI_DENT = 0.2;
-/** What it takes to hold the picture for a moment: m/s that the taxi loses at once, or how high the other one flies */
+/** What it takes to hold the picture for a moment: m/s that the taxi loses at once, or how hard the other car is hit */
 const SLOW_MOTION_JOLT = 11;
 const SLOW_MOTION_SHOW = 0.75;
 /** A Party Bus picks up everyone within this many metres */
@@ -1390,11 +1390,7 @@ export class Game {
     this.peds.beforeStep(this.vehicle, dt);
     const contacts: CollisionContactEvent[] = [];
     this.physics.step(dt, (ev) => contacts.push(ev));
-    const hitTraffic = contacts.some(
-      ({ tagA, tagB }) =>
-        (tagA?.kind === 'player' && tagB?.kind === 'traffic') || (tagA?.kind === 'traffic' && tagB?.kind === 'player')
-    );
-    this.vehicle.clampPostStepVelocity(hitTraffic);
+    this.vehicle.clampPostStepVelocity(contacts);
     this.vehicle.syncFromBody();
 
     // 5. Process contacts (breakable props, traffic hits, wall hits)

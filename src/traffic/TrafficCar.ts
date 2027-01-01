@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CG, makeCollisionGroups } from '../physics/collisionGroups';
-import { BOUNCE, Motion, carHull, ramp, yawInertia } from '../physics/crash';
+import { BODY_FRICTION, BOUNCE, Motion, carHull, ramp, yawInertia } from '../physics/crash';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
 import { Dents } from '../vehicle/Dents';
 import { ROAD_SURFACE_LIFT, VehicleModelName, getVehicleModel } from '../vehicle/VehicleModels';
@@ -342,21 +342,10 @@ const FLIGHT_TIME = 1.6;
 /** Height of a flattened car compared to before. */
 const CRUSHED_HEIGHT = 0.24;
 const CRUSHED_DESPAWN_TIME = 6;
-
-/**
- * Cars weigh this share of what they really do. The taxi keeps more of its speed that way when it runs into one,
- * and what it hits flies further.
- */
-const LIGHTNESS = 0.62;
-/** Jolts (m/s) at which a car that was hit begins to lift off, and at which it flies as high as it gets */
-const LIFT_OFF = [8, 20] as const;
-/** What the hardest hit gives a car of ordinary weight on top: m/s upwards, and rad/s of tumbling */
-const LIFT = 4.6;
-const TUMBLE = 5;
-const SHOVE = 2.5;
-const MAX_TUMBLE = 6.5;
-/** No tumbling car is this light or this heavy to the show, compared to one of 1400 kg */
-const SHOW_WEIGHT = [0.12, 1.15] as const;
+/** Extra deceleration (m/s^2) across the tyres of a sliding car, beyond chassis friction. */
+const TYRE_SCRUB = 4;
+/** A hard corner hit can spin a car around, but keep it under one revolution per second. */
+const MAX_SKID_SPIN = 5.5;
 
 /** Shared by everyone who was hit by the taxi or by someone it hit. */
 export interface PileUp {
@@ -458,9 +447,9 @@ export class TrafficCar {
     this.body = physics.world.createRigidBody(bodyDesc);
     const hull = carHull(this.spec.w * 0.5, this.spec.h * 0.5, this.spec.l * 0.5, this.spec.w * 0.16);
     const colDesc = RAPIER.ColliderDesc.convexHull(hull)!
-      .setMass(this.mass)
-      .setFriction(0.5)
-      .setRestitution(BOUNCE * 0.2)
+      .setMass(this.spec.mass)
+      .setFriction(BODY_FRICTION)
+      .setRestitution(BOUNCE)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
     this.collider = physics.world.createCollider(colDesc, this.body);
@@ -663,17 +652,17 @@ export class TrafficCar {
    */
   wakeDynamicForCollision(): void {
     if (!this.active || this.knocked) return;
-    this.comeLoose();
+    this.comeLoose(this.isCyclist ? 0.35 : 0.15);
     this.body.setLinvel({ x: this.dirX * this.speed, y: 0, z: this.dirZ * this.speed }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
-  private comeLoose(): void {
+  private comeLoose(linearDamping = 0.35): void {
     this.knocked = true;
     this.knockedTimer = 0;
     this.frozenFor = 0;
     this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-    this.body.setLinearDamping(0.35);
+    this.body.setLinearDamping(linearDamping);
     this.body.setAngularDamping(0.45);
   }
 
@@ -688,69 +677,56 @@ export class TrafficCar {
     this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
   }
 
-  /** What the physics has it weigh, in kg. */
-  get mass(): number {
-    return this.spec.mass * LIGHTNESS;
-  }
-
   /** How it moves right now. Right before a physics step that is how it goes into a collision. */
   get motion(): Motion {
-    const { mass, spec } = this;
+    const { spec } = this;
+    const { mass } = spec;
     const v = this.knocked && !this.crushed ? this.body.linvel() : { x: this.dirX * this.speed, z: this.dirZ * this.speed };
     const spin = this.knocked && !this.crushed ? this.body.angvel().y : 0;
     return { x: this.x, z: this.z, vx: v.x, vz: v.z, spin, mass, inertia: yawInertia(mass, spec.w, spec.l) };
   }
 
-  /**
-   * Something has hit the car and the physics has already dealt with it. On top of that a hard blow lifts it off the
-   * road and sends it tumbling away from whatever hit it: always the same way for the same blow.
-   * @param jolt by how many m/s the blow changed its speed
-   * @param dirX which way it was pushed
-   * @param shove m/s on top
-   * @returns how much of a show it is, from 0 to 1
-   */
+  /** Rapier has already transferred momentum at the contact point. Only the Bulldozer adds a shove. */
   takeBlow(jolt: number, dirX: number, dirZ: number, shove = 0): number {
     if (!this.active || this.crushed) return 0;
     if (!this.knocked) this.wakeDynamicForCollision();
     this.struck = true;
     this.turn = null;
-    const v = this.body.linvel();
-    const show = this.isCyclist
-      ? 0
-      : ramp(jolt, ...LIFT_OFF) * THREE.MathUtils.clamp(1400 / this.spec.mass, ...SHOW_WEIGHT);
-    if (show + shove === 0) return 0;
-    // Away from under the bumper, or the taxi holds it down
-    shove += SHOVE * show;
-    const rise = Math.max(v.y, 0) + LIFT * show;
-    this.body.setLinvel({ x: v.x + dirX * shove, y: rise, z: v.z + dirZ * shove }, true);
-
-    // Hit from the side a car rolls over easily, but hardly ever head over heels
-    const across = Math.abs(dirZ * this.dirX - dirX * this.dirZ);
-    const tumble = TUMBLE * show * (0.3 + 0.7 * across);
-    const w = this.body.angvel();
-    const spin = new THREE.Vector3(w.x + dirZ * tumble, w.y * (1 + 0.4 * show), w.z - dirX * tumble);
-    spin.clampLength(0, MAX_TUMBLE);
-    // No faster than it gains height, or one end digs into the road and the taxi hits the car again
-    const sinking = this.fastestSinking(spin);
-    if (sinking > rise) {
-      spin.x *= rise / sinking;
-      spin.z *= rise / sinking;
+    if (shove > 0) {
+      const impulse = this.spec.mass * shove;
+      this.body.applyImpulse({ x: dirX * impulse, y: 0, z: dirZ * impulse }, true);
     }
-    this.body.setAngvel(spin, true);
-    return Math.min(1, show);
+    return this.isCyclist ? 0 : ramp(jolt, 9, 21);
   }
 
-  /** How fast the corner that goes down the fastest does so if the car turns like this, in m/s. */
-  private fastestSinking(spin: THREE.Vector3): number {
-    const turn = _tmpQuat.copy(this.body.rotation() as THREE.Quaternion);
-    let fastest = 0;
-    for (const x of [-0.5, 0.5]) {
-      for (const z of [-0.5, 0.5]) {
-        _dentAt.set(x * this.spec.w, -0.5 * this.spec.h, z * this.spec.l).applyQuaternion(turn);
-        fastest = Math.max(fastest, spin.x * _dentAt.z - spin.z * _dentAt.x);
-      }
+  /** A struck car rolls more freely along its wheels than across them. Opposing
+   * slip at the two axles also brings a spin to a gradual stop. */
+  rollOnRoad(dt: number): void {
+    if (!this.knocked || !this.struck || this.isCyclist || this.launched || !this.upright || this.body.isSleeping()) return;
+    const v = this.body.linvel();
+    const w = this.body.angvel();
+    const spin = THREE.MathUtils.clamp(w.y, -MAX_SKID_SPIN, MAX_SKID_SPIN);
+    if (spin !== w.y) this.body.setAngvel({ x: w.x, y: spin, z: w.z }, true);
+
+    const across = v.z * this.dirX - v.x * this.dirZ;
+    const { mass, l } = this.spec;
+    const limit = TYRE_SCRUB * dt;
+    // Use Rapier's centre of mass even on the first frame after switching from kinematic motion.
+    const p = this.body.worldCom();
+    for (const axle of [-0.3 * l, 0.3 * l]) {
+      const slip = across - spin * axle;
+      const impulse = -0.5 * mass * THREE.MathUtils.clamp(slip, -limit, limit);
+      this.body.applyImpulseAtPoint(
+        { x: -this.dirZ * impulse, y: 0, z: this.dirX * impulse },
+        { x: p.x + this.dirX * axle, y: p.y, z: p.z + this.dirZ * axle },
+        false
+      );
     }
-    return fastest;
+    if (this.wheels) {
+      const along = v.x * this.dirX + v.z * this.dirZ;
+      this.wheelSpin = (this.wheelSpin + (along / this.wheels.radius) * dt) % (2 * Math.PI);
+      this.poseWheels();
+    }
   }
 
   /** Turns the car into a wreck that slides along the road with this velocity. */

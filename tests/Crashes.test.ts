@@ -28,6 +28,8 @@ interface Placed {
 
 interface Circumstances {
   wall?: number;
+  meshWall?: boolean;
+  postX?: number;
   bulldozer?: boolean;
   seconds?: number;
   /** Looks at the cars at the end, while the physics is still there */
@@ -35,13 +37,22 @@ interface Circumstances {
 }
 
 /** The taxi on an endless flat square, rolling towards some cars, or towards a wall 20 m away turned by `wall`. */
-function drive(speed: number, placed: Placed[], { wall, bulldozer = false, seconds = 2, after }: Circumstances = {}) {
+function drive(speed: number, placed: Placed[], options: Circumstances = {}) {
+  const { wall, meshWall, postX, bulldozer = false, seconds = 2, after } = options;
   const map = createMapDefinition();
   map.heightMap = new HeightMap(6000, 12, () => 0);
   const physics = new PhysicsWorld();
   const corners = new Float32Array([-300, 0, -300, 300, 0, -300, 300, 0, 300, -300, 0, 300]);
   physics.createStaticTrimesh(corners, new Uint32Array([0, 2, 1, 0, 3, 2]), { kind: 'ground' }, CG.GROUND);
-  if (wall !== undefined) physics.createStaticBox(0, 2, -20, 40, 2, 0.3, { kind: 'building' }, CG.STATIC_WORLD, wall);
+  if (postX !== undefined) physics.createStaticBox(postX, 2, -20, 0.09, 2, 0.09, { kind: 'building' });
+  if (wall !== undefined && meshWall) {
+    const x = 40 * Math.cos(wall);
+    const z = 40 * Math.sin(wall);
+    const face = new Float32Array([-x, 0, z - 20, x, 0, -z - 20, x, 4, -z - 20, -x, 4, z - 20]);
+    physics.createStaticTrimesh(face, new Uint32Array([0, 1, 2, 0, 2, 3]), { kind: 'building' }, CG.STATIC_WORLD);
+  } else if (wall !== undefined) {
+    physics.createStaticBox(0, 2, -20, 40, 2, 0.3, { kind: 'building' }, CG.STATIC_WORLD, wall);
+  }
   const traffic = new TrafficManager(map, physics, new TrafficLights(map));
   const taxi = new ArcadeVehicle(physics, new VehicleStats(new StatSystem()), map.heightMap, new THREE.Vector3(0, 0.66, 0), 0);
   const crashes = new Crashes(physics, taxi, traffic);
@@ -58,6 +69,7 @@ function drive(speed: number, placed: Placed[], { wall, bulldozer = false, secon
   const highest = cars.map(() => 0);
   let scrapes = 0;
   let spin = 0;
+  let peakHeight = 0;
   for (let i = 0; i < 60 * seconds; i++) {
     for (const car of cars) {
       if (car.knocked) car.updateWreck(DT);
@@ -67,17 +79,17 @@ function drive(speed: number, placed: Placed[], { wall, bulldozer = false, secon
     crashes.beforeStep(DT);
     const contacts: CollisionContactEvent[] = [];
     physics.step(DT, (contact) => contacts.push(contact));
-    const kinds = contacts.map(({ tagA, tagB }) => `${tagA?.kind} ${tagB?.kind}`);
-    taxi.clampPostStepVelocity(kinds.includes('player traffic') || kinds.includes('traffic player'));
+    taxi.clampPostStepVelocity(contacts);
     taxi.syncFromBody();
     const report = crashes.afterStep(contacts, bulldozer);
     collisions.push(...report.collisions);
     scrapes += report.scrapes.length;
+    peakHeight = Math.max(peakHeight, taxi.currPosition.y);
     const turn = taxi.body.angvel().y;
     if (Math.abs(turn) > Math.abs(spin)) spin = turn;
     cars.forEach((car, k) => (highest[k] = Math.max(highest[k], car.y - car.spec.h / 2)));
   }
-  const result = { collisions, scrapes, spin, highest, cars, pace: Math.hypot(taxi.velocity.x, taxi.velocity.z), taxi };
+  const result = { collisions, scrapes, spin, highest, peakHeight, cars, pace: Math.hypot(taxi.velocity.x, taxi.velocity.z), taxi };
   after?.(cars);
   physics.dispose();
   return result;
@@ -105,18 +117,58 @@ describe('Crashes', () => {
     expect(collisions.filter((hit) => !hit.by)).toHaveLength(1);
   });
 
-  it('throw a parked car into the air if they are hard, and only then', () => {
-    const hard = drive(30, [{ ahead: 14 }]);
-    expect(hard.highest[0]).toBeGreaterThan(0.8);
-    expect(hard.highest[0]).toBeLessThan(4);
-    expect(hard.collisions[0].show).toBeGreaterThan(0.5);
-    // The taxi goes on, but feels it
-    expect(hard.pace).toBeGreaterThan(8);
-    expect(hard.pace).toBeLessThan(22);
+  it('transfer momentum to a parked sedan without launching it or adding a second shove', () => {
+    const hard = drive(30, [{ ahead: 14 }], { seconds: 0.5 });
+    const hit = hard.collisions[0];
+    expect(hit.show).toBeGreaterThan(0.5);
+    expect(hard.highest[0]).toBeLessThan(0.2);
+    expect(hard.cars[0].z).toBeLessThan(-15);
+    // Similar masses leave the impact travelling at roughly half the incoming speed.
+    expect(hard.pace).toBeGreaterThan(11);
+    expect(hard.pace).toBeLessThan(16);
+    expect(hit.joltA / hit.joltB).toBeCloseTo(1150 / 1200, 2);
 
     const gentle = drive(8, [{ ahead: 8 }]);
     expect(gentle.collisions[0].show).toBe(0);
     expect(gentle.highest[0]).toBeLessThan(0.3);
+  });
+
+  it('bring two similarly heavy cars to a near stop in an equal-speed head-on crash', () => {
+    const { pace, highest, collisions } = drive(22, [{ ahead: 17, yaw: Math.PI, speed: 22 }], { seconds: 0.8 });
+    expect(collisions[0].closing).toBeGreaterThan(40);
+    expect(pace).toBeLessThan(3);
+    expect(highest[0]).toBeLessThan(0.3);
+  });
+
+  it('spin the struck car in opposite directions when its front and rear quarters are hit', () => {
+    const turn = (right: number) => {
+      const { cars } = drive(30, [{ right, ahead: 14, yaw: Math.PI / 2 }], { seconds: 0.65 });
+      return cars[0].dirZ;
+    };
+    expect(turn(1.9)).toBeLessThan(-0.5);
+    expect(turn(-1.9)).toBeGreaterThan(0.5);
+  });
+
+  it('scrub off sideways slip and spin while the wheels keep rolling forward', () => {
+    drive(0, [{ ahead: 12 }], {
+      seconds: 0.1,
+      after: ([car]) => {
+        car.knock(3, -10);
+        car.body.setAngvel({ x: 0, y: 1, z: 0 }, true);
+        for (let i = 0; i < 90; i++) car.rollOnRoad(DT);
+        expect(Math.abs(car.motion.vx)).toBeLessThan(0.1);
+        expect(Math.abs(car.motion.spin)).toBeLessThan(0.1);
+        expect(car.motion.vz).toBeCloseTo(-10, 2);
+      },
+    });
+  });
+
+  it('remember the impact direction when a fast bumper has already slid past a corner', () => {
+    const { collisions, pace } = drive(55, [{ ahead: 14, right: 1.75 }], { seconds: 0.5 });
+    expect(collisions).toHaveLength(1);
+    expect(collisions[0].nx).toBeGreaterThan(0.6);
+    expect(collisions[0].nz).toBeLessThan(-0.4);
+    expect(pace).toBeGreaterThan(35);
   });
 
   it('hurt more with a bus than with a parked car', () => {
@@ -167,6 +219,28 @@ describe('Crashes', () => {
     expect(headOn.collisions[0].car).toBeNull();
     expect(headOn.collisions[0].joltA).toBeGreaterThan(20);
     expect(headOn.taxi.currPosition.z).toBeGreaterThan(-20);
+  });
+
+  it.each([false, true])('slide along a diagonal wall in a single impact (mesh wall %s)', (meshWall) => {
+    const { collisions, scrapes, taxi } = drive(55, [], { wall: Math.PI / 4, meshWall, seconds: 1.35 });
+    expect(collisions).toHaveLength(1);
+    expect(scrapes).toBeGreaterThan(0);
+    expect(taxi.velocity.x).toBeGreaterThan(14);
+    expect(Math.abs(taxi.velocity.x + taxi.velocity.z)).toBeLessThan(1);
+  });
+
+  it('stop at a wall at highway speed without bouncing up or backwards', () => {
+    const { peakHeight, pace, taxi } = drive(55, [], { wall: 0, seconds: 1 });
+    expect(peakHeight).toBeLessThan(0.9);
+    expect(pace).toBeLessThan(2);
+    expect(taxi.currPosition.z).toBeGreaterThan(-18);
+  });
+
+  it('dent the bumper at the post and turn around the contact point', () => {
+    const { collisions, spin } = drive(30, [], { postX: 0.5 });
+    expect(collisions[0].x).toBeCloseTo(0.5, 1);
+    expect(collisions[0].y).toBeLessThan(1.5);
+    expect(spin).toBeLessThan(-1);
   });
 
   it('with a cyclist always count', () => {

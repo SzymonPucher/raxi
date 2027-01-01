@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CG, makeCollisionGroups } from './collisionGroups';
-import { Touch } from './crash';
+import { BODY_FRICTION, Touch } from './crash';
 
 export type ColliderTag =
   | { kind: 'player' }
@@ -16,6 +16,8 @@ export interface CollisionContactEvent {
   colliderB: number;
   tagA?: ColliderTag;
   tagB?: ColliderTag;
+  /** Normal from collider A to B at the strongest contact during the step. */
+  direction: RAPIER.Vector;
   totalForceMagnitude: number;
 }
 
@@ -234,6 +236,7 @@ export class PhysicsWorld {
           colliderB: h2,
           tagA: this.colliderTags.get(h1),
           tagB: this.colliderTags.get(h2),
+          direction: ev.maxForceDirection(),
           totalForceMagnitude: ev.totalForceMagnitude(),
         });
       });
@@ -243,15 +246,20 @@ export class PhysicsWorld {
     this.eventQueue.drainCollisionEvents(() => {});
   }
 
-  /** Where two colliders touch since the last step, or null if they only stand on each other. */
-  touchBetween(a: RAPIER.Collider, b: RAPIER.Collider): Touch | null {
-    const best = { depth: Infinity, x: 0, y: 0, z: 0, nx: 0, nz: 0 };
-    this.world.contactPair(a, b, (manifold, flipped) => {
+  /** Locate the hit after the step, keeping the normal from the instant of impact.
+   * By now a bumper can already have slid round the corner onto a different face. */
+  touchBetween({ colliderA, colliderB, direction }: CollisionContactEvent): Touch | null {
+    const flat = Math.hypot(direction.x, direction.z);
+    if (flat < 0.5) return null;
+    const nx = direction.x / flat;
+    const nz = direction.z / flat;
+    const a = this.world.getCollider(colliderA);
+    const b = this.world.getCollider(colliderB);
+    if (!a || !b) return null;
+    const best = { depth: Infinity, x: 0, y: 0, z: 0, nx, nz };
+    this.world.contactPair(a, b, (manifold) => {
       const count = manifold.numSolverContacts();
-      if (count === 0) return;
-      const n = manifold.normal();
-      const flat = Math.hypot(n.x, n.z);
-      if (flat < 0.5) return;
+      if (count === 0 || Math.abs(manifold.normal().y) > 0.86) return;
       const at = { x: 0, y: 0, z: 0 };
       let depth = Infinity;
       for (let i = 0; i < count; i++) {
@@ -261,25 +269,13 @@ export class PhysicsWorld {
         at.z += p.z / count;
         depth = Math.min(depth, manifold.solverContactDist(i));
       }
-      if (depth >= best.depth) return;
-      const side = (flipped ? -1 : 1) / flat;
-      Object.assign(best, at, { depth, nx: n.x * side, nz: n.z * side });
+      if (depth < best.depth) Object.assign(best, at, { depth });
     });
-    return best.depth === Infinity ? this.touchFromShapes(a, b) : best;
-  }
+    if (best.depth < Infinity) return best;
 
-  /**
-   * The same from the shapes alone. In the very step in which two collide Rapier already stops them, but it only
-   * lists the points where they touch from the next one on.
-   */
-  private touchFromShapes(a: RAPIER.Collider, b: RAPIER.Collider): Touch | null {
+    // Predictive contacts can stop a car one step before solver points are available.
     const contact = a.contactCollider(b, JUST_HIT);
     if (!contact) return null;
-    const n = contact.normal1;
-    const flat = Math.hypot(n.x, n.z);
-    if (flat < 0.5) return null;
-    const nx = n.x / flat;
-    const nz = n.z / flat;
     const { point1: p, point2: q } = contact;
     const at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2, nx, nz };
     // That is any one point of the sides that touch: move it to the middle of what they share
@@ -287,28 +283,36 @@ export class PhysicsWorld {
     if (spans.length === 0) return at;
     const from = Math.max(...spans.map((s) => s.from));
     const to = Math.min(...spans.map((s) => s.to));
+    if (from > to) return at;
     const shift = (from + to) / 2 - (at.z * nx - at.x * nz);
     at.x -= nz * shift;
     at.z += nx * shift;
-    at.y = spans.reduce((sum, s) => sum + s.y / spans.length, 0);
+    // The centre of a tall wall can be many metres above the car.
+    const heights = spans.map((s) => s.y).filter((y) => y !== null);
+    if (heights.length) at.y = heights.reduce((sum, y) => sum + y, 0) / heights.length;
     return at;
   }
 
   /**
-   * How far the side of a car that faces along (nx, nz), or against it with `way` -1, reaches across that direction.
-   * Null for anything but cars.
+   * Project the facing edge onto the contact tangent. Include static boxes so a
+   * narrow post only dents the part of the bumper that overlaps it.
    */
   private sideTowards(
     collider: RAPIER.Collider,
     nx: number,
     nz: number,
     way: 1 | -1
-  ): { from: number; to: number; y: number } | null {
+  ): { from: number; to: number; y: number | null } | null {
     const { shape } = collider;
-    if (!(shape instanceof RAPIER.ConvexPolyhedron)) return null;
     const { x, y, z } = collider.translation();
     const r = collider.rotation();
-    const points = shape.vertices;
+    let points: Float32Array | number[];
+    if (shape instanceof RAPIER.ConvexPolyhedron) {
+      points = shape.vertices;
+    } else if (shape instanceof RAPIER.Cuboid) {
+      const { x: w, z: l } = shape.halfExtents;
+      points = [-w, 0, -l, w, 0, -l, w, 0, l, -w, 0, l];
+    } else return null;
     const side: Array<{ out: number; across: number }> = [];
     for (let i = 0; i < points.length; i += 3) {
       const [px, py, pz] = [points[i], points[i + 1], points[i + 2]];
@@ -322,7 +326,7 @@ export class PhysicsWorld {
     }
     const furthest = Math.max(...side.map((p) => p.out));
     const touching = side.filter((p) => p.out > furthest - SAME_SIDE).map((p) => p.across);
-    return { from: Math.min(...touching), to: Math.max(...touching), y };
+    return { from: Math.min(...touching), to: Math.max(...touching), y: shape instanceof RAPIER.Cuboid ? null : y };
   }
 
   castRay(
@@ -369,7 +373,7 @@ export class PhysicsWorld {
     const colDesc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
       .setTranslation(x, y, z)
       .setCollisionGroups(makeCollisionGroups(group, SOLID_FOR))
-      .setFriction(0.5)
+      .setFriction(tag.kind === 'building' ? BODY_FRICTION : 0.5)
       .setRestitution(0.0);
     if (rotY !== 0) {
       colDesc.setRotation({ x: 0, y: Math.sin(rotY * 0.5), z: 0, w: Math.cos(rotY * 0.5) });
@@ -390,11 +394,11 @@ export class PhysicsWorld {
     tag: ColliderTag,
     group: number = CG.GROUND
   ): RAPIER.Collider {
-    // What slides over the ground must not catch on the edges between its triangles: a wreck would stop dead
-    const smooth = group === CG.GROUND ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined;
+    // Ignore internal triangle seams on roads and along flat building facades.
+    const smooth = group === CG.GROUND || tag.kind === 'building' ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined;
     const colDesc = RAPIER.ColliderDesc.trimesh(vertices, indices, smooth)
       .setCollisionGroups(makeCollisionGroups(group, SOLID_FOR))
-      .setFriction(0.75)
+      .setFriction(tag.kind === 'building' ? BODY_FRICTION : 0.75)
       .setRestitution(0.0);
     const col = this.world.createCollider(colDesc);
     this.registerTag(col, tag);

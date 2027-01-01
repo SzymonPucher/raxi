@@ -227,7 +227,7 @@ Arcade assists (all tunable):
 - **Drift assist:** while drifting, add a small yaw stabilization so drifts are controllable and long (Crazy Taxi / GTA feel). Throttle during a drift keeps it going.
 - **Collision response:** Rapier alone decides how everyone bounces off. `Crashes` measures each blow (how many m/s it changes the speed of either side) and that number drives everything else:
   - below 1.5 m/s it is a scratch: sparks and noise. Only a full second of scraping costs as much as the gentlest crash; the hardest that counts is 12 m/s.
-  - a car jolted by more than 8 m/s lifts off and tumbles away from the blow, and takes the cars in its way with it. Up to three of them pay as wrecks ("PILE-UP").
+  - traffic uses each vehicle's listed mass. A straight hit pushes a car down the road, a hit near either end spins it, and tyres resist sideways skids. A sliding wreck can take other cars with it. Up to three of them pay as wrecks ("PILE-UP").
   - bodywork dents where it was hit (the taxi's goes out again with repairs), glass and panels fly, and the hardest hits cost a wheel and hold the picture for a third of a second. Turning off Camera Shake turns that and the kick of the camera off.
   - cars that the taxi only passes closely keep driving, which makes them near misses.
 
@@ -252,7 +252,7 @@ These stats go through `StatSystem`, so powers can modify them. Boosts are share
 - Handbrake at 80 km/h + steer produces a controllable drift lasting 2 s or more, with recovery by counter-steering or releasing.
 - Car doesn't flip on curbs or in normal cornering. It only flips in big crashes or bad landings.
 - From any normal speed, a 180° handbrake turn is possible.
-- Hitting a traffic car at 100 km/h is dramatic (the traffic car goes flying) but the player keeps control.
+- At 100 km/h a straight rear-end hit pushes a sedan forward and slows the taxi sharply. A glancing hit against a car or wall leaves the driver enough speed to steer away.
 
 ### 5.4 Visual feedback
 Body roll and pitch on the visual mesh (exaggerated, not physical), wheel spin and steer, brake lights, tire smoke while slipping, skid marks (pooled decal ribbons), sparks on wall scrapes, FOV kick and speed lines while boosting.

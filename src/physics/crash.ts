@@ -31,8 +31,10 @@ export interface Blow {
   joltB: number;
 }
 
-/** Cars crumple and hardly spring back. The physics engine gets the same number. */
-export const BOUNCE = 0.1;
+/** Rapier averages the two surfaces. A wall has zero restitution. */
+export const BOUNCE = 0.08;
+/** Body panels can slide past one another and along masonry without locking together. */
+export const BODY_FRICTION = 0.12;
 
 /** Resistance of a box against turning around the vertical axis. */
 export const yawInertia = (mass: number, width: number, length: number) =>
@@ -59,7 +61,8 @@ export function measureBlow(a: Motion, b: Motion | null, { x, z, nx, nz }: Touch
     give += 1 / b.mass + (armB * armB) / b.inertia;
   }
   const closing = Math.max(0, vx * nx + vz * nz);
-  const impulse = ((1 + BOUNCE) * closing) / give;
+  const rebound = b ? BOUNCE : BOUNCE / 2;
+  const impulse = ((1 + rebound) * closing) / give;
   return {
     closing,
     sliding: Math.abs(vx * nz - vz * nx),
