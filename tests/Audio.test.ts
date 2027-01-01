@@ -3,6 +3,7 @@ import { AudioManager, PIG_GRUNT_URL } from '../src/audio/AudioManager';
 import { EngineLoops } from '../src/audio/EngineLoops';
 import engineLoops from '../src/audio/engineLoops.json';
 import { ENGINE_RECORDING_URL, EngineSound } from '../src/audio/EngineSound';
+import { ImpactSounds } from '../src/audio/ImpactSounds';
 
 interface ParamCall {
   method: 'setValueAtTime' | 'linearRampToValueAtTime' | 'exponentialRampToValueAtTime' | 'setTargetAtTime';
@@ -103,12 +104,14 @@ class FakeBufferSourceNode extends FakeNode {
   public playbackRate = new FakeAudioParam(1);
   public startedAt: number | null = null;
   public startedFrom = 0;
+  public duration?: number;
   public stoppedAt: number | null = null;
   public onended: (() => void) | null = null;
 
-  start(when = 0, offset = 0): void {
+  start(when = 0, offset = 0, duration?: number): void {
     this.startedAt = when;
     this.startedFrom = offset;
+    this.duration = duration;
   }
 
   stop(when = 0): void {
@@ -178,6 +181,58 @@ function createFakeAudioContext() {
     bufferSources,
   };
 }
+
+describe('Vehicle impacts', () => {
+  it('plays one take per hit, with heavier sounds for larger changes in speed', async () => {
+    const fake = createFakeAudioContext();
+    const clips = fake.ctx.createBuffer(1, 6 * 24000, 24000);
+    fake.ctx.decodeAudioData = vi.fn(async () => clips);
+    const fetchClips = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) }));
+    vi.stubGlobal('fetch', fetchClips);
+    try {
+      const sounds = new ImpactSounds();
+      sounds.start(fake.ctx, fake.destination);
+      sounds.start(fake.ctx, fake.destination);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(fetchClips).toHaveBeenCalledTimes(1);
+      expect(fetchClips).toHaveBeenCalledWith(expect.stringContaining('collisions.wav'));
+      for (const jolt of [2, 7, 16]) {
+        sounds.crash(jolt);
+        sounds.crash(jolt);
+        fake.rawCtx.currentTime += 0.5;
+      }
+      expect(fake.bufferSources).toHaveLength(3);
+      fake.bufferSources.forEach((source, i) => {
+        expect(source.buffer).toBe(clips);
+        expect([2 * i, 2 * i + 1]).toContain(source.startedFrom);
+        expect(source.duration).toBe(1);
+      });
+      const volume = () => fake.gains.at(-1)!.gain.value;
+      const close = volume();
+      sounds.crash(16, 14);
+      expect(volume()).toBeCloseTo(close / 2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('still gives a short, dull impact if the recording is unavailable', async () => {
+    const fake = createFakeAudioContext();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    try {
+      const sounds = new ImpactSounds();
+      sounds.start(fake.ctx, fake.destination);
+      await Promise.resolve();
+      sounds.crash(16);
+      expect(fake.bufferSources).toHaveLength(2);
+      for (const { buffer } of fake.bufferSources) {
+        expect(buffer!.length / buffer!.sampleRate).toBeLessThanOrEqual(0.5);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('EngineSound', () => {
   it('safely no-ops when update is called before start or with null AudioContext', () => {

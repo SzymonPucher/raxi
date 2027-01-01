@@ -16,6 +16,7 @@
 - **Tauri v2** — MIT / Apache-2.0 License (Windows `.exe` desktop wrapper configuration)
 
 ## Audio & Fonts
-- Sound effects and the engine sound are generated procedurally via the Web Audio API (no third-party copyrighted audio files).
+- Web Audio plays procedural effects and local audio clips.
+- The six vehicle impacts in `audio/collisions.wav` were generated with OpenAI Sound, then edited and mixed for RAXI.
 - The taxi's engine and starter motor are simulated by the scripts in `audio/engine/`. No recordings of real cars are used.
 - UI uses local system geometric/arcade font stacks (no external network requests required).

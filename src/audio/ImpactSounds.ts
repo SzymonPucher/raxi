@@ -1,3 +1,4 @@
+import collisionsUrl from '../../audio/collisions.wav';
 import type { Blow } from '../traffic/Casualties';
 import { BODY_SOUNDS, SOUND_RATE, BodySound, bodySound, variantsOf } from './bodySounds';
 
@@ -10,8 +11,9 @@ const SILENT_PACE = 0.8;
 export class ImpactSounds {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
+  private collisions: AudioBuffer | null = null;
   private readonly buffers = new Map<BodySound, AudioBuffer[]>();
-  private readonly last = new Map<BodySound, { at: number; gain: number }>();
+  private readonly last = new Map<BodySound | 'crash', { at: number; gain: number }>();
   private readonly loops = new Map<BodySound, { source: AudioBufferSourceNode; gain: GainNode }>();
 
   start(ctx: AudioContext, destination: AudioNode): void {
@@ -19,6 +21,16 @@ export class ImpactSounds {
     this.ctx = ctx;
     this.out = ctx.createGain();
     this.out.connect(destination);
+    void this.loadCollisions(ctx);
+  }
+
+  private async loadCollisions(ctx: AudioContext): Promise<void> {
+    try {
+      const response = await fetch(collisionsUrl);
+      if (response.ok) this.collisions = await ctx.decodeAudioData(await response.arrayBuffer());
+    } catch {
+      // The generated panel and thud sounds also work offline if the clip fails to load.
+    }
   }
 
   /** Makes the sounds, which takes a moment. Later calls are free. */
@@ -71,22 +83,32 @@ export class ImpactSounds {
   crash(jolt: number, distance = 0, side = 0): void {
     const near = 1 / (1 + distance / 14);
     const hard = Math.min(1, jolt / 16);
-    const play = (kind: BodySound, gain: number, pitch = 1, delay = 0) => this.play(kind, gain * near, pitch, delay, side);
-    play('panel', 0.22 + hard * 0.4, 0.95 - hard * 0.2);
-    if (jolt > 2.5) play('smash', 0.16 + hard * 0.74, 1.18 - hard * 0.34);
-    if (jolt > 5) play('glass', 0.06 + hard * 0.26, 1, 0.02);
+    const gain = (0.25 + 0.7 * hard) * near;
+    const pitch = 1.04 - 0.12 * hard;
+    if (!this.collisions) {
+      this.play('panel', gain * 0.48, pitch, 0, side);
+      this.play('thud', gain * 0.7, pitch, 0, side);
+      return;
+    }
+    // Two one-second takes each of a bumper tap, a dent and a full crumple.
+    const first = jolt < 4 ? 0 : jolt < 10 ? 2 : 4;
+    this.play('crash', gain, pitch, 0, side, first + Math.floor(Math.random() * 2));
   }
 
-  private play(kind: BodySound, gain: number, pitch: number, delay: number, side: number): void {
+  private play(kind: BodySound | 'crash', gain: number, pitch: number, delay: number, side: number, offset = 0): void {
     const { ctx, out } = this;
     if (!ctx || !out || gain < 0.01) return;
-    this.prepare();
     const last = this.last.get(kind);
     if (last && ctx.currentTime - last.at < APART && gain < last.gain * 1.6) return;
     this.last.set(kind, { at: ctx.currentTime, gain });
-    const variants = this.buffers.get(kind)!;
     const source = ctx.createBufferSource();
-    source.buffer = variants[Math.floor(Math.random() * variants.length)];
+    if (kind === 'crash') {
+      source.buffer = this.collisions;
+    } else {
+      this.prepare();
+      const variants = this.buffers.get(kind)!;
+      source.buffer = variants[Math.floor(Math.random() * variants.length)];
+    }
     source.playbackRate.value = pitch * (0.94 + Math.random() * 0.12);
     const volume = ctx.createGain();
     volume.gain.value = gain;
@@ -96,7 +118,8 @@ export class ImpactSounds {
       pan.pan.value = side * 0.7;
       volume.connect(pan).connect(out);
     } else volume.connect(out);
-    source.start(ctx.currentTime + delay);
+    if (kind === 'crash') source.start(ctx.currentTime + delay, offset, 1);
+    else source.start(ctx.currentTime + delay);
   }
 
   /** Call every step with how fast the loudest body slides over the road, in m/s; 0 = none does. */

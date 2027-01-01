@@ -3,19 +3,15 @@ import { Rng } from '../core/Rng';
 export const SOUND_RATE = 44100;
 
 /**
- * What a run-over is made of, each in a few variants so that no two sound the same:
+ * Procedural impacts and scrapes:
  * - panel: bonnet and bumper that were struck by something soft and heavy
  * - thud: a body on asphalt
  * - crunch: bones and plastic clips
  * - squelch: a tyre on something wet
  * - scrape: clothes over asphalt, as a loop
- *
- * And what two cars are made of:
- * - smash: bodywork that folds up, and what is loose in it
- * - glass: a windscreen or a lamp that rains on the road
  * - grind: metal along metal or a wall, as a loop
  */
-export type BodySound = 'panel' | 'thud' | 'crunch' | 'squelch' | 'scrape' | 'smash' | 'glass' | 'grind';
+export type BodySound = 'panel' | 'thud' | 'crunch' | 'squelch' | 'scrape' | 'grind';
 /** They go round and round; everything else fades out. */
 export const LOOPS: readonly BodySound[] = ['scrape', 'grind'];
 
@@ -172,42 +168,6 @@ function goRound(long: Sound, fade: number): Sound {
   return out;
 }
 
-function makeSmash(rng: Rng): Sound {
-  const seconds = 1.1;
-  const out = silence(seconds);
-  const blow = silence(seconds);
-  // The metal does not give way at once but fold by fold, each one weaker and later than the last
-  let at = 0;
-  for (let k = 0; k < 9; k++) {
-    rush(blow, rng, at, 0.0015, rng.range(0.008, 0.02), 50, rng.range(1800, 4200), 0.82 ** k);
-    at += rng.range(0.008, 0.03);
-  }
-  // What is loose goes on rattling
-  for (let k = 0; k < 7; k++) {
-    rush(blow, rng, rng.range(0.16, 0.5), 0.001, 0.005, 400, 3600, rng.range(0.06, 0.2));
-  }
-  for (let k = 0; k < 34; k++) {
-    const pitch = 62 * 62 ** ((k + rng.next()) / 34);
-    resonate(out, blow, pitch, rng.range(0.03, 0.075) * (62 / pitch) ** 0.2, rng.range(0.4, 1) / (1 + (pitch / 900) ** 0.9));
-  }
-  for (let i = 0; i < out.length; i++) out[i] = out[i] * 2.6 + blow[i] * 0.55;
-  ring(out, 0, rng.range(44, 54), 0.085, 1.3);
-  ring(out, 0.004, rng.range(70, 88), 0.05, 0.8);
-  return finish(out, 2.2);
-}
-
-function makeGlass(rng: Rng): Sound {
-  const out = silence(1);
-  rush(out, rng, 0, 0.0006, 0.018, 2600, 9000, 1.6);
-  for (let k = 0; k < 75; k++) {
-    // Most of it at once, and the last pieces bounce on the road
-    const at = 0.72 * rng.next() ** 2.4;
-    const pitch = 2300 * 4 ** rng.next();
-    ring(out, at, pitch, rng.range(0.003, 0.016), (0.1 + 0.5 * rng.next() ** 3) * (1 - at));
-  }
-  return finish(out, 1.2);
-}
-
 function makeGrind(rng: Rng): Sound {
   const seconds = 1.4;
   const fade = 0.2;
@@ -247,8 +207,6 @@ const MAKERS: Record<BodySound, { make: (rng: Rng) => Sound; variants: number }>
   crunch: { make: makeCrunch, variants: 3 },
   squelch: { make: makeSquelch, variants: 3 },
   scrape: { make: makeScrape, variants: 1 },
-  smash: { make: makeSmash, variants: 2 },
-  glass: { make: makeGlass, variants: 2 },
   grind: { make: makeGrind, variants: 1 },
 };
 export const BODY_SOUNDS = Object.keys(MAKERS) as BodySound[];
