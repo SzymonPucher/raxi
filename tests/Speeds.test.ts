@@ -68,12 +68,20 @@ describe('How fast the taxi is', () => {
     await PhysicsWorld.initRapier();
   });
 
-  it('takes 5 s to 100 km/h, 15 s to 200 km/h, and gets to 210 km/h', () => {
-    expect(secondsTo(100)).toBeCloseTo(5, 0);
-    expect(Math.abs(secondsTo(200) - 15)).toBeLessThan(0.6);
+  it('takes 1.5 s to 50 km/h, 4 s to 100 km/h, 14 s to 200 km/h, and gets to 210 km/h', () => {
+    expect(Math.abs(secondsTo(50) - 1.5)).toBeLessThan(0.1);
+    expect(Math.abs(secondsTo(100) - 4.2)).toBeLessThan(0.3);
+    expect(Math.abs(secondsTo(200) - 14.3)).toBeLessThan(0.6);
     const top = speedAfter(40, {});
     expect(top).toBeGreaterThan(207);
     expect(top).toBeLessThan(213);
+  });
+
+  it('pulls the harder the slower it is', () => {
+    const marks = [0, 10, 20, 30, 40, 50].map((kmh) => (kmh ? secondsTo(kmh) : 0));
+    const steps = marks.slice(1).map((t, i) => t - marks[i]);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1] - DT);
+    expect(steps.at(-1)!).toBeGreaterThan(steps[0] * 1.4);
   });
 
   it('gains about 30 km/h and a lot of acceleration with every Turbocharger', () => {

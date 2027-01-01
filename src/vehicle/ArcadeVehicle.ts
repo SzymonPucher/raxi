@@ -827,6 +827,9 @@ export class ArcadeVehicle {
     // Off-road only the engine is weaker: steering and grip stay as they are at this speed.
     const pull = this.offRoadPull();
     const engineForce = eff.engineForce * pull;
+    // The slower the car, the less friction holds it back. It grows with the square of the speed, like drag
+    const friction = Math.min(1, (this.forwardSpeed / cfg.easyStartSpeed) ** 2);
+    const easyStart = eff.easyStartForce * pull * (1 - friction);
     const reverseTopSpeed = eff.reverseTopSpeed * pull;
     const topSpeed = eff.topSpeed * pull;
     const massScale = eff.mass / cfg.mass;
@@ -1015,7 +1018,7 @@ export class ArcadeVehicle {
               if (exitBoostActive) {
                 driveExtra *= cfg.driftExitBoostMult;
               }
-              longForce += engineForce * throttle * drivenShare * curve * driveExtra;
+              longForce += (engineForce * curve * driveExtra + easyStart) * throttle * drivenShare;
             }
           }
           if (brake > 0.05 && this.forwardSpeed > 0.2) {

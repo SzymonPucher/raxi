@@ -43,6 +43,8 @@ export interface VehicleConfig {
   engineForce: number; // N, when pulling away
   engineFade: number; // share of the top speed's pull that is lost on the way there, before the power below
   engineFadePower: number; // the smaller, the longer the engine pulls evenly before it gives in
+  easyStartForce: number; // N on top of the engine at a standstill, where there is no friction yet
+  easyStartSpeed: number; // m/s at which friction has used all of that up
   reverseForce: number; // N, when pulling away backwards
   slideForce: number; // N, keeps the car going while it slides sideways in Drift Mode
   brakeForce: number; // N
@@ -114,10 +116,13 @@ export const YELLOW_CLASSIC_CONFIG: VehicleConfig = {
   topSpeed: 210 / 3.6,
   speedLimit: 600 / 3.6,
   reverseTopSpeed: 12,
-  // 0 to 100 km/h in 5 s and to 200 km/h in 15 s
+  // 50 to 100 km/h in under 3 s and to 200 km/h in another 10 s
   engineForce: 8400,
   engineFade: 0.85,
   engineFadePower: 0.1,
+  // 0 to 50 km/h in 1.5 s; without it that takes 2.2 s
+  easyStartForce: 6400,
+  easyStartSpeed: 50 / 3.6,
   reverseForce: 9600,
   slideForce: 3400,
   brakeForce: 21000,

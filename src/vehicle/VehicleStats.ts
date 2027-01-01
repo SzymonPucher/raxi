@@ -5,6 +5,7 @@ export interface EffectiveVehicleStats {
   topSpeed: number;
   reverseTopSpeed: number;
   engineForce: number;
+  easyStartForce: number;
   reverseForce: number;
   slideForce: number;
   brakeForce: number;
@@ -34,6 +35,8 @@ export class VehicleStats {
       reverseTopSpeed: this.config.reverseTopSpeed * Math.max(0.7, perfMult),
       // A heavier taxi (Bulldozer Bumper) gets the engine to go with it
       engineForce: this.config.engineForce * pull * (this.stats.get('car.mass') / this.config.mass),
+      // Friction does not care how strong the engine is, so boosts do not multiply this
+      easyStartForce: this.config.easyStartForce * perfMult * (this.stats.get('car.mass') / this.config.mass),
       reverseForce: this.config.reverseForce * pull,
       slideForce: this.config.slideForce * pull,
       brakeForce: this.config.brakeForce * this.stats.get('car.brake'),
