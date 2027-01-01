@@ -1,8 +1,10 @@
 import { msg, t } from '../../i18n';
 import { BALANCE as B } from '../../core/config/balance';
+import { POLICE } from '../../core/config/police';
 import { PASSENGER_TYPES } from '../../gameplay/Passenger';
 import { keyboardScene, padScene, touchScene } from './controlScenes';
 import { garageScene, powerScene } from './garageScenes';
+import { policeScene } from './policeScene';
 import { clockScene, fareScene, passengerScene, styleScene } from './rideScenes';
 import { Scene } from './Scene';
 
@@ -214,7 +216,7 @@ export const TOPICS: readonly Topic[] = [
         percent: B.carPerfThreshold,
       }),
       t(
-        'With an empty cab and more than {seconds} s left you can take a break. The clock stops until you go back to work.',
+        'With an empty cab and more than {seconds} s left you can take a break. The clock stops until you go back to work, and your powers still do their job.',
         { seconds: B.minTimeForBreak }
       ),
       t(
@@ -223,5 +225,27 @@ export const TOPICS: readonly Topic[] = [
       t('Cash you spend still counts for your score, so do spend it.'),
     ],
     variants: only(garageScene),
+  },
+  {
+    id: 'police',
+    icon: '🚓',
+    title: msg('Police'),
+    points: () => [
+      t(
+        'A chase starts when you go over <strong>{mult}×</strong> the speed limit next to a patrol car, hit one, or hit somebody else in its view.',
+        { mult: POLICE.speedingMult }
+      ),
+      t(
+        'Every patrol car that sees you then joins in, and whatever else you do on the way makes the <strong>fine</strong> higher.'
+      ),
+      t(
+        'Get out of their sight and stay there while the star flashes. The garages are closed until then, but a break stops the clock.'
+      ),
+      t(
+        'Stand still next to them and they have you. That costs ${min} to ${max}, and if you cannot pay, the shift is over.',
+        { min: POLICE.fineMin, max: POLICE.fineMax }
+      ),
+    ],
+    variants: only(policeScene),
   },
 ];

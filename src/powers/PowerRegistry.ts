@@ -3,6 +3,7 @@ import { ACTIVE_POWERS } from './powers/actives';
 import { COMBO_POWERS } from './powers/combos';
 import { CURSED_POWERS } from './powers/cursed';
 import { GEAR_POWERS } from './powers/gear';
+import { POLICE_POWERS } from './powers/police';
 import { STAT_POWERS } from './powers/stats';
 import { TRIGGER_POWERS } from './powers/triggers';
 
@@ -11,6 +12,7 @@ export const ALL_POWERS: readonly PowerDef[] = [
   ...TRIGGER_POWERS,
   ...GEAR_POWERS,
   ...COMBO_POWERS,
+  ...POLICE_POWERS,
   ...ACTIVE_POWERS,
   ...CURSED_POWERS,
 ];

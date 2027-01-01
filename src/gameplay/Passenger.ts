@@ -30,6 +30,8 @@ export interface PassengerTypeDef {
     angry: string[];
     ruleBreak: string[];
     panic: string[];
+    /** When the police come after the taxi */
+    chase: string[];
   };
 }
 
@@ -55,6 +57,7 @@ export const PASSENGER_TYPES: Record<PassengerTypeId, PassengerTypeDef> = {
       angry: ['Hey, watch it!', 'Ouch, my coffee!'],
       ruleBreak: ['Whoa there!'],
       panic: ['Hurry up, please!'],
+      chase: ['Uh… are those sirens for us?', 'Is this going on my bill?'],
     },
   },
   businessman: {
@@ -78,6 +81,7 @@ export const PASSENGER_TYPES: Record<PassengerTypeId, PassengerTypeDef> = {
       angry: ['My suit! Watch the traffic!', 'Don\'t dent my briefcase!'],
       ruleBreak: ['Just get me there!'],
       panic: ['I\'m going to miss the merger!'],
+      chase: ['I cannot be seen in a police chase!', 'Lose them, I have no time for this!'],
     },
   },
   thrillSeeker: {
@@ -101,6 +105,7 @@ export const PASSENGER_TYPES: Record<PassengerTypeId, PassengerTypeDef> = {
       angry: ['Haha okay maybe too hard!', 'Whoa!'],
       ruleBreak: ['Boring rules! Floor it!'],
       panic: ['Come on, spice it up!'],
+      chase: ['A CAR CHASE?! BEST RIDE EVER!', 'DON\'T YOU DARE STOP!'],
     },
   },
   grandma: {
@@ -124,6 +129,7 @@ export const PASSENGER_TYPES: Record<PassengerTypeId, PassengerTypeDef> = {
       angry: ['Oh heavens! My knitting!', 'Watch where you are going, dear!'],
       ruleBreak: ['That light was RED!', 'Careful at the lights, dear!'],
       panic: ['We should get there before tea time.'],
+      chase: ['Officer! I have been kidnapped!', 'In my day we let the police win, dear.'],
     },
   },
   tourist: {
@@ -147,6 +153,7 @@ export const PASSENGER_TYPES: Record<PassengerTypeId, PassengerTypeDef> = {
       angry: ['Careful! My camera!', 'Whoa, watch the curb!'],
       ruleBreak: ['Is that legal here?', 'Oops, mind the road!'],
       panic: ['My tour bus leaves soon!'],
+      chase: ['Is this part of the tour?', 'Smile! The police are waving!'],
     },
   },
   celebrity: {
@@ -170,6 +177,7 @@ export const PASSENGER_TYPES: Record<PassengerTypeId, PassengerTypeDef> = {
       angry: ['Do you know who I am?!', 'My hair!'],
       ruleBreak: ['I\'m famous, it\'s fine.'],
       panic: ['The red carpet won\'t wait!'],
+      chase: ['Finally, some real drama!', 'My agent will love this!'],
     },
   },
   lateGroom: {
@@ -193,6 +201,7 @@ export const PASSENGER_TYPES: Record<PassengerTypeId, PassengerTypeDef> = {
       angry: ['I DON\'T CARE, KEEP GOING!', 'DRIVE!!'],
       ruleBreak: ['FORGET THE LIGHTS!'],
       panic: ['SHE\'S GOING TO KILL ME!'],
+      chase: ['THE POLICE CAN COME TO THE WEDDING!', 'NOT NOW!!'],
     },
   },
 };

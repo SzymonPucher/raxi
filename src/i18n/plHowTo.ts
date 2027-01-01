@@ -115,10 +115,26 @@ export const PL_HOW_TO: Readonly<Record<string, string>> = {
   Garage: 'Warsztat',
   'Crashes damage the taxi. Under <strong>{percent}%</strong> it gets slower and slower.':
     'Stłuczki uszkadzają taksówkę. Poniżej <strong>{percent}%</strong> jeździ coraz wolniej.',
-  'With an empty cab and more than {seconds} s left you can take a break. The clock stops until you go back to work.':
-    'Z pustą taksówką i zapasem ponad {seconds} s możesz zrobić przerwę. Zegar stoi, dopóki nie wrócisz do pracy.',
+  'With an empty cab and more than {seconds} s left you can take a break. The clock stops until you go back to work, and your powers still do their job.':
+    'Z pustą taksówką i zapasem ponad {seconds} s możesz zrobić przerwę. Zegar stoi, dopóki nie wrócisz do pracy, a moce dalej działają.',
   'The cyan line leads to a garage. There your cash buys powers and repairs, and lifts curses.':
     'Błękitna linia prowadzi do warsztatu. Za gotówkę kupisz tam moce i naprawy, a także zdejmiesz klątwy.',
   'Cash you spend still counts for your score, so do spend it.':
     'Wydana gotówka nadal liczy się do wyniku, więc śmiało ją wydawaj.',
+  Police: 'Policja',
+  'Drive too fast past a patrol car, and it comes after you':
+    'Miń radiowóz zbyt szybko, a ruszy za tobą',
+  'Every patrol car that sees you then joins in':
+    'Każdy radiowóz, który cię wtedy zobaczy, dołącza do pościgu',
+  'Get out of their sight, and the star flashes': 'Zniknij im z oczu, a gwiazdka zacznie migać',
+  'Stay hidden until they give up': 'Nie daj się zobaczyć, aż odpuszczą',
+  'Stand still next to them, and you get a ticket': 'Stań obok nich, a dostaniesz mandat',
+  'A chase starts when you go over <strong>{mult}×</strong> the speed limit next to a patrol car, hit one, or hit somebody else in its view.':
+    'Pościg zaczyna się, gdy przy radiowozie przekroczysz <strong>{mult}×</strong> dozwoloną prędkość, uderzysz w niego albo w kogoś innego na jego oczach.',
+  'Every patrol car that sees you then joins in, and whatever else you do on the way makes the <strong>fine</strong> higher.':
+    'Każdy radiowóz, który cię wtedy zobaczy, dołącza do pościgu, a wszystko, co jeszcze po drodze zrobisz, podnosi <strong>mandat</strong>.',
+  'Get out of their sight and stay there while the star flashes. The garages are closed until then, but a break stops the clock.':
+    'Zniknij im z oczu i nie wychylaj się, dopóki gwiazdka miga. Warsztaty są wtedy zamknięte, ale w czasie przerwy zegar stoi.',
+  'Stand still next to them and they have you. That costs ${min} to ${max}, and if you cannot pay, the shift is over.':
+    'Stań obok nich, a już cię mają. To kosztuje od ${min} do ${max}, a jeśli cię na to nie stać, zmiana się kończy.',
 };

@@ -176,6 +176,20 @@ export class EffectsManager {
     this.smoke.puff(x, y, z, vx, vy, vz, options);
   }
 
+  /** A puff from the rear tyres of another car that slides. */
+  tyreSmoke({ x, y, z, dirX, dirZ }: { x: number; y: number; z: number; dirX: number; dirZ: number }): void {
+    const side = Math.random() < 0.5 ? -0.75 : 0.75;
+    const spread = () => (Math.random() - 0.5) * 1.3;
+    this.puff(x - dirX * 1.4 - dirZ * side, y - 0.55, z - dirZ * 1.4 + dirX * side, spread(), 0.5 + Math.random() * 0.5, spread(), {
+      life: 0.7 + Math.random() * 0.4,
+      from: 0.6,
+      to: 2.3,
+      color: 0xeef2f6,
+      rise: 0.3,
+      opacity: 0.6,
+    });
+  }
+
   clearSkids(): void {
     for (let i = 0; i < MAX_SKIDS; i++) {
       this.skidMesh.setMatrixAt(i, this.zeroMatrix);

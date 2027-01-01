@@ -105,6 +105,16 @@ export const POWER_SOUNDS: Record<PowerSound, (tools: SoundTools) => void> = {
     noise(0.2, 2800, 0.16, 'bandpass', 0, 1);
     [0, 4, 7, 12].forEach((step, i) => tone(659 * SEMITONE ** step, 659 * SEMITONE ** step, 0.3, 'triangle', 0.12, 0.14 + i * 0.09));
   },
+  hiss: ({ noise }) => {
+    noise(0.14, 800, 0.34, 'bandpass', 0, 1.2);
+    for (let i = 0; i < 6; i++) noise(0.75, 2900 - i * 260, 0.17 - i * 0.016, 'bandpass', 0.04 + i * 0.45, 0.7);
+  },
+  splat: ({ tone, noise }) => {
+    // Glug, glug, and a wet slap on the asphalt
+    [150, 185, 225].forEach((f, i) => tone(f, f * 2.4, 0.09, 'sine', 0.24, i * 0.1));
+    noise(0.26, 520, 0.34, 'lowpass', 0.28);
+    noise(0.14, 1500, 0.16, 'bandpass', 0.3, 2);
+  },
   zap: ({ tone, noise }) => {
     noise(0.22, 3800, 0.26, 'highpass');
     noise(0.12, 900, 0.3);

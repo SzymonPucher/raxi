@@ -28,7 +28,7 @@ export const ROOF = 1.42;
 export const DECK_RISE = 0.62;
 const ITEM_HEIGHT = 0.6;
 
-/** The powers whose part is an object of its own (blender/powers_shelf.py); the others are built into the bodywork. */
+/** The powers whose part is an object of its own (blender/powers_*.py); the others are built into the bodywork. */
 export const STANDING_PARTS: ReadonlySet<string> = new Set([
   'generous_meter',
   'smooth_operator',
@@ -105,6 +105,14 @@ export const STANDING_PARTS: ReadonlySet<string> = new Set([
   'overtime',
   'borrowed_time',
   'club_jacket',
+  'police_scanner',
+  'uncle_in_uniform',
+  'smoke_screen',
+  'oil_slick',
+  'doughnut_box',
+  'getaway_driver',
+  'wanted_poster',
+  'breaking_news',
 ]);
 
 const SPOTS: Spot[] = [
@@ -147,6 +155,9 @@ const HOME: Record<string, Area> = {
   sealed_delivery: 'carrier',
   packing_peanuts: 'carrier',
   folding_seat: 'carrier',
+  smoke_screen: 'carrier',
+  oil_slick: 'carrier',
+  breaking_news: 'roof',
   glovebox: 'bonnet',
   spare_battery: 'bonnet',
   jump_leads: 'bonnet',
@@ -155,7 +166,7 @@ const HOME: Record<string, Area> = {
 };
 
 /** Must have nothing above them. */
-const NEEDS_SKY = ['storm_umbrella', 'tractor_beam', 'fireworks_rack', 'tesla_coil', 'money_to_burn', 'airbag_cannon'];
+const NEEDS_SKY = ['storm_umbrella', 'tractor_beam', 'fireworks_rack', 'tesla_coil', 'money_to_burn', 'airbag_cannon', 'breaking_news'];
 
 /** What rises above the roof sign, and how high: a storey has to clear it. */
 const TALL_ROOF_GEAR: Array<[string, number]> = [

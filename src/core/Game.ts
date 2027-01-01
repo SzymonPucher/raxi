@@ -1,10 +1,12 @@
 import { Language, msg, setLanguage, t } from '../i18n';
 import * as THREE from 'three';
 import { AudioManager } from '../audio/AudioManager';
+import { SIREN_KINDS } from '../audio/Sirens';
 import { RestrictedAuthManager } from '../auth/RestrictedAuth';
 import { ChaseCamera } from '../camera/ChaseCamera';
 import { AdaptiveResolution } from './AdaptiveResolution';
 import { BALANCE } from './config/balance';
+import { POLICE } from './config/police';
 import { GRAPHICS_PRESETS, SUN_OFFSET, reachAtSpeed } from './config/graphics';
 import { CrashTime } from './CrashTime';
 import { EventBus, GameState } from './EventBus';
@@ -15,6 +17,7 @@ import { DebugPanel } from '../debug/DebugPanel';
 import { applyShaderTweaks } from './ShaderTweaks';
 import { GARAGE_COLOR, StopMarker } from '../fx/StopMarker';
 import { Blood } from '../fx/Blood';
+import { Beacons } from '../fx/Beacons';
 import { CrashFx } from '../fx/CrashFx';
 import { EffectsManager } from '../fx/EffectsManager';
 import { PowerFx } from '../fx/PowerFx';
@@ -41,12 +44,15 @@ import { Shift, ShiftSummary } from '../gameplay/Shift';
 import { InputManager } from '../input/InputManager';
 import { ramp } from '../physics/crash';
 import { CollisionContactEvent, PhysicsWorld } from '../physics/PhysicsWorld';
+import { CRIME_NAMES } from '../police/crimes';
+import { Police, PoliceNews } from '../police/Police';
+import { escapeBonus } from '../police/Wanted';
 import { BuildId, PAIRS, PowerPair, pairsWith, pickTown, strongestBuild } from '../powers/builds';
 import { DraftOffer, generateDraftOffer } from '../powers/Draft';
 import { NUMBER_RULES, changeNumber, numberShows } from '../powers/numbers';
 import { LONGER_BOOST, PowerManager } from '../powers/PowerManager';
 import { PowerPicker, eligiblePowers } from '../powers/PowerOdds';
-import { Crash, CrashRelief, IDLE_SENSE, PowerCtx, PowerDef, PowerSense } from '../powers/PowerTypes';
+import { IDLE_SENSE, PowerCtx, PowerDef, PowerSense } from '../powers/PowerTypes';
 import { StatSystem } from '../powers/StatSystem';
 import { PowerWorld } from '../powers/world/PowerWorld';
 import {
@@ -127,6 +133,8 @@ const SLOW_MOTION_SHOW = 0.75;
 /** A Party Bus picks up everyone within this many metres */
 const PARTY_RADIUS = 60;
 const BORROWED_TIME = { above: 45, perSecond: 3 };
+const POLICE_BLUE = '#4d8dff';
+const TROUBLE_RED = '#ff3d57';
 /** Time Is Money: dollars per second, how much dearer every ten seconds bought make it, and the smallest wallet it takes */
 const TIME_SHOP = { price: 4, growth: 1.25, seconds: 5, minWallet: 25 };
 const EVENT_STARTS: Record<DifficultyEventKind, string> = {
@@ -181,7 +189,9 @@ export class Game {
   private lights!: TrafficLights;
   private traffic!: TrafficManager;
   private crashes!: Crashes;
+  private police!: Police;
   private readonly crashFx: CrashFx;
+  private readonly beacons = new Beacons();
   private readonly crashTime = new CrashTime();
   /** Seconds that the taxi has been sliding along something */
   private scraping = 0;
@@ -233,6 +243,8 @@ export class Game {
   private pendingShopReplacePower: PowerDef | null = null;
   private garageStopTimer = 0;
   private garageCooldown = 0;
+  /** The taxi was stopped by the police, and the wallet was too thin for the ticket */
+  private arrested = false;
   private subscreenReturnTo: 'main' | 'pause' = 'main';
 
   // Route caching (§8.4: recompute every 0.5s for GPS minimap)
@@ -282,7 +294,7 @@ export class Game {
     this.vehicleStats = new VehicleStats(this.stats);
     this.fx = new EffectsManager();
     this.crashFx = new CrashFx(this.fx, this.powerFx, (x, z) => this.map.heightMap.sample(x, z));
-    this.scene.add(this.fx.group, this.powerFx.group, this.blood.group, this.crashFx.group);
+    this.scene.add(this.fx.group, this.powerFx.group, this.blood.group, this.crashFx.group, this.beacons.group);
 
     this.ui = new UIManager(uiRoot, {
       onNewShift: () => {
@@ -584,6 +596,7 @@ export class Game {
     this.traffic = new TrafficManager(this.map, this.physics, this.lights);
     this.scene.add(this.traffic.group);
     this.crashes = new Crashes(this.physics, this.vehicle, this.traffic);
+    this.police = new Police(this.map, this.physics, this.traffic, this.vehicle);
     this.crashFx.clear();
 
     this.peds = new PedestriansManager(this.map, this.physics);
@@ -599,6 +612,7 @@ export class Game {
       physics: this.physics,
       vehicle: this.vehicle,
       traffic: this.traffic,
+      police: this.police,
       powers: this.powerManager,
       fx: this.powerFx,
       nextStop: () => {
@@ -659,6 +673,7 @@ export class Game {
             this.ui.hud.showPopup(`TIER SET TO ${t}`, '#ffcc00');
           },
           openDraft: () => this.openPowerDraft(),
+          callPolice: () => this.police.call(),
           startShiftWithSeed: (seed) => this.startNewShift(seed),
         }
       );
@@ -744,7 +759,9 @@ export class Game {
   }
 
   private pauseIfPlaying(): void {
-    if (['ShiftIntro', 'Driving', 'Break', 'BreakEnding', 'Resuming'].includes(this.state)) this.setState('Paused');
+    // The shift is as good as over
+    if (this.arrested) return;
+    if (['ShiftIntro', 'Driving', 'Break', 'BreakEnding', 'Resuming', 'Busted'].includes(this.state)) this.setState('Paused');
   }
 
   private leavePage(): void {
@@ -775,6 +792,7 @@ export class Game {
       next === 'Driving' ||
       next === 'Break' ||
       next === 'BreakEnding' ||
+      next === 'Busted' ||
       next === 'ShiftEnding';
 
     if (drivingHud) {
@@ -823,8 +841,8 @@ export class Game {
 
   /** Keeps the shift for after a reload. Before the first passenger there is nothing to keep. */
   private saveShift(draftWaits = false): void {
-    const inShift = ['Driving', 'Break', 'BreakEnding', 'Shop', 'Resuming', 'Paused'].includes(this.state);
-    if (!inShift || !this.shift.firstPickupMade) return;
+    const inShift = ['Driving', 'Break', 'BreakEnding', 'Shop', 'Resuming', 'Paused', 'Busted'].includes(this.state);
+    if (!inShift || !this.shift.firstPickupMade || this.arrested) return;
     const { x, y, z } = this.vehicle.currPosition;
     const { longestDrift, maxAirtime } = this.vehicle.drift;
     storeShift({
@@ -845,6 +863,7 @@ export class Game {
       pairsFound: this.pairsFound.map((pair) => pair.id),
       onBreak: this.shift.breakMode.active,
       draftWaits,
+      wanted: this.police.save(),
     });
   }
 
@@ -897,6 +916,9 @@ export class Game {
     this.powerManager.reset();
     this.shop.reset();
     this.spawner.reset();
+    this.police.reset();
+    this.arrested = false;
+    this.ui.hud.showTicket(null);
     this.traffic.reset();
     this.crashes.reset();
     this.crashFx.clear();
@@ -940,6 +962,7 @@ export class Game {
     this.vehicle.setPositionAndYaw(spawn.x, spawn.y, spawn.z, spawn.yaw);
     this.vehicle.park();
     this.chaseCam.snapToVehicle(this.vehicle);
+    this.police.restore(save?.wanted);
 
     // Spawn initial batch of waiting passengers around downtown
     this.spawner.update({
@@ -1117,6 +1140,11 @@ export class Game {
     sense.parUsed = shift.activeFares.reduce((most, f) => Math.max(most, f.elapsed / f.parTime), 0);
     sense.event = shift.difficulty.activeEvent?.kind ?? null;
     sense.stunt = shift.style.activeStuntMult;
+    sense.wanted = this.police.wanted.phase !== 'clear';
+    sense.hunted = this.police.wanted.phase === 'chase';
+    sense.onBreak = this.state === 'Break';
+    // Only looked at while the taxi is at work
+    if (sense.onBreak) sense.oncoming = false;
   }
 
   /** Mystery Crate: gear only, because an ability would need a free slot. */
@@ -1226,11 +1254,7 @@ export class Game {
     // ShiftIntro (3-2-1): keep suspension active with controls locked so car sits planted
     if (this.state === 'ShiftIntro') {
       this.stateTimer -= dt;
-      this.vehicle.step(dt, input, { allowControl: false, boost: null });
-      this.peds.beforeStep(this.vehicle, dt);
-      this.physics.step(dt);
-      this.vehicle.syncFromBody();
-      this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
+      this.coast(dt);
       if (this.stateTimer <= 0) {
         this.vehicle.drift.reset();
         this.audio.playPickupChime();
@@ -1245,30 +1269,24 @@ export class Game {
 
     // BreakEnding (1s Back to work countdown)
     if (this.state === 'BreakEnding') {
-      this.vehicle.step(dt, input, { allowControl: false, boost: null });
-      this.peds.beforeStep(this.vehicle, dt);
-      this.physics.step(dt);
-      this.vehicle.syncFromBody();
-      this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
-      if (this.shift.breakMode.tickExit(dt)) {
-        this.shift.timer.setFrozen(!this.shift.firstPickupMade);
-        this.audio.playPickupChime();
-        this.ui.hud.showPopup(t('BACK TO WORK!'), '#00e676', true);
-        this.events.emit('break:end', {});
-        this.setState('Driving');
-        this.saveShift();
-      }
+      this.coast(dt);
+      if (this.shift.breakMode.tickExit(dt)) this.backToWork();
+      return;
+    }
+
+    // Stopped by the police: they write the ticket
+    if (this.state === 'Busted') {
+      this.stateTimer -= dt;
+      this.coast(dt);
+      if (input.pause && !this.arrested) this.setState('Paused');
+      else if (this.stateTimer <= 0) this.afterTicket();
       return;
     }
 
     // ShiftEnding (2s car coasts to stop before Shift Over)
     if (this.state === 'ShiftEnding') {
       this.stateTimer -= dt;
-      this.vehicle.step(dt, input, { allowControl: false, boost: null });
-      this.peds.beforeStep(this.vehicle, dt);
-      this.physics.step(dt);
-      this.vehicle.syncFromBody();
-      this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
+      this.coast(dt);
       if (this.stateTimer <= 0) {
         this.finishShift();
       }
@@ -1289,7 +1307,8 @@ export class Game {
       if (this.state !== 'Driving' && this.state !== 'Break') return;
     }
 
-    const powerCtx = this.makePowerCtx();
+    // On a break powers work as usual, but there is nothing to earn with them
+    const powerCtx = inBreak ? this.withoutPay(this.makePowerCtx()) : this.makePowerCtx();
     if (this.pairsToShow.length > 0) this.showPairs();
 
     // Blinkers (Z / X)
@@ -1330,18 +1349,17 @@ export class Game {
       this.events.emit('vehicle:horn', { loud });
     }
 
-    // Active abilities (Q / E / F / Shift for Nitro) — frozen in Break mode (§8.5)
-    if (!inBreak) {
-      [input.ability1, input.ability2, input.ability3].forEach((pressed, slot) => {
-        if (pressed) this.powerManager.tryActivateSlot(slot, powerCtx);
-      });
-      if (input.boost) this.powerManager.tryActivateNitroByBoostKey(powerCtx);
-    }
-
-    // 1. Powers tick (at the taxi's pace, so bullet time lasts 4 real seconds; frozen during Break)
+    // Active abilities (Q / E / F / Shift for Nitro)
     this.updateSense();
+    this.powerManager.onBreak = inBreak;
+    [input.ability1, input.ability2, input.ability3].forEach((pressed, slot) => {
+      if (pressed) this.powerManager.tryActivateSlot(slot, powerCtx);
+    });
+    if (input.boost) this.powerManager.tryActivateNitroByBoostKey(powerCtx);
+
+    // 1. Powers tick (at the taxi's pace, so bullet time lasts 4 real seconds)
     const recharging = this.powerManager.activeSlots.map((slot) => (slot && slot.cooldownRemaining > 0 ? slot : null));
-    this.powerManager.tick(dt, powerCtx, inBreak);
+    this.powerManager.tick(dt, powerCtx);
     if (recharging.some((slot) => slot && slot.cooldownRemaining <= 0)) this.input.touch.buzz([12, 60, 12]);
     this.surgeTimer = Math.max(0, this.surgeTimer - dt);
     this.slowTimer = Math.max(0, this.slowTimer - dt);
@@ -1355,7 +1373,7 @@ export class Game {
     if (input.turnAround) {
       this.vehicle.turnAround180();
     }
-    const brick = !inBreak && input.brake < 0.1 ? this.powerManager.curseBite('brick_on_pedal') : 0;
+    const brick = input.brake < 0.1 ? this.powerManager.curseBite('brick_on_pedal') : 0;
     const pedals = brick > input.throttle ? { ...input, throttle: brick } : input;
     const { driftOut, autoReset, manualReset } = this.vehicle.step(dt, pedals, {
       allowControl: true,
@@ -1365,14 +1383,12 @@ export class Game {
     if (autoReset || manualReset) {
       this.audio.playImpact('medium');
       this.events.emit('vehicle:reset', { manual: manualReset });
-      if (!inBreak) {
-        if (manualReset) {
-          this.shift.timer.subtract(BALANCE.resetTimePenalty);
-          this.ui.hud.showTimeFloat(-BALANCE.resetTimePenalty);
-        }
-        this.applyCarDamage(BALANCE.damageFlipReset, 'flip');
-        this.ui.hud.showPopup(t('CAR RESET!'), '#ff9100');
+      if (manualReset && !inBreak) {
+        this.shift.timer.subtract(BALANCE.resetTimePenalty);
+        this.ui.hud.showTimeFloat(-BALANCE.resetTimePenalty);
       }
+      this.applyCarDamage(BALANCE.damageFlipReset, 'flip');
+      this.ui.hud.showPopup(t('CAR RESET!'), '#ff9100');
     }
 
     // 3. Traffic lights & Traffic AI step
@@ -1383,7 +1399,16 @@ export class Game {
       this.stats.get('traffic.density') *
       (this.map.trafficScale ?? 1);
     const nearMisses = this.traffic.update(townDt, this.vehicle, targetTraffic, this.rng, !inBreak);
-    this.powerWorld.update(dt, inBreak ? this.withoutPay(powerCtx) : powerCtx);
+    this.powerWorld.update(dt, powerCtx);
+    const policeNews = this.police.update(dt, {
+      pace,
+      disguised: this.powerWorld.sirenOn,
+      traits: {
+        fine: this.stats.get('police.fine'),
+        patience: this.stats.get('police.patience'),
+        notice: this.stats.get('police.notice'),
+      },
+    });
 
     // 4. Physics step + contacts (wake the kinematic traffic it is about to hit & clamp catapult spikes)
     this.crashes.beforeStep(dt);
@@ -1392,6 +1417,7 @@ export class Game {
     this.physics.step(dt, (ev) => contacts.push(ev));
     this.vehicle.clampPostStepVelocity(contacts);
     this.vehicle.syncFromBody();
+    this.police.afterStep(dt);
 
     // 5. Process contacts (breakable props, traffic hits, wall hits)
     this.processContacts(contacts, inBreak, powerCtx);
@@ -1424,13 +1450,131 @@ export class Game {
 
     // 7. Gameplay systems
     if (inBreak) {
+      if (driftOut.landed) this.landOn(driftOut.landed, powerCtx);
       this.updateBreakGarageCheck(dt);
     } else {
       this.updateDrivingGameplay(dt, pace, driftOut, nearMisses, powerCtx);
     }
+    this.hearPolice(policeNews, powerCtx);
 
     // 8. Navigation route update
     this.updateNavigation(dt, inBreak);
+  }
+
+  /** A step in which nobody is at the wheel: the taxi rolls to a halt, and everybody else waits. */
+  private coast(dt: number): void {
+    this.vehicle.step(dt, this.input.state, { allowControl: false, boost: null });
+    this.police.hold(dt);
+    this.peds.beforeStep(this.vehicle, dt);
+    this.physics.step(dt);
+    this.vehicle.syncFromBody();
+    this.police.afterStep(dt);
+    this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
+  }
+
+  // --- The police ---
+
+  private hearPolice(news: PoliceNews[], powerCtx: PowerCtx): void {
+    const { hud } = this.ui;
+    for (const item of news) {
+      if (item.kind === 'chase') {
+        this.shift.chases += 1;
+        hud.showPopup(`🚨 ${t(CRIME_NAMES[item.crime])}!`, POLICE_BLUE, true);
+        this.audio.playWhoop();
+        this.speakPassenger('chase');
+        this.events.emit('police:chase', { crime: item.crime });
+        this.powerManager.dispatch('police:chase', { crime: item.crime }, powerCtx);
+      } else if (item.kind === 'crime') {
+        if (item.crime !== 'vandalism') hud.showPopup(`🚨 ${t(CRIME_NAMES[item.crime])} +$${item.dollars}`, TROUBLE_RED);
+      } else if (item.kind === 'joined') {
+        hud.showPopup(t('🚓 ANOTHER PATROL JOINS IN!'), TROUBLE_RED);
+        this.audio.playWhoop();
+      } else if (item.kind === 'lostSight') {
+        hud.showPopup(t('OUT OF SIGHT — STAY HIDDEN'), '#b3c7ff');
+      } else if (item.kind === 'spotted') {
+        hud.showPopup(t('THEY SEE YOU!'), TROUBLE_RED);
+      } else if (item.kind === 'roadblock') {
+        hud.showPopup(t('🚧 ROAD BLOCK AHEAD!'), TROUBLE_RED);
+      } else if (item.kind === 'escaped') {
+        const { seconds } = item;
+        this.shift.chasesEscaped += 1;
+        this.audio.playPower('ding');
+        hud.showPopup(t('YOU LOST THE POLICE!'), '#00e676', true);
+        if (!this.shift.breakMode.active) this.grantTime(escapeBonus(seconds), 'Escape');
+        this.speakPassenger('happy');
+        this.events.emit('police:escaped', { seconds });
+        this.powerManager.dispatch('police:escaped', { seconds }, powerCtx);
+      } else if (item.kind === 'busted') {
+        // Not when a stop has just opened the cards, or the clock has run out
+        if (this.state === 'Driving' || this.state === 'Break') this.getTicket(powerCtx);
+      }
+    }
+  }
+
+  /** Blue light on the street, and the noise that goes with it. */
+  private showSirens(dt: number, inWorld: boolean): void {
+    const units = this.police.cars.filter((unit) => unit.lit);
+    this.beacons.update(
+      inWorld ? dt : 0,
+      units.map(({ car }) => car)
+    );
+    if (!inWorld) return;
+    for (const { car, drive } of units) if (drive.slides && Math.random() < dt * 45) this.fx.tyreSmoke(car);
+    const { position: ear, matrixWorld } = this.camera;
+    const { velocity: v } = this.vehicle;
+    const [rightX, , rightZ] = matrixWorld.elements;
+    const heard = units
+      .filter(({ siren }) => siren)
+      .map(({ car, drive }) => {
+        const dx = car.x - ear.x;
+        const dz = car.z - ear.z;
+        const distance = Math.max(1, Math.hypot(dx, dz));
+        return {
+          id: car.id,
+          kind: SIREN_KINDS[car.id % SIREN_KINDS.length],
+          distance,
+          side: (dx * rightX + dz * rightZ) / distance,
+          approach: ((v.x - drive.velocity.x) * dx + (v.z - drive.velocity.z) * dz) / distance,
+        };
+      });
+    this.audio.sirens.update(heard);
+  }
+
+  /** Stopped for good: whatever the police have seen is paid on the spot, or the shift is over. */
+  private getTicket(powerCtx: PowerCtx): void {
+    const { police, shift } = this;
+    const { fine } = police;
+    const lines = police.wanted.ticket.list(this.stats.get('police.fine'));
+    const paid = shift.wallet.spend(fine);
+    shift.timesBusted += 1;
+    if (paid) {
+      shift.finesPaid += fine;
+      this.emitWalletChange(-fine);
+    }
+    this.arrested = !paid;
+    this.events.emit('police:busted', { fine, paid });
+    this.powerManager.dispatch('police:busted', { fine, paid }, powerCtx);
+    police.letGo();
+    // Coins on the road and ducks in tow wait for the officer to finish, if the shift goes on
+    this.powerManager.stopAbilities(powerCtx);
+    this.surgeTimer = 0;
+    this.slowTimer = 0;
+    if (!paid) this.stopPowerEffects();
+    this.stateTimer = POLICE.ticketSeconds;
+    this.ui.hud.showTicket({ lines, fine, wallet: shift.wallet.balance, paid });
+    this.audio.playPower('tape');
+    this.setState('Busted');
+    if (paid) this.saveShift();
+    else clearShift();
+  }
+
+  private afterTicket(): void {
+    this.ui.hud.showTicket(null);
+    if (this.arrested) {
+      this.finishShift();
+      return;
+    }
+    this.setState(this.shift.breakMode.active ? 'Break' : 'Driving');
   }
 
   private processContacts(
@@ -1442,14 +1586,20 @@ export class Game {
       const a = c.tagA;
       const b = c.tagB;
       if (!a || !b) continue;
-      if (a.kind !== 'player' && b.kind !== 'player') continue;
+      if (a.kind !== 'player' && b.kind !== 'player') {
+        // What the police run over has to be put up again some day as well
+        if (a.kind === 'prop') this.city.props.markSmashed(a.id);
+        if (b.kind === 'prop') this.city.props.markSmashed(b.id);
+        continue;
+      }
       const other = a.kind === 'player' ? b : a;
 
       if (other.kind === 'prop') {
         if (this.city.props.markSmashed(other.id)) {
+          const { x, y, z } = this.vehicle.currPosition;
+          this.police.smashed(x, y, z);
           this.audio.playImpact('light');
           if (!inBreak) {
-            const { x, y, z } = this.vehicle.currPosition;
             this.events.emit('style:propSmash', { x, y, z });
             this.powerManager.dispatch('style:propSmash', { x, y, z }, powerCtx);
             const mult = this.stats.get('style.mult') * this.shift.difficulty.rainStyleMultiplier;
@@ -1493,7 +1643,10 @@ export class Game {
 
       if (car) {
         car.dent(x, hit.y, z, hit.nx, hit.nz, CAR_DENT * ramp(joltB, 2, 18));
-        if (bulldozer || vehicle.preImpactVelocity.length() * 3.6 >= WRECK_KMH) this.powerWorld.wreck(car);
+        this.police.hit(hit);
+        // A police car on a chase takes more than one blow
+        const wrecked = bulldozer || vehicle.preImpactVelocity.length() * 3.6 >= WRECK_KMH;
+        if (wrecked && !car.driver) this.powerWorld.wreck(car);
       }
       // A cyclist hardly slows the taxi down, but it is an accident all the same
       const jolt = car?.isCyclist ? Math.max(joltA, joltB * 0.5) : joltA;
@@ -1533,7 +1686,7 @@ export class Game {
     powerCtx: PowerCtx,
     hit?: Collision
   ): void {
-    const relief = this.softenCrash({ kind, speedKmh: this.vehicle.preImpactVelocity.length() * 3.6 }, inBreak, powerCtx);
+    const relief = this.powerManager.softenCrash({ kind, speedKmh: this.vehicle.preImpactVelocity.length() * 3.6 }, powerCtx);
     if (relief.shrugOff) {
       this.audio.playImpact('light');
       this.chaseCam.addShake(0.3, 0.2);
@@ -1579,15 +1732,28 @@ export class Game {
     this.vehicleVisual.mendDents(left <= 0 ? 0 : left / (left + repaired));
   }
 
-  private softenCrash(crash: Crash, inBreak: boolean, powerCtx: PowerCtx): CrashRelief {
-    return this.powerManager.softenCrash(crash, inBreak ? this.withoutPay(powerCtx) : powerCtx);
-  }
-
-  /** During a break the clock stands still, so powers still help but earn nothing. */
+  /** During a break the clock stands still, so powers still help but earn nothing, and repairs are up to the garage. */
   private withoutPay(ctx: PowerCtx): PowerCtx {
     const nothing = () => {};
     const none = () => 0;
-    return { ...ctx, addCash: nothing, addStyle: nothing, gain: nothing, addTime: none, addCappedTime: none };
+    return {
+      ...ctx,
+      addCash: nothing,
+      addStyle: nothing,
+      addStyleRating: nothing,
+      repairCar: nothing,
+      addTime: none,
+      addCappedTime: none,
+    };
+  }
+
+  /** The taxi comes down hard after a long fall. */
+  private landOn(landing: { dropHeight: number; clean: boolean }, powerCtx: PowerCtx): void {
+    if (landing.dropHeight <= BALANCE.safetyHardLandingDropMeters || landing.clean) return;
+    const relief = this.powerManager.softenCrash({ kind: 'landing', speedKmh: this.vehicle.speed * 3.6 }, powerCtx);
+    if (relief.shrugOff) return;
+    this.applyCarDamage(BALANCE.damageHardLanding * relief.damage, 'landing');
+    this.maybePlaySpecialAccident();
   }
 
   private processPedestrianImpacts(
@@ -1611,6 +1777,7 @@ export class Game {
       }
 
       this.shift.pedestriansHit += 1;
+      this.police.ranOver(hit.x, hit.y, hit.z);
 
       // Damage −3% max (×0.25 with the Padded Bumper #33), but nothing hurts a rocket or monster wheels
       if (!this.powerWorld.rocketOn && !this.vehicle.isMonster) {
@@ -1757,13 +1924,7 @@ export class Game {
         for (const f of this.shift.activeFares) f.stylePoints += award.points;
         this.ui.hud.showPopup(award.label, '#ff4081');
       }
-      if (l.dropHeight > BALANCE.safetyHardLandingDropMeters && !l.clean) {
-        const relief = this.softenCrash({ kind: 'landing', speedKmh: this.vehicle.speed * 3.6 }, false, powerCtx);
-        if (!relief.shrugOff) {
-          this.applyCarDamage(BALANCE.damageHardLanding * relief.damage, 'landing');
-          this.maybePlaySpecialAccident();
-        }
-      }
+      this.landOn(l, powerCtx);
 
       const ev = { airtime: l.airtime, clean: l.clean, dropHeight: l.dropHeight };
       this.events.emit('style:jumpLand', ev);
@@ -2236,7 +2397,7 @@ export class Game {
   }
 
   private speakPassenger(
-    kind: 'happy' | 'angry' | 'ruleBreak' | 'panic',
+    kind: 'happy' | 'angry' | 'ruleBreak' | 'panic' | 'chase',
     fare: ActiveFare | undefined = this.shift.activeFares[0]
   ): void {
     if (!fare) return;
@@ -2244,7 +2405,7 @@ export class Game {
     if (!lines || lines.length === 0) return;
     const text = this.rng.pick(lines);
     this.ui.hud.showSpeech(`${fare.passenger.emoji} ${t(text)}`);
-    this.audio.playSpeechBlip(kind === 'ruleBreak' ? 'angry' : kind);
+    this.audio.playSpeechBlip(kind === 'ruleBreak' ? 'angry' : kind === 'chase' ? 'panic' : kind);
   }
 
   // --- Power Draft (§10.2) ---
@@ -2359,7 +2520,21 @@ export class Game {
 
   private beginExitBreak(): void {
     this.shift.breakMode.beginExit();
-    this.setState('BreakEnding');
+    // Nobody waits for a countdown with the police behind them
+    if (this.police.wanted.phase === 'clear') this.setState('BreakEnding');
+    else {
+      this.shift.breakMode.reset();
+      this.backToWork();
+    }
+  }
+
+  private backToWork(): void {
+    this.shift.timer.setFrozen(!this.shift.firstPickupMade);
+    this.audio.playPickupChime();
+    this.ui.hud.showPopup(t('BACK TO WORK!'), '#00e676', true);
+    this.events.emit('break:end', {});
+    this.setState('Driving');
+    this.saveShift();
   }
 
   private updateBreakGarageCheck(realDt: number): void {
@@ -2375,6 +2550,12 @@ export class Game {
     for (const g of this.map.garages) {
       const dist = Math.hypot(g.x - px, g.z - pz);
       if (dist <= BALANCE.garageRadius && this.vehicle.speed <= BALANCE.stopSpeedThreshold) {
+        if (this.police.wanted.phase !== 'clear') {
+          this.garageCooldown = 2.5;
+          this.audio.playClick();
+          this.ui.hud.showPopup(t('GARAGE CLOSED — LOSE THE POLICE FIRST!'), TROUBLE_RED);
+          return;
+        }
         this.garageStopTimer += realDt;
         this.stopProgress = Math.min(1, this.garageStopTimer / BALANCE.stopHoldDuration);
         this.stopLabel = t('ENTERING {place}...', { place: g.name.toUpperCase() });
@@ -2596,7 +2777,7 @@ export class Game {
       seed: this.shift.seed,
       score: this.shift.score,
       walletRemaining: this.shift.wallet.balance,
-      cashSpent: this.shift.wallet.totalSpent,
+      cashSpent: this.shift.wallet.totalSpent - this.shift.finesPaid,
       itemsBought: this.shift.itemsBought,
       deliveries: this.shift.deliveries,
       grades: { ...this.shift.grades },
@@ -2616,6 +2797,10 @@ export class Game {
       })),
       build,
       pairsFound: this.pairsFound,
+      arrested: this.arrested,
+      chases: this.shift.chases,
+      chasesEscaped: this.shift.chasesEscaped,
+      finesPaid: this.shift.finesPaid,
     };
 
     const { isNewBest } = this.storage.recordShift({
@@ -2663,6 +2848,7 @@ export class Game {
       this.state === 'Break' ||
       this.state === 'ShiftIntro' ||
       this.state === 'BreakEnding' ||
+      this.state === 'Busted' ||
       this.state === 'ShiftEnding';
     if (this.state === 'Driving' && this.storage.settings.adaptiveResolution && this.adaptive.update(realDt)) {
       this.syncPixelRatio();
@@ -2793,6 +2979,7 @@ export class Game {
       condition: this.shift.condition.condition,
       active: inWorld,
     });
+    this.showSirens(dt, inWorld);
 
     // HUD update
     if (inWorld || this.state === 'Resuming') {
@@ -2830,6 +3017,7 @@ export class Game {
           routeWaypoints: this.routeWaypoints,
           waitingPassengers: this.spawner.waiting,
           controlScheme: this.input.lastActiveDevice === 'gamepad' ? 'gamepad' : 'keyboard',
+          police: this.police,
         },
         dt
       );

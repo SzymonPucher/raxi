@@ -28,7 +28,10 @@ export type StatKey =
   | 'ability.cooldownMult'
   | 'traffic.density'
   | 'shop.priceMult'
-  | 'shop.repairMult';
+  | 'shop.repairMult'
+  | 'police.fine'
+  | 'police.patience'
+  | 'police.notice';
 
 export interface StatMod {
   stat: StatKey;
@@ -67,6 +70,9 @@ export const DEFAULT_BASE_STATS: Record<StatKey, number> = {
   'traffic.density': 1.0,
   'shop.priceMult': 1.0,
   'shop.repairMult': 1.0,
+  'police.fine': 1.0,
+  'police.patience': 1.0, // how long they search for the taxi
+  'police.notice': 1.0, // from how far they notice someone speeding
 };
 
 const STAT_MIN_CLAMP: Partial<Record<StatKey, number>> = {
@@ -98,6 +104,9 @@ const STAT_MIN_CLAMP: Partial<Record<StatKey, number>> = {
   'traffic.density': 0.2,
   'shop.priceMult': 0.2,
   'shop.repairMult': 0.1,
+  'police.fine': 0.25,
+  'police.patience': 0.5, // nobody gets rid of them at once
+  'police.notice': 0.3,
 };
 
 interface ModSource {

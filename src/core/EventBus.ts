@@ -10,6 +10,8 @@ export type GameState =
   | 'Break'
   | 'Shop'
   | 'BreakEnding'
+  /** Stopped by the police, who write a ticket */
+  | 'Busted'
   | 'ShiftEnding'
   | 'ShiftOver';
 
@@ -95,6 +97,13 @@ export interface GameEvents {
   'shop:open': { garageName: string };
   'shop:close': Record<string, never>;
   'shop:purchase': { kind: 'power' | 'repair' | 'cleanse' | 'reroll'; cost: number; label: string };
+
+  /** The police have seen something, and come after the taxi */
+  'police:chase': { crime: string };
+  /** They have given up, after so many `seconds` */
+  'police:escaped': { seconds: number };
+  /** The taxi was stopped. If it was not `paid`, the shift is over */
+  'police:busted': { fine: number; paid: boolean };
 
   'power:activated': { powerId: string; slot: number; duration: number };
   'power:ended': { powerId: string; slot: number };

@@ -322,8 +322,8 @@ export const PL_POWERS: Readonly<Record<string, string>> = {
   'Active: Hop 4 m into the air anywhere! 6 s cooldown.':
     'Aktywna: podskocz 4 m w górę, gdzie tylko chcesz! Ładowanie 6 s.',
   'Ghost Cab': 'Taksówka widmo',
-  'Active: 4 s phase through traffic, props & pedestrians with zero damage. 25 s cooldown.':
-    'Aktywna: przez 4 s przenikasz przez auta, przedmioty i pieszych bez żadnych uszkodzeń. Ładowanie 25 s.',
+  'Active: 4 s phase through traffic, props & pedestrians with zero damage, unseen by the police. 25 s cooldown.':
+    'Aktywna: przez 4 s przenikasz przez auta, przedmioty i pieszych bez żadnych uszkodzeń, a policja cię nie widzi. Ładowanie 25 s.',
   Shockwave: 'Fala uderzeniowa',
   'Active: Blast all traffic within 25 m away (+30 style per car). 18 s cooldown.':
     'Aktywna: odrzuca wszystkie auta w promieniu 25 m (+30 stylu za auto). Ładowanie 18 s.',
@@ -337,8 +337,8 @@ export const PL_POWERS: Readonly<Record<string, string>> = {
   'Active: throws a ramp onto the road ahead. 9 s cooldown.':
     'Aktywna: rzuca rampę na drogę przed tobą. Ładowanie 9 s.',
   'Borrowed Siren': 'Pożyczony kogut',
-  'Active: 6 s of blue lights. Everyone pulls over and stops. 18 s cooldown.':
-    'Aktywna: 6 s na sygnale. Wszyscy zjeżdżają na bok i stają. Ładowanie 18 s.',
+  'Active: 6 s of blue lights. Everyone pulls over and stops, and patrols take you for police. 18 s cooldown.':
+    'Aktywna: 6 s na sygnale. Wszyscy zjeżdżają na bok i stają, a patrole biorą cię za swoich. Ładowanie 18 s.',
   'Yoink Magnet': 'Magnes porywacz',
   'Active: flings the car ahead over your roof for $5 and style. 8 s cooldown.':
     'Aktywna: przerzuca auto z przodu nad twoim dachem za $5 i styl. Ładowanie 8 s.',
@@ -360,6 +360,33 @@ export const PL_POWERS: Readonly<Record<string, string>> = {
   'Monster Raxi': 'Monster Raxi',
   'Active: 8 s on giant wheels. Flatten cars for $3 and style each. 28 s cooldown.':
     'Aktywna: 8 s na olbrzymich kołach. Miażdż auta, każde za $3 i styl. Ładowanie 28 s.',
+  'Police Scanner': 'Skaner policyjny',
+  'Every patrol car in town shows on the minimap, and patrols notice you speeding from 25% less far per stack.':
+    'Każdy radiowóz w mieście widać na minimapie, a patrole zauważają zbyt szybką jazdę z odległości mniejszej o 25% za poziom.',
+  'Uncle in Uniform': 'Wujek w mundurze',
+  'He knows someone at the station: fines are 30% lower per stack.':
+    'Ma znajomości na komendzie: mandaty niższe o 30% za poziom.',
+  'Fake Plates': 'Lewe tablice',
+  'Once you are out of sight, the police give up 30% sooner.':
+    'Gdy znikniesz im z oczu, policja odpuszcza o 30% wcześniej.',
+  'Smoke Screen': 'Zasłona dymna',
+  'Active: 3 s of thick smoke behind you. The police cannot see through it, unless they are on your bumper. 16 s cooldown.':
+    'Aktywna: 3 s gęstego dymu za tobą. Policja nic przez niego nie widzi, chyba że siedzi ci na zderzaku. Ładowanie 16 s.',
+  'Oil Slick': 'Plama oleju',
+  'Active: spills oil behind you. Police cars spin round on it, and everybody else ends up wrecked. 14 s cooldown.':
+    'Aktywna: rozlewa za tobą olej. Radiowozy kręcą na nim bączki, a wszystkie inne auta kończą skasowane. Ładowanie 14 s.',
+  'Box of Doughnuts': 'Pudełko pączków',
+  'Active: throws doughnuts on the road. The nearest police car on your tail stops and eats for 5 s. 20 s cooldown.':
+    'Aktywna: rzuca pączki na drogę. Najbliższy radiowóz na twoim ogonie staje i zajada przez 5 s. Ładowanie 20 s.',
+  'Getaway Driver': 'Mistrz ucieczki',
+  '+15% top speed and acceleration while the police are after you. Losing them pays $40.':
+    '+15% prędkości maksymalnej i przyspieszenia, gdy ściga cię policja. Zgubienie jej daje $40.',
+  'Wanted Poster': 'List gończy',
+  '+40% cash from a delivery while the police are after you.':
+    '+40% gotówki z kursu, gdy ściga cię policja.',
+  'Breaking News': 'Z ostatniej chwili',
+  'A TV helicopter films you while the police have you in sight. It pays $3 a second.':
+    'Helikopter telewizji filmuje cię, dopóki policja ma cię na oku. Płaci $3 na sekundę.',
   'Glass Cannon Engine': 'Szklany silnik',
   '+25% top speed & acceleration.': '+25% prędkości maksymalnej i przyspieszenia.',
   'CURSE: Every crash costs 2 s of timer and +50% car damage taken.':
@@ -385,8 +412,8 @@ export const PL_POWERS: Readonly<Record<string, string>> = {
   'CURSE: The throttle is stuck. Brake to stop!': 'KLĄTWA: Gaz się zaciął. Żeby stanąć, hamuj!',
   'Fake Mustache': 'Sztuczne wąsy',
   '+35% cash from every delivery.': '+35% gotówki z każdego kursu.',
-  'CURSE: No license! Passing a police car above 70 km/h costs a $12 fine.':
-    'KLĄTWA: Bez licencji! Minięcie radiowozu powyżej 70 km/h kosztuje $12 mandatu.',
+  'CURSE: No license! Patrols notice you speeding from twice as far, and fines are 50% higher.':
+    'KLĄTWA: Bez licencji! Patrole zauważają zbyt szybką jazdę z dwa razy większej odległości, a mandaty są o 50% wyższe.',
   'Ticking Bomb': 'Tykająca bomba',
   '+60% cash from every delivery.': '+60% gotówki z każdego kursu.',
   'CURSE: Every ride is on a fuse. A quarter over par time it blows: −15% condition, −5 s.':
@@ -453,6 +480,15 @@ export const PL_POWERS: Readonly<Record<string, string>> = {
   'Closing Time': 'Zamykamy',
   'The last 20 seconds last twice as long and pay the most.':
     'Ostatnie 20 sekund trwa dwa razy dłużej i płaci najwięcej.',
+  'Smoke and Mirrors': 'Dym i lustra',
+  'Gone in a cloud, and nobody remembers the plate.':
+    'Znikasz w chmurze i nikt nie pamięta tablicy.',
+  'Prime Time': 'Najlepszy czas antenowy',
+  'Being wanted pays every second, and once more with every fare.':
+    'Pościg płaci co sekundę i jeszcze raz przy każdym kursie.',
+  'Bonnie and Clyde': 'Bonnie i Clyde',
+  'The more they want you, the faster and the richer you get.':
+    'Im bardziej cię szukają, tym szybciej jedziesz i tym więcej zarabiasz.',
   // Builds, and the numbers they work with
   Sideways: 'Bokiem',
   'Air Raxi': 'Air Raxi',
@@ -463,6 +499,7 @@ export const PL_POWERS: Readonly<Record<string, string>> = {
   'White Gloves': 'Białe rękawiczki',
   'Fat Wallet': 'Gruby portfel',
   'Full House': 'Komplet',
+  'Most Wanted': 'Wróg publiczny',
   "Devil's Garage": 'Diabelski warsztat',
   'Last Call': 'Ostatni dzwonek',
   Heat: 'Żar',
@@ -498,6 +535,7 @@ export const PL_BUILD_STEMS: Readonly<Record<BuildId, readonly string[]>> = {
   gloves: ['Foli'],
   wallet: ['portfel'],
   house: ['pasażer', 'Pasażer', 'miejsc', 'Miejsc'],
+  wanted: ['policj', 'Policj', 'radiow', 'Radiow', 'patrol'],
   devil: ['klątw'],
   last: ['zegar', 'Zegar'],
 };

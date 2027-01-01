@@ -27,6 +27,12 @@ export interface PowerSense {
   event: DifficultyEventKind | null;
   /** Style multiplier of the jumps of a Stunt Show, 1 without */
   stunt: number;
+  /** The police are after the taxi, whether they see it or still look for it */
+  wanted: boolean;
+  /** They have it in sight right now */
+  hunted: boolean;
+  /** The clock stands still, and there is nothing to earn */
+  onBreak: boolean;
 }
 
 export const IDLE_SENSE: PowerSense = {
@@ -43,6 +49,9 @@ export const IDLE_SENSE: PowerSense = {
   parUsed: 0,
   event: null,
   stunt: 1,
+  wanted: false,
+  hunted: false,
+  onBreak: false,
 };
 
 /** Things powers do to the town around the taxi. */
@@ -66,8 +75,12 @@ export interface PowerWorldActions {
   punchCarAhead(): boolean;
   /** Toss the cars the taxi has just run into, and drive on underneath */
   ramThrough(): void;
-  /** A police car close enough to see the taxi */
-  policeNearby(radius: number): boolean;
+  /** Smoke pours out of the tail. The police cannot look through it */
+  setSmoke(on: boolean): void;
+  /** Leaves a puddle behind the taxi that nobody can drive straight across */
+  spillOil(): void;
+  /** Takes the nearest police car off the taxi's tail for a while. False if there is none. */
+  throwDoughnuts(): boolean;
   /** Jump ahead along the route. False if there is no room. */
   wormhole(distance: number): boolean;
   setMonster(on: boolean): void;
@@ -163,7 +176,9 @@ export type PowerSound =
   | 'sizzle'
   | 'boing'
   | 'meow'
-  | 'page';
+  | 'page'
+  | 'hiss'
+  | 'splat';
 
 export type PowerHooks = Partial<{
   [E in keyof GameEvents]: (ctx: PowerCtx, ev: GameEvents[E], stacks: number) => void;

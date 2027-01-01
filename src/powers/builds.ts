@@ -12,6 +12,7 @@ export type BuildId =
   | 'gloves'
   | 'wallet'
   | 'house'
+  | 'wanted'
   | 'devil'
   | 'last';
 
@@ -42,6 +43,7 @@ export const BUILDS: Record<BuildId, BuildDef> = {
   gloves: build('gloves', 'White Gloves', '🫧', '#e1f5fe', ['Wrap']),
   wallet: build('wallet', 'Fat Wallet', '💵', '#9ccc65', ['wallet']),
   house: build('house', 'Full House', '👥', '#f48fb1', ['passengers', 'passenger', 'seat']),
+  wanted: build('wanted', 'Most Wanted', '🚔', '#82b1ff', ['police', 'patrols', 'patrol']),
   devil: build('devil', "Devil's Garage", '😈', '#ef5350', ['curses', 'curse']),
   last: build('last', 'Last Call', '⏰', '#ffab91', ['clock']),
 };
@@ -56,10 +58,11 @@ export const MAIN_BUILDS: readonly BuildId[] = [
   'gloves',
   'wallet',
   'house',
+  'wanted',
 ];
 export const SIDE_BUILDS: readonly BuildId[] = ['devil', 'last'];
 
-/** Main builds whose cards are dealt in one shift, out of the nine */
+/** Main builds whose cards are dealt in one shift, out of the ten */
 export const BUILDS_IN_TOWN = 5;
 
 /** The builds a shift deals: five main ones and a side one. */
@@ -125,6 +128,9 @@ export const PAIRS: readonly PowerPair[] = [
   pair('Gold Rush', ['coin_trail', 'coin_magnet'], 'Coins come to you, worth up to $5 each.'),
   pair('Night Bus', ['folding_seat', 'group_ticket', 'chain_reaction'], 'Every extra passenger pays, and the combo never ends.'),
   pair('Slide Show', ['slide_in_service', 'double_booking'], 'Slide past two stops in one drift.'),
+  pair('Smoke and Mirrors', ['smoke_screen', 'fake_plates'], 'Gone in a cloud, and nobody remembers the plate.'),
+  pair('Prime Time', ['breaking_news', 'wanted_poster'], 'Being wanted pays every second, and once more with every fare.'),
+  pair('Bonnie and Clyde', ['getaway_driver', 'wanted_poster'], 'The more they want you, the faster and the richer you get.'),
   pair('Bad Luck Club', ['black_cat', 'devils_tail'], 'A curse in every draft, and each one makes you faster and richer.'),
   pair('Closing Time', ['overtime', 'last_orders_bell', 'photo_finish'], 'The last 20 seconds last twice as long and pay the most.'),
 ];

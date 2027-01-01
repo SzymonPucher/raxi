@@ -54,8 +54,12 @@ export function numberMax(powers: PowerManager, id: NumberId): number {
   return id === 'momentum' ? max : Infinity;
 }
 
+/** These help the taxi along. All the others are worth money or time, and only grow while it is at work. */
+const ALSO_ON_BREAK: readonly NumberId[] = ['heat', 'momentum'];
+
 /** Raises or lowers a number within its limits. */
 export function changeNumber(powers: PowerManager, id: NumberId, amount: number): void {
+  if (powers.onBreak && amount > 0 && !ALSO_ON_BREAK.includes(id)) return;
   // Scrap also counts before the first card asks for it, so that a late card still finds some
   if (id !== 'scrap' && !numberShows(powers, id)) return;
   powers.setCounter(id, Math.max(0, Math.min(numberMax(powers, id), powers.getCounter(id) + amount)));

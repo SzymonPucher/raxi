@@ -9,6 +9,7 @@ import { Wallet } from '../src/gameplay/Wallet';
 import { createEmptyInputState } from '../src/input/Actions';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { WORLD_WHEEL_RAY_FILTER } from '../src/physics/collisionGroups';
+import { Police } from '../src/police/Police';
 import { PowerManager } from '../src/powers/PowerManager';
 import { StatSystem } from '../src/powers/StatSystem';
 import { PowerWorld } from '../src/powers/world/PowerWorld';
@@ -56,6 +57,7 @@ describe('What powers do to the town', () => {
   let stopAt: number | null;
   let wrecked: number[];
   let steering: number;
+  let police: Police;
 
   // The longest straight street, with the taxi in the right-hand lane at its beginning
   const street = () => {
@@ -123,11 +125,13 @@ describe('What powers do to the town', () => {
     stopAt = null;
     steering = 0;
     wrecked = [];
+    police = new Police(map, physics, traffic, vehicle, new Rng(1));
     world = new PowerWorld({
       map,
       physics,
       vehicle,
       traffic,
+      police,
       powers,
       fx: noEffects,
       nextStop: () => (stopAt === null ? null : street().at(stopAt, 0)),
@@ -349,14 +353,11 @@ describe('What powers do to the town', () => {
     expect(vehicle.velocity.length()).toBeGreaterThan(17);
   });
 
-  it('Borrowed Siren makes cars pull over and stop, and fools the police', () => {
+  it('Borrowed Siren makes cars pull over and stop', () => {
     const car = parkCar(50);
-    const police = parkCar(80, 'police');
-    expect(world.policeNearby(100)).toBe(true);
     world.setSiren(true);
-    expect(world.policeNearby(100)).toBe(false);
     const rng = new Rng(5);
-    car.speed = police.speed = 10;
+    car.speed = 10;
     for (let i = 0; i < 90; i++) traffic.update(STEP, vehicle, 0, rng, false);
     expect(car.speed).toBeLessThan(1);
     expect(car.swerveOffset).toBeGreaterThan(0.4);
@@ -461,8 +462,67 @@ describe('What powers do to the town', () => {
     expect(world.convoy.group.children).toHaveLength(2);
   });
 
+  it('Smoke Screen leaves clouds behind the taxi, which clear some seconds later', () => {
+    const { dirX, dirZ } = street();
+    world.setSmoke(true);
+    driveFromTo(10, 40);
+    const poured = police.eyes.clouds.length;
+    expect(poured).toBeGreaterThan(8);
+    for (const { x, z } of police.eyes.clouds) {
+      const ahead = (x - vehicle.currPosition.x) * dirX + (z - vehicle.currPosition.z) * dirZ;
+      expect(ahead).toBeLessThan(-2);
+    }
+    world.setSmoke(false);
+    driveFromTo(41, 60);
+    expect(police.eyes.clouds).toHaveLength(poured);
+    for (let i = 0; i < 7 / STEP; i++) world.update(STEP, ctx);
+    expect(police.eyes.clouds).toHaveLength(0);
+  });
+
+  it('Oil Slick wrecks those who drive into it once each, but nobody who creeps or comes too late', () => {
+    drive(40);
+    world.spillOil();
+    const fast = parkCar(35);
+    const slow = parkCar(36, 'hatchback');
+    fast.speed = 12;
+    slow.speed = 1;
+    for (let i = 0; i < 10; i++) world.update(STEP, ctx);
+    expect(wrecked).toEqual([fast.id]);
+    expect(fast.knocked).toBe(true);
+    for (let i = 0; i < 15 / STEP; i++) world.update(STEP, ctx);
+    slow.speed = 12;
+    world.update(STEP, ctx);
+    expect(wrecked).toEqual([fast.id]);
+  });
+
+  it('Box of Doughnuts: one box for every police car that is hungry, and none without a chase', () => {
+    parkCar(24, 'police');
+    drive(40);
+    expect(world.throwDoughnuts()).toBe(false);
+    police.call();
+    const options = { pace: 1, disguised: false, traits: { fine: 1, patience: 1, notice: 1 } };
+    for (let i = 0; i < 4; i++) police.update(STEP, options);
+    const [first] = police.cars;
+    expect(world.throwDoughnuts()).toBe(true);
+    expect(first.peckish).toBe(true);
+    expect(world.throwDoughnuts(), 'nobody else is hungry').toBe(false);
+
+    // Another one joins them, and the first box is still there for the first one
+    parkCar(18, 'police');
+    for (let i = 0; i < 13 / STEP && police.cars.length < 2; i++) police.update(STEP, options);
+    expect(police.cars).toHaveLength(2);
+    if (!first.peckish) first.tempt({ x: first.car.x, z: first.car.z, seconds: 5 });
+    expect(world.throwDoughnuts()).toBe(true);
+    expect(police.cars.every(({ peckish }) => peckish)).toBe(true);
+    expect(world.doughnuts.filter(({ place }) => place).length).toBe(2);
+    world.reset();
+    expect(world.doughnuts.some(({ place }) => place)).toBe(false);
+  });
+
   it('leaves nothing behind when a new shift starts', () => {
     stopAt = 180;
+    world.setSmoke(true);
+    driveFromTo(5, 10);
     world.layCoins(12);
     world.layGates(2);
     world.bowl();
@@ -474,6 +534,9 @@ describe('What powers do to the town', () => {
     expect(world.coins.left + world.gates.left + world.convoy.places.length).toBe(0);
     expect(world.ball.rolling || world.ramp.standing || world.sirenOn || world.rocketOn).toBe(false);
     expect(traffic.sirenRadius).toBe(0);
+    expect(police.eyes.clouds).toHaveLength(0);
+    world.update(STEP, ctx);
+    expect(police.eyes.clouds, 'the tap is shut as well').toHaveLength(0);
   });
 });
 

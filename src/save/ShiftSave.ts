@@ -2,6 +2,7 @@ import { ActiveDifficultyEvent } from '../gameplay/Difficulty';
 import { ActiveFare } from '../gameplay/Fare';
 import { PASSENGER_TYPES, PassengerTypeId } from '../gameplay/Passenger';
 import { Shift } from '../gameplay/Shift';
+import { WantedSave } from '../police/Wanted';
 import { PowersSave } from '../powers/PowerManager';
 import { ShopSave } from '../shop/Shop';
 import { MapId, isMapId } from '../world/MapRegistry';
@@ -83,6 +84,8 @@ export interface ShiftSave {
   onBreak: boolean;
   /** The shift was left at a drop-off that deals cards, and none has been picked yet */
   draftWaits: boolean;
+  /** The police were after the taxi. Missing in shifts from before there were any chases */
+  wanted?: WantedSave | null;
 }
 
 export function storeShift(save: ShiftSave): void {

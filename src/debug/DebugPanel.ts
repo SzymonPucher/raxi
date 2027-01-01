@@ -18,6 +18,7 @@ export interface DebugActions {
   teleportTo(x: number, y: number, z: number): void;
   setTier(tier: number): void;
   openDraft(): void;
+  callPolice(): void;
   startShiftWithSeed(seed: number): void;
 }
 
@@ -184,6 +185,8 @@ export class DebugPanel {
 
     cheatF.add(this.metrics, 'tierValue', 0, 10, 1).name('Tier');
     cheatF.add({ fn: () => actions.setTier(this.metrics.tierValue) }, 'fn').name('Apply Tier');
+
+    cheatF.add({ fn: () => actions.callPolice() }, 'fn').name('Call the Police');
 
     cheatF.add(this.metrics, 'fixedSeed').name('Seed');
     cheatF
