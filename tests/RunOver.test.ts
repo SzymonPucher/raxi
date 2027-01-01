@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { BALANCE } from '../src/core/config/balance';
 import { Rng } from '../src/core/Rng';
-import { BODY_SOUNDS, bodySound, variantsOf } from '../src/audio/bodySounds';
+import { BODY_SOUNDS, LOOPS, bodySound, variantsOf } from '../src/audio/bodySounds';
 import { Blood } from '../src/fx/Blood';
 import { createEmptyInputState } from '../src/input/Actions';
 import { Crowd, Person } from '../src/people/Crowd';
@@ -590,7 +590,7 @@ describe('Sounds of bodies', () => {
         expect(loudest, `${kind} ${i}`).toBeLessThanOrEqual(1);
         expect([...bodySound(kind, i).slice(0, 500)]).toEqual([...wave.slice(0, 500)]);
         // A loop goes round and round, everything else fades out
-        if (kind !== 'scrape') expect(Math.abs(wave[wave.length - 1]), `${kind} ${i}`).toBeLessThan(0.02);
+        if (!LOOPS.includes(kind)) expect(Math.abs(wave[wave.length - 1]), `${kind} ${i}`).toBeLessThan(0.02);
       }
     }
   });

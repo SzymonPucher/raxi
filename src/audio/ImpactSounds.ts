@@ -6,13 +6,13 @@ const APART = 0.045;
 /** A body that slides slower than this many m/s makes no noise. */
 const SILENT_PACE = 0.8;
 
-/** How a person sounds against the taxi, the road and a wheel. */
+/** How people and cars sound when they run into something. */
 export class ImpactSounds {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private readonly buffers = new Map<BodySound, AudioBuffer[]>();
   private readonly last = new Map<BodySound, { at: number; gain: number }>();
-  private scrape: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private readonly loops = new Map<BodySound, { source: AudioBufferSourceNode; gain: GainNode }>();
 
   start(ctx: AudioContext, destination: AudioNode): void {
     if (this.ctx) return;
@@ -63,6 +63,20 @@ export class ImpactSounds {
     }
   }
 
+  /**
+   * A car hits something.
+   * @param jolt by how many m/s that changes its speed
+   * @param side -1 = left of the listener, 1 = right
+   */
+  crash(jolt: number, distance = 0, side = 0): void {
+    const near = 1 / (1 + distance / 14);
+    const hard = Math.min(1, jolt / 16);
+    const play = (kind: BodySound, gain: number, pitch = 1, delay = 0) => this.play(kind, gain * near, pitch, delay, side);
+    play('panel', 0.22 + hard * 0.4, 0.95 - hard * 0.2);
+    if (jolt > 2.5) play('smash', 0.16 + hard * 0.74, 1.18 - hard * 0.34);
+    if (jolt > 5) play('glass', 0.06 + hard * 0.26, 1, 0.02);
+  }
+
   private play(kind: BodySound, gain: number, pitch: number, delay: number, side: number): void {
     const { ctx, out } = this;
     if (!ctx || !out || gain < 0.01) return;
@@ -87,27 +101,38 @@ export class ImpactSounds {
 
   /** Call every step with how fast the loudest body slides over the road, in m/s; 0 = none does. */
   slide(pace: number, distance = 0): void {
+    const volume = pace < SILENT_PACE ? 0 : Math.min(0.24, (pace - SILENT_PACE) * 0.03) / (1 + distance / 8);
+    this.goOn('scrape', volume, 0.7 + Math.min(0.7, pace * 0.05));
+  }
+
+  /** Call every step with how fast the taxi slides along something, in m/s; 0 = it does not. */
+  grind(pace: number): void {
+    this.goOn('grind', pace < SILENT_PACE ? 0 : Math.min(0.3, 0.05 + pace * 0.009), 0.75 + Math.min(0.5, pace * 0.014));
+  }
+
+  private goOn(kind: BodySound, volume: number, pitch: number): void {
     const { ctx, out } = this;
     if (!ctx || !out) return;
-    const volume = pace < SILENT_PACE ? 0 : Math.min(0.24, (pace - SILENT_PACE) * 0.03) / (1 + distance / 8);
-    if (!this.scrape) {
+    let loop = this.loops.get(kind);
+    if (!loop) {
       if (volume < 0.01) return;
       this.prepare();
       const source = ctx.createBufferSource();
-      source.buffer = this.buffers.get('scrape')![0];
+      source.buffer = this.buffers.get(kind)![0];
       source.loop = true;
       const gain = ctx.createGain();
       gain.gain.value = 0;
       source.connect(gain).connect(out);
       source.start();
-      this.scrape = { source, gain };
+      loop = { source, gain };
+      this.loops.set(kind, loop);
     }
-    const { source, gain } = this.scrape;
+    const { source, gain } = loop;
     gain.gain.setTargetAtTime(volume, ctx.currentTime, 0.04);
-    source.playbackRate.setTargetAtTime(0.7 + Math.min(0.7, pace * 0.05), ctx.currentTime, 0.08);
+    source.playbackRate.setTargetAtTime(pitch, ctx.currentTime, 0.08);
     if (volume === 0) {
       source.stop(ctx.currentTime + 0.3);
-      this.scrape = null;
+      this.loops.delete(kind);
     }
   }
 }

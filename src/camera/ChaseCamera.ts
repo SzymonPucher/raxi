@@ -19,6 +19,11 @@ const PORTRAIT_DISTANCE = 1.6;
 const MAX_CLIMB = 0.55;
 const CLIMB_RATE = 4.0;
 
+/** How a crash throws the view about: m/s at the start, and the spring that pulls it back */
+const KICK_SPEED = 13;
+const KICK_STIFFNESS = 190;
+const KICK_DRAG = 13;
+
 // How far rough ground shakes the view: metres up and down, and radians nodding and to the sides.
 // It goes on for as long as the taxi is off-road, so it is much weaker than the shake of a crash
 const RUMBLE = { bounce: 0.05, pitch: 0.009, roll: 0.01 };
@@ -76,6 +81,9 @@ export class ChaseCamera {
   private shakeIntensity = 0;
   private shakeTimer = 0;
   private shakeDuration = 0.2;
+  /** Thrown forward by a crash, and on its way back */
+  private readonly thrown = new THREE.Vector3();
+  private readonly thrownVelocity = new THREE.Vector3();
   public shakeEnabled = true;
   /** What rough ground does to the taxi */
   public rumble: Rumble | null = null;
@@ -154,6 +162,8 @@ export class ChaseCamera {
       .add(new THREE.Vector3(0, 2.7 * distance, 0));
     this.currentLook.copy(vehicle.currPosition).addScaledVector(vehicle.forwardDir, 4);
     this.hasPrevTargets = false;
+    this.thrown.set(0, 0, 0);
+    this.thrownVelocity.set(0, 0, 0);
     this.camera.position.copy(this.currentPos);
     this.camera.lookAt(this.currentLook);
   }
@@ -164,6 +174,24 @@ export class ChaseCamera {
       this.shakeIntensity = Math.min(1.6, intensity);
       this.shakeDuration = Math.max(0.08, duration);
       this.shakeTimer = this.shakeDuration;
+    }
+  }
+
+  /** Throws the view this way (a unit vector) and lets it swing back. `strength` 0..1 */
+  kick(dirX: number, dirZ: number, strength: number): void {
+    if (!this.shakeEnabled) return;
+    this.thrownVelocity.x += dirX * strength * KICK_SPEED;
+    this.thrownVelocity.z += dirZ * strength * KICK_SPEED;
+    this.thrownVelocity.y -= strength * KICK_SPEED * 0.25;
+    this.thrownVelocity.clampLength(0, KICK_SPEED);
+  }
+
+  private swingBack(dt: number): void {
+    const steps = Math.max(1, Math.ceil(dt * 240));
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.thrownVelocity.addScaledVector(this.thrown, -KICK_STIFFNESS * h).multiplyScalar(Math.max(0, 1 - KICK_DRAG * h));
+      this.thrown.addScaledVector(this.thrownVelocity, h);
     }
   }
 
@@ -325,7 +353,8 @@ export class ChaseCamera {
       if (this.shakeTimer <= 0) this.shakeIntensity = 0;
     }
 
-    this.camera.position.copy(this.currentPos).add(shakeOffset);
+    this.swingBack(dt);
+    this.camera.position.copy(this.currentPos).add(shakeOffset).add(this.thrown);
     this.camera.lookAt(this.currentLook);
     if (this.rumble && this.shakeEnabled) {
       this.camera.position.y += this.rumble.bounce * RUMBLE.bounce;

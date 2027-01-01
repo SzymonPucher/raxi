@@ -10,6 +10,7 @@ import {
   WORLD_WHEEL_RAY_FILTER,
   makeCollisionGroups,
 } from '../physics/collisionGroups';
+import { BOUNCE, Motion, carHull, yawInertia } from '../physics/crash';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
 import { Footprint } from '../traffic/footprint';
 import { HeightMap } from '../world/HeightMap';
@@ -112,6 +113,16 @@ const HALF_TYRE = 0.09;
 export const SWEEP_SPEED = 62;
 
 /**
+ * How far ahead (m) Rapier looks for what the taxi is about to run into. Without it the taxi is already deep inside
+ * another car by the time they touch, gets pushed out sideways and drives on as if nothing had been there.
+ */
+const LOOK_AHEAD = 3;
+/** How much of the corners of the collision box is cut off, in metres */
+const CORNER_CUT = 0.32;
+/** Seconds until the driver has the car fully under control again after a hard blow */
+const STAGGER_TIME = 0.45;
+
+/**
  * Custom raycast-wheel arcade vehicle controller (§5).
  * Local coordinate convention: +Z = back, -Z = forward, +X = right, +Y = up.
  */
@@ -179,6 +190,9 @@ export class ArcadeVehicle {
   private prevForwardSpeed = 0;
   private currentMass = 1200;
   private readonly preStepVel = new THREE.Vector3();
+  private preStepSpin = 0;
+  /** 1 right after a hard blow, 0 once the tires hold again */
+  private stagger = 0;
   private hopGraceTimer = 0;
   private driftHeldTime = 0;
   private driftDirection = 0;
@@ -195,20 +209,19 @@ export class ArcadeVehicle {
       .setTranslation(spawnPos.x, spawnPos.y, spawnPos.z)
       .setRotation({ x: 0, y: Math.sin(spawnYaw * 0.5), z: 0, w: Math.cos(spawnYaw * 0.5) })
       .setLinearDamping(cfg.linearDamping)
-      .setAngularDamping(cfg.angularDamping);
+      .setAngularDamping(cfg.angularDamping)
+      .setSoftCcdPrediction(LOOK_AHEAD);
 
     this.body = physics.world.createRigidBody(bodyDesc);
 
     // Offset collider up slightly relative to rigid body center of mass -> lowers COM by ~0.4m
-    const colDesc = RAPIER.ColliderDesc.cuboid(
-      cfg.chassisWidth * 0.5,
-      cfg.chassisHeight * 0.5,
-      cfg.chassisLength * 0.5
-    )
+    const hull = carHull(cfg.chassisWidth * 0.5, cfg.chassisHeight * 0.5, cfg.chassisLength * 0.5, CORNER_CUT);
+    const colDesc = RAPIER.ColliderDesc.convexHull(hull)!
       .setTranslation(0, -cfg.comOffsetY * 0.65, 0)
       .setMassProperties(cfg.mass, { x: 0, y: 0, z: 0 }, chassisInertia(cfg, cfg.mass), { x: 0, y: 0, z: 0, w: 1 })
       .setFriction(0.15)
-      .setRestitution(0.0)
+      // Averaged with what it hits, which hardly bounces by itself
+      .setRestitution(BOUNCE * 2)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setCollisionGroups(makeCollisionGroups(CG.PLAYER, PLAYER_NORMAL_FILTER));
 
@@ -402,6 +415,7 @@ export class ArcadeVehicle {
 
   setPositionAndYaw(x: number, y: number, z: number, yaw = 0): void {
     this.parkedAt = null;
+    this.stagger = 0;
     this.body.setTranslation({ x, y, z }, true);
     this.body.setRotation(
       { x: 0, y: Math.sin(yaw * 0.5), z: 0, w: Math.cos(yaw * 0.5) },
@@ -498,6 +512,35 @@ export class ArcadeVehicle {
   capturePreStepVelocity(): void {
     const v = this.body.linvel();
     this.preStepVel.set(v.x, v.y, v.z);
+    this.preStepSpin = this.body.angvel().y;
+  }
+
+  /** How the car moved right before the last physics step. */
+  get preImpactMotion(): Motion {
+    const { chassisWidth, inertiaLength } = this.vehicleStats.config;
+    return {
+      x: this.currPosition.x,
+      z: this.currPosition.z,
+      vx: this.preStepVel.x,
+      vz: this.preStepVel.z,
+      spin: this.preStepSpin,
+      mass: this.currentMass,
+      inertia: yawInertia(this.currentMass, chassisWidth, inertiaLength),
+    };
+  }
+
+  /**
+   * A blow that the driver feels: the tires let go for a moment and the body dips on its springs.
+   * @param strength 0..1
+   * @param dirX which way the blow pushes the car
+   */
+  takeBlow(strength: number, dirX: number, dirZ: number): void {
+    this.stagger = Math.max(this.stagger, strength);
+    const along = dirX * this.forwardDir.x + dirZ * this.forwardDir.z;
+    const across = dirX * this.rightDir.x + dirZ * this.rightDir.z;
+    // Stopped from the front the nose goes down; pushed to the right the car leans to the left
+    this.visualPitch = THREE.MathUtils.clamp(this.visualPitch + along * strength * 0.17, -0.2, 0.2);
+    this.visualRoll = THREE.MathUtils.clamp(this.visualRoll + across * strength * 0.17, -0.2, 0.2);
   }
 
   /**
@@ -514,16 +557,21 @@ export class ArcadeVehicle {
     let vz = v.z;
     let changed = false;
 
-    // 1. Cap abnormal single-step horizontal velocity jump (depenetration catapult)
-    const dvx = vx - this.preStepVel.x;
-    const dvz = vz - this.preStepVel.z;
-    const dvHoriz = Math.hypot(dvx, dvz);
-    const maxSingleStepDelta = 20.0;
-    if (dvHoriz > maxSingleStepDelta) {
-      const s = maxSingleStepDelta / dvHoriz;
-      vx = this.preStepVel.x + dvx * s;
-      vz = this.preStepVel.z + dvz * s;
-      changed = true;
+    // 1. However hard it stops, the car is not thrown back or aside any faster than this (depenetration catapult).
+    // The stop itself stays as it is: part of the old speed would only drive the car into the wall again.
+    if (preHoriz > 0.001) {
+      const dirX = this.preStepVel.x / preHoriz;
+      const dirZ = this.preStepVel.z / preHoriz;
+      const along = vx * dirX + vz * dirZ;
+      const across = vz * dirX - vx * dirZ;
+      const limit = Math.max(16, preHoriz * 0.3);
+      const newAlong = Math.max(along, -limit);
+      const newAcross = THREE.MathUtils.clamp(across, -20, 20);
+      if (newAlong !== along || newAcross !== across) {
+        vx = dirX * newAlong - dirZ * newAcross;
+        vz = dirZ * newAlong + dirX * newAcross;
+        changed = true;
+      }
     }
 
     // 2. A collision must never fling the car faster than its pre-impact speed (or topSpeed)
@@ -660,6 +708,7 @@ export class ArcadeVehicle {
 
     // Blinker auto-cancel timer
     if (this.hopGraceTimer > 0) this.hopGraceTimer = Math.max(0, this.hopGraceTimer - dt);
+    this.stagger = Math.max(0, this.stagger - dt / STAGGER_TIME);
     this.tickBarrelRoll(dt);
     if (this.blinker !== 'off') {
       this.blinkerOnTime += dt;
@@ -913,7 +962,8 @@ export class ArcadeVehicle {
         const driftFrontCancel = Math.min(0.12, eff.grip * 0.042);
         const driftRearCancel = Math.min(0.08, eff.handbrakeGrip * 0.036);
         const driftCancel = w.isFront ? driftFrontCancel : driftRearCancel;
-        const cancelFraction = THREE.MathUtils.lerp(normalCancel, driftCancel, this.driftBlend);
+        const cancelFraction =
+          THREE.MathUtils.lerp(normalCancel, driftCancel, this.driftBlend) * (1 - 0.75 * this.stagger);
 
         const wheelMassShare = eff.mass * 0.25;
         let latImpulseMag = -wheelLatVel * wheelMassShare * cancelFraction;
@@ -1178,7 +1228,7 @@ export class ArcadeVehicle {
           this.body.applyTorqueImpulse({ x: 0, y: yawAccel * yawInertia * dt * normalWeight, z: 0 }, true);
         } else if (absSlipDeg > 3.5) {
           // Clean straightening out when exiting a drift with neutral steering (zero tank-slapper!)
-          const straightenYaw = -this.driftSlipRad * 3.0 - curYawRate * 1.4;
+          const straightenYaw = (-this.driftSlipRad * 3.0 - curYawRate * 1.4) * (1 - 0.7 * this.stagger);
           this.body.applyTorqueImpulse(
             { x: 0, y: straightenYaw * yawInertia * 0.85 * dt * normalWeight, z: 0 },
             true

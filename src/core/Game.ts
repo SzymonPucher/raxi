@@ -6,6 +6,7 @@ import { ChaseCamera } from '../camera/ChaseCamera';
 import { AdaptiveResolution } from './AdaptiveResolution';
 import { BALANCE } from './config/balance';
 import { GRAPHICS_PRESETS, SUN_OFFSET, reachAtSpeed } from './config/graphics';
+import { CrashTime } from './CrashTime';
 import { EventBus, GameState } from './EventBus';
 import { FullscreenManager } from './FullscreenManager';
 import { Loop } from './Loop';
@@ -14,6 +15,7 @@ import { DebugPanel } from '../debug/DebugPanel';
 import { applyShaderTweaks } from './ShaderTweaks';
 import { GARAGE_COLOR, StopMarker } from '../fx/StopMarker';
 import { Blood } from '../fx/Blood';
+import { CrashFx } from '../fx/CrashFx';
 import { EffectsManager } from '../fx/EffectsManager';
 import { PowerFx } from '../fx/PowerFx';
 import { TaxiFx } from '../fx/TaxiFx';
@@ -37,6 +39,7 @@ import {
 import { DifficultyEventKind } from '../gameplay/Difficulty';
 import { Shift, ShiftSummary } from '../gameplay/Shift';
 import { InputManager } from '../input/InputManager';
+import { ramp } from '../physics/crash';
 import { CollisionContactEvent, PhysicsWorld } from '../physics/PhysicsWorld';
 import { BuildId, PAIRS, PowerPair, pairsWith, pickTown, strongestBuild } from '../powers/builds';
 import { DraftOffer, generateDraftOffer } from '../powers/Draft';
@@ -59,6 +62,7 @@ import {
 import { GameSettings, Storage } from '../save/Storage';
 import { Shop } from '../shop/Shop';
 import type { Blow, Striker } from '../traffic/Casualties';
+import { Collision, CrashReport, Crashes, Scrape } from '../traffic/Crashes';
 import { PedestriansManager } from '../traffic/Pedestrians';
 import { TrafficLights } from '../traffic/TrafficLights';
 import { TrafficManager } from '../traffic/TrafficManager';
@@ -112,6 +116,14 @@ const SLOWEST_CLOCK = 0.4;
 const SLOW_WORLD = 0.4;
 /** km/h at which a car that gets hit is a wreck */
 const WRECK_KMH = 50;
+/** Metres from the taxi */
+const CRASHES_SHOWN_WITHIN = 110;
+/** Metres that the hardest crash dents a car in, and the taxi */
+const CAR_DENT = 0.5;
+const TAXI_DENT = 0.2;
+/** What it takes to hold the picture for a moment: m/s that the taxi loses at once, or how high the other one flies */
+const SLOW_MOTION_JOLT = 11;
+const SLOW_MOTION_SHOW = 0.75;
 /** A Party Bus picks up everyone within this many metres */
 const PARTY_RADIUS = 60;
 const BORROWED_TIME = { above: 45, perSecond: 3 };
@@ -168,6 +180,11 @@ export class Game {
   private readonly blood = new Blood();
   private lights!: TrafficLights;
   private traffic!: TrafficManager;
+  private crashes!: Crashes;
+  private readonly crashFx: CrashFx;
+  private readonly crashTime = new CrashTime();
+  /** Seconds that the taxi has been sliding along something */
+  private scraping = 0;
   private peds!: PedestriansManager;
   private readonly ui: UIManager;
   private readonly fullscreen: FullscreenManager;
@@ -264,7 +281,8 @@ export class Game {
     this.input = new InputManager(this.storage.bindings);
     this.vehicleStats = new VehicleStats(this.stats);
     this.fx = new EffectsManager();
-    this.scene.add(this.fx.group, this.powerFx.group, this.blood.group);
+    this.crashFx = new CrashFx(this.fx, this.powerFx, (x, z) => this.map.heightMap.sample(x, z));
+    this.scene.add(this.fx.group, this.powerFx.group, this.blood.group, this.crashFx.group);
 
     this.ui = new UIManager(uiRoot, {
       onNewShift: () => {
@@ -406,6 +424,7 @@ export class Game {
     this.input.touch.setFullscreenState(initialFsState);
     this.ui.hud.showAbilitiesOn(this.input.touch.abilityButtons, '');
     this.events.on('power:activated', () => this.input.touch.buzz(35));
+    this.events.on('car:repaired', ({ amount }) => this.mendDents(amount));
     this.powerManager.onActivated = (ev) => this.events.emit('power:activated', ev);
 
     // 3. Build initial selected map world, physics, vehicle, traffic, peds, & debug panel
@@ -445,7 +464,7 @@ export class Game {
     // 10. Start main loop & show Main Menu
     this.loop = new Loop({
       fixedUpdate: (dt) => this.fixedUpdate(dt),
-      render: (alpha, realDt) => this.renderFrame(alpha, realDt),
+      render: (alpha, dt, realDt) => this.renderFrame(alpha, dt, realDt),
     });
 
     this.returnToMainMenu();
@@ -564,6 +583,8 @@ export class Game {
 
     this.traffic = new TrafficManager(this.map, this.physics, this.lights);
     this.scene.add(this.traffic.group);
+    this.crashes = new Crashes(this.physics, this.vehicle, this.traffic);
+    this.crashFx.clear();
 
     this.peds = new PedestriansManager(this.map, this.physics);
     this.peds.seatPeople(this.city.benchSeats ?? []);
@@ -688,7 +709,9 @@ export class Game {
     this.input.autoGas.enabled = s.touchAutoGas;
     this.ui.hud.setVignette(preset.vignette);
     this.fx.setMaxParticles(preset.maxParticles);
-    this.powerFx.glow.setLimit(preset.maxParticles / GRAPHICS_PRESETS.high.maxParticles);
+    const particles = preset.maxParticles / GRAPHICS_PRESETS.high.maxParticles;
+    this.powerFx.glow.setLimit(particles);
+    this.crashFx.amount = Math.max(0.3, Math.min(1, particles));
 
     if (!s.adaptiveResolution || 'graphicsPreset' in patch || 'resolutionScale' in patch) this.adaptive.reset();
     this.syncPixelRatio();
@@ -875,6 +898,11 @@ export class Game {
     this.shop.reset();
     this.spawner.reset();
     this.traffic.reset();
+    this.crashes.reset();
+    this.crashFx.clear();
+    this.crashTime.reset();
+    this.scraping = 0;
+    this.vehicleVisual.mendDents(0);
     this.peds.reset();
     this.lights.reset();
     this.fx.clearSkids();
@@ -1357,18 +1385,22 @@ export class Game {
     const nearMisses = this.traffic.update(townDt, this.vehicle, targetTraffic, this.rng, !inBreak);
     this.powerWorld.update(dt, inBreak ? this.withoutPay(powerCtx) : powerCtx);
 
-    // 4. Physics step + contacts (wake nearby kinematic traffic & clamp catapult spikes)
-    this.traffic.preparePlayerCollisions(this.vehicle);
-    this.vehicle.capturePreStepVelocity();
+    // 4. Physics step + contacts (wake the kinematic traffic it is about to hit & clamp catapult spikes)
+    this.crashes.beforeStep(dt);
     this.peds.beforeStep(this.vehicle, dt);
     const contacts: CollisionContactEvent[] = [];
     this.physics.step(dt, (ev) => contacts.push(ev));
-    const hitTraffic = contacts.some((c) => c.tagA?.kind === 'traffic' || c.tagB?.kind === 'traffic');
+    const hitTraffic = contacts.some(
+      ({ tagA, tagB }) =>
+        (tagA?.kind === 'player' && tagB?.kind === 'traffic') || (tagA?.kind === 'traffic' && tagB?.kind === 'player')
+    );
     this.vehicle.clampPostStepVelocity(hitTraffic);
     this.vehicle.syncFromBody();
 
-    // 5. Process contacts (traffic hits, wall hits, breakable props)
+    // 5. Process contacts (breakable props, traffic hits, wall hits)
     this.processContacts(contacts, inBreak, powerCtx);
+    const crashes = this.crashes.afterStep(contacts, this.powerManager.has('bulldozer_bumper'));
+    this.processCollisions(crashes, dt, inBreak, powerCtx);
 
     // 6. Pedestrians (hitting one damages the car in Break mode too §8.5!)
     this.showBlows(this.peds.afterStep(this.vehicle, dt), dt);
@@ -1410,15 +1442,12 @@ export class Game {
     inBreak: boolean,
     powerCtx: PowerCtx
   ): void {
-    const strict = inBreak ? 0 : this.shift.highestStrictness;
-
     for (const c of contacts) {
       const a = c.tagA;
       const b = c.tagB;
       if (!a || !b) continue;
       if (a.kind !== 'player' && b.kind !== 'player') continue;
       const other = a.kind === 'player' ? b : a;
-      const impulse = c.totalForceMagnitude;
 
       if (other.kind === 'prop') {
         if (this.city.props.markSmashed(other.id)) {
@@ -1437,46 +1466,77 @@ export class Game {
         continue;
       }
 
-      if (other.kind === 'traffic' && impulse > 700) {
-        const bulldozer = this.powerManager.has('bulldozer_bumper');
-        // Knock traffic car dramatically (§5.3, §7.1)
-        if (impulse > BALANCE.trafficKnockImpulseThreshold || this.vehicle.speed > 14 || bulldozer) {
-          this.traffic.knockCarById(
-            other.id,
-            this.vehicle.preImpactVelocity,
-            bulldozer,
-            this.vehicle.mass
-          );
-        }
-        const car = this.traffic.getCarById(other.id);
-        if (car && (bulldozer || this.vehicle.preImpactVelocity.length() * 3.6 >= WRECK_KMH)) this.powerWorld.wreck(car);
-        const hit = this.shift.safety.recordTrafficHit(impulse, strict, bulldozer);
-        if (hit) {
-          this.onVehicleCrash('traffic', impulse, hit.penalty, hit.carDamage, inBreak, powerCtx);
-        }
-      } else if (other.kind === 'building' && impulse > 1200) {
-        const hit = this.shift.safety.recordWallHit(impulse, strict);
-        if (hit) {
-          this.onVehicleCrash('wall', impulse, hit.penalty, hit.carDamage, inBreak, powerCtx);
-        }
-      } else if (other.kind === 'ground' && impulse > 1200) {
-        if (!inBreak) {
-          this.maybePlaySpecialAccident();
-        }
-      }
+      if (other.kind === 'ground' && c.totalForceMagnitude > 1200 && !inBreak) this.maybePlaySpecialAccident();
     }
   }
 
+  /** Everything that hit the taxi, and everything that the cars it hit ran into. */
+  private processCollisions({ collisions, scrapes }: CrashReport, dt: number, inBreak: boolean, powerCtx: PowerCtx): void {
+    const { vehicle, audio } = this;
+    const { currPosition: p } = vehicle;
+    const bulldozer = this.powerManager.has('bulldozer_bumper');
+    const strict = inBreak ? 0 : this.shift.highestStrictness;
+
+    for (const hit of collisions) {
+      const { by, car, x, z, joltA, joltB } = hit;
+      const distance = Math.hypot(x - p.x, z - p.z);
+      if (distance < CRASHES_SHOWN_WITHIN) {
+        this.crashFx.collision(hit);
+        const side = ((x - p.x) * vehicle.rightDir.x + (z - p.z) * vehicle.rightDir.z) / Math.max(4, distance);
+        audio.bodies.crash(car?.isCyclist ? joltA * 2 : Math.max(joltA, joltB), by ? distance : 0, by ? side : 0);
+      }
+      if (by) {
+        by.dent(x, hit.y, z, -hit.nx, -hit.nz, CAR_DENT * ramp(joltA, 2, 18));
+        car?.dent(x, hit.y, z, hit.nx, hit.nz, CAR_DENT * ramp(joltB, 2, 18));
+        // A wreck of its own, which does not knock over the next one with a Domino Effect
+        if (car && hit.pileUp > 1 && this.powerWorld.wreck(car, false) && !inBreak) {
+          this.ui.hud.showPopup(t('PILE-UP ×{count}', { count: hit.pileUp }), '#ff9100');
+        }
+        continue;
+      }
+
+      if (car) {
+        car.dent(x, hit.y, z, hit.nx, hit.nz, CAR_DENT * ramp(joltB, 2, 18));
+        if (bulldozer || vehicle.preImpactVelocity.length() * 3.6 >= WRECK_KMH) this.powerWorld.wreck(car);
+      }
+      // A cyclist hardly slows the taxi down, but it is an accident all the same
+      const jolt = car?.isCyclist ? Math.max(joltA, joltB * 0.5) : joltA;
+      const cost = car
+        ? this.shift.safety.recordTrafficHit(jolt, strict, bulldozer)
+        : this.shift.safety.recordWallHit(jolt, strict);
+      if (cost) this.onVehicleCrash(car ? 'traffic' : 'wall', jolt, cost.penalty, cost.carDamage, inBreak, powerCtx, hit);
+    }
+
+    // Sliding along something costs nothing at first. Who keeps at it pays as for the gentlest crash
+    let fastest: Scrape | null = null;
+    for (const scrape of scrapes) {
+      this.crashFx.scrape(scrape, vehicle.velocity.x, vehicle.velocity.z, dt);
+      if (!fastest || scrape.pace > fastest.pace) fastest = scrape;
+    }
+    audio.bodies.grind(fastest?.pace ?? 0);
+    this.scraping = Math.max(0, this.scraping + (fastest ? dt : -dt * 2));
+    if (fastest && this.scraping >= BALANCE.scrapeSeconds) {
+      this.scraping = 0;
+      const { kind } = fastest;
+      const jolt = BALANCE.crashMinJolt;
+      const cost =
+        kind === 'traffic'
+          ? this.shift.safety.recordTrafficHit(jolt, strict, bulldozer)
+          : this.shift.safety.recordWallHit(jolt, strict);
+      if (cost) this.onVehicleCrash(kind, jolt, cost.penalty, cost.carDamage, inBreak, powerCtx);
+    }
+  }
+
+  /** @param jolt by how many m/s it changed the speed of the taxi */
   private onVehicleCrash(
     kind: 'traffic' | 'wall',
-    impulse: number,
+    jolt: number,
     penalty: number,
     carDamage: number,
     inBreak: boolean,
-    powerCtx: PowerCtx
+    powerCtx: PowerCtx,
+    hit?: Collision
   ): void {
-    const p = this.vehicle.currPosition;
-    this.fx.spawnSparks(p.x, p.y + 0.5, p.z, impulse > 6000 ? 16 : 9);
     const relief = this.softenCrash({ kind, speedKmh: this.vehicle.preImpactVelocity.length() * 3.6 }, inBreak, powerCtx);
     if (relief.shrugOff) {
       this.audio.playImpact('light');
@@ -1485,10 +1545,16 @@ export class Game {
     }
     penalty *= relief.penalty;
     carDamage *= relief.damage;
-    const intensity = impulse > 8000 ? 'heavy' : impulse > 3500 ? 'medium' : 'light';
-    this.audio.playImpact(intensity);
-    this.chaseCam.addShake(intensity === 'heavy' ? 0.9 : intensity === 'medium' ? 0.5 : 0.25, 0.28);
-    this.input.gamepad.rumble(180, intensity === 'heavy' ? 0.8 : 0.4, 0.3);
+    const hard = ramp(jolt, BALANCE.crashMinJolt, BALANCE.crashMaxJolt);
+    this.chaseCam.addShake(0.2 + 0.7 * hard, 0.2 + 0.16 * hard);
+    this.input.gamepad.rumble(130 + 200 * hard, 0.35 + 0.65 * hard, 0.25 + 0.35 * hard);
+    this.input.touch.buzz(Math.round(20 + 70 * hard));
+    if (hit) {
+      // Everyone in the taxi is thrown the way it was going
+      this.chaseCam.kick(hit.nx, hit.nz, hard);
+      this.vehicleVisual.dent(hit.x, hit.y, hit.z, -hit.nx, -hit.nz, TAXI_DENT * ramp(jolt, 2, 15));
+      if (this.storage.settings.cameraShake && (jolt > SLOW_MOTION_JOLT || hit.show > SLOW_MOTION_SHOW)) this.crashTime.hold();
+    }
 
     // Car damage applies in BOTH Driving & Break modes (§8.5)
     this.applyCarDamage(carDamage, kind);
@@ -1505,10 +1571,16 @@ export class Game {
       }
       this.speakPassenger('angry');
       this.maybePlaySpecialAccident();
-      const ev = { kind, impulse, penalty };
+      const ev = { kind, jolt, penalty };
       this.events.emit('safety:collision', ev);
       this.powerManager.dispatch('safety:collision', ev, powerCtx);
     }
+  }
+
+  /** The dents go out with the damage. */
+  private mendDents(repaired: number): void {
+    const left = BALANCE.carConditionMax - this.shift.condition.condition;
+    this.vehicleVisual.mendDents(left <= 0 ? 0 : left / (left + repaired));
   }
 
   private softenCrash(crash: Crash, inBreak: boolean, powerCtx: PowerCtx): CrashRelief {
@@ -2405,6 +2477,7 @@ export class Game {
     if (res.ok) {
       this.shift.itemsBought += 1;
       this.vehicleStats.perfMult = this.shift.condition.performanceMult;
+      this.mendDents(pct);
       this.blood.stains.wash();
       this.audio.playRepairWrench();
       this.events.emit('shop:purchase', { kind: 'repair', cost: res.cost, label: res.label ?? '' });
@@ -2587,7 +2660,7 @@ export class Game {
     }
   }
 
-  private renderFrame(alpha: number, realDt: number): void {
+  private renderFrame(alpha: number, dt: number, realDt = dt): void {
     const preset = GRAPHICS_PRESETS[this.storage.settings.graphicsPreset];
     const inWorld =
       this.state === 'Driving' ||
@@ -2599,11 +2672,13 @@ export class Game {
       this.syncPixelRatio();
     }
 
+    this.loop.pace = this.crashTime.update(inWorld ? realDt : 0);
+
     // Holds still while the game is paused
-    this.rumble.update(inWorld ? realDt : 0, this.vehicle.speed, this.vehicle.offRoadShare);
+    this.rumble.update(inWorld ? dt : 0, this.vehicle.speed, this.vehicle.offRoadShare);
 
     // Update vehicle visual
-    this.vehicleVisual.update(inWorld ? alpha : 1, realDt, {
+    this.vehicleVisual.update(inWorld ? alpha : 1, dt, {
       powers: this.powerManager,
       sense: this.sense,
       shift: this.shift,
@@ -2651,7 +2726,7 @@ export class Game {
       this.chaseCam.update(
         this.vehicle,
         inWorld ? alpha : 1,
-        realDt,
+        dt,
         inp.lookBack,
         inp.cameraLeft,
         inp.cameraRight,
@@ -2669,7 +2744,7 @@ export class Game {
 
     // After a crash the view opens up again over a second or so, not at once
     const reach = this.state === 'MainMenu' ? 1 : reachAtSpeed(this.vehicle.speed);
-    this.reach += (reach - this.reach) * (1 - Math.exp(-2.5 * realDt));
+    this.reach += (reach - this.reach) * (1 - Math.exp(-2.5 * dt));
     this.fog.near = preset.fogNear * this.reach;
     this.fog.far = preset.fogFar * this.reach;
 
@@ -2684,11 +2759,12 @@ export class Game {
 
     // Props, FX, Garage beams animation
     if (inWorld) {
-      this.city.props.update(realDt, vp.x, vp.z);
-      this.fx.update(realDt, this.vehicle, this.shift.condition.condition);
-      this.powerWorld.draw(realDt, alpha);
-      this.taxiFx.update(realDt);
-      this.powerFx.update(realDt, this.camera.position);
+      this.city.props.update(dt, vp.x, vp.z);
+      this.fx.update(dt, this.vehicle, this.shift.condition.condition);
+      this.powerWorld.draw(dt, alpha);
+      this.taxiFx.update(dt);
+      this.crashFx.update(dt, this.traffic.everyone, vp.x, vp.z);
+      this.powerFx.update(dt, this.camera.position);
     }
     this.city.update?.(this.timeSec);
     // Garages only open during a break; until then their markers stay in the background
@@ -2709,7 +2785,7 @@ export class Game {
     const throttle = pedalsLive ? this.input.state.throttle : 0;
     const brake = pedalsLive ? this.input.state.brake : 0;
     const reversing = this.vehicle.isReversing && !inIntro;
-    this.audio.update(realDt, {
+    this.audio.update(dt, {
       speed: this.vehicle.speed,
       throttle: reversing ? brake : throttle,
       brake: reversing ? throttle : brake,
@@ -2759,7 +2835,7 @@ export class Game {
           waitingPassengers: this.spawner.waiting,
           controlScheme: this.input.lastActiveDevice === 'gamepad' ? 'gamepad' : 'keyboard',
         },
-        realDt
+        dt
       );
     }
 

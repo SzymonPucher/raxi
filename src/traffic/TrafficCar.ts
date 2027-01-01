@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CG, makeCollisionGroups } from '../physics/collisionGroups';
+import { BOUNCE, Motion, carHull, ramp, yawInertia } from '../physics/crash';
 import { PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
+import { Dents } from '../vehicle/Dents';
 import { ROAD_SURFACE_LIFT, VehicleModelName, getVehicleModel } from '../vehicle/VehicleModels';
 import { MapDefinition } from '../world/mapData';
 import { RoadEdge } from '../world/RoadGraph';
@@ -329,6 +331,10 @@ export interface TrafficTurnCurve {
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _tmpQuat = new THREE.Quaternion();
 const _tmpMatrix = new THREE.Matrix4();
+const _dentAt = new THREE.Vector3();
+const _dentPush = new THREE.Vector3();
+/** Metres by which a bumper is pushed in at most */
+const DEEPEST_DENT = 0.55;
 
 const COLLIDES_WITH = CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE | CG.PEDESTRIAN;
 /** Seconds a car thrown through the air cannot hit the taxi. */
@@ -336,6 +342,27 @@ const FLIGHT_TIME = 1.6;
 /** Height of a flattened car compared to before. */
 const CRUSHED_HEIGHT = 0.24;
 const CRUSHED_DESPAWN_TIME = 6;
+
+/**
+ * Cars weigh this share of what they really do. The taxi keeps more of its speed that way when it runs into one,
+ * and what it hits flies further.
+ */
+const LIGHTNESS = 0.62;
+/** Jolts (m/s) at which a car that was hit begins to lift off, and at which it flies as high as it gets */
+const LIFT_OFF = [8, 20] as const;
+/** What the hardest hit gives a car of ordinary weight on top: m/s upwards, and rad/s of tumbling */
+const LIFT = 4.6;
+const TUMBLE = 5;
+const SHOVE = 2.5;
+const MAX_TUMBLE = 6.5;
+/** No tumbling car is this light or this heavy to the show, compared to one of 1400 kg */
+const SHOW_WEIGHT = [0.12, 1.15] as const;
+
+/** Shared by everyone who was hit by the taxi or by someone it hit. */
+export interface PileUp {
+  /** How many of them are wrecks that the taxi gets paid for */
+  cars: number;
+}
 
 const CYCLIST_WHEEL_RADIUS = 0.34;
 const CYCLIST_HIP_Y = 0.1;
@@ -357,6 +384,13 @@ export class TrafficCar {
   public frozenFor = 0;
   /** Lies flat on the road after a giant wheel rolled over it */
   public crushed = false;
+  /** Something has really hit it. Otherwise it only made room in the physics for a taxi that came close. */
+  public struck = false;
+  /** Hit by the taxi (0), by a car that the taxi hit (1) and so on */
+  public generation = 0;
+  public pileUp: PileUp | null = null;
+  /** Seconds for which smoke still comes out of it */
+  public smokeFor = 0;
   private launched = false;
   /** Has been counted as a wreck: every car only counts once */
   public wrecked = false;
@@ -388,6 +422,8 @@ export class TrafficCar {
   private wheelMesh: THREE.InstancedMesh | null = null;
   private wheels: MergedVehicleTemplate['wheels'];
   private wheelSpin = 0;
+  private readonly lostWheels = new Set<number>();
+  private dents!: Dents;
   /** Where the car is after the last physics step, and where it was before. The mesh is drawn in between. */
   private readonly position = new THREE.Vector3();
   private readonly rotation = new THREE.Quaternion();
@@ -415,30 +451,27 @@ export class TrafficCar {
     this.spec = VEHICLE_SPECS[kind];
     this.isCyclist = kind === 'cyclist';
     this.cruiseSpeed = this.isCyclist ? getCyclistCruiseSpeed(id) : 0;
-    this.mesh = this.buildMesh(this.spec, id, kind === 'bus' ? busModel : kind);
+    this.mesh = this.buildMesh(this.spec, kind === 'bus' ? busModel : kind);
     this.mesh.visible = false;
 
-    const bodyDesc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -200, 0);
+    const bodyDesc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -200, 0).setSoftCcdPrediction(1);
     this.body = physics.world.createRigidBody(bodyDesc);
-    const colDesc = RAPIER.ColliderDesc.cuboid(
-      this.spec.w * 0.5,
-      this.spec.h * 0.5,
-      this.spec.l * 0.5
-    )
-      .setMass(this.spec.mass)
+    const hull = carHull(this.spec.w * 0.5, this.spec.h * 0.5, this.spec.l * 0.5, this.spec.w * 0.16);
+    const colDesc = RAPIER.ColliderDesc.convexHull(hull)!
+      .setMass(this.mass)
       .setFriction(0.5)
-      .setRestitution(0.02)
+      .setRestitution(BOUNCE * 0.2)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
     this.collider = physics.world.createCollider(colDesc, this.body);
     physics.registerTag(this.collider, { kind: 'traffic', id });
   }
 
-  private buildMesh(spec: VehicleSpec, seed: number, model: keyof TrafficSharedAssets['templates']): THREE.Group {
+  private buildMesh(spec: VehicleSpec, model: keyof TrafficSharedAssets['templates']): THREE.Group {
     const group = new THREE.Group();
     const assets = getSharedAssets();
     const tmpl = assets.templates[model];
-    const color = spec.colors[seed % spec.colors.length];
+    const { color } = this;
     const paintMat = new THREE.MeshPhongMaterial({
       color,
       vertexColors: !!tmpl.paintGeo.attributes.color, // baked ambient occlusion
@@ -452,6 +485,7 @@ export class TrafficCar {
     const detailsMesh = new THREE.Mesh(tmpl.detailsGeo, assets.detailsMat);
     detailsMesh.castShadow = spec.kind === 'truck'; // its white cargo box is a detail, not paint
     group.add(paintMesh, detailsMesh);
+    this.dents = new Dents([paintMesh, detailsMesh], DEEPEST_DENT);
 
     if (tmpl.wheels) {
       this.wheelMesh = new THREE.InstancedMesh(tmpl.wheels.geo, assets.detailsMat, tmpl.wheels.centers.length);
@@ -518,12 +552,48 @@ export class TrafficCar {
     this.mesh.visible = true;
   }
 
+  /** Of its paint */
+  get color(): number {
+    return this.spec.colors[this.id % this.spec.colors.length];
+  }
+
+  /**
+   * Crumples the bodywork around a place in the world.
+   * @param dirX which way the metal is pushed
+   */
+  dent(x: number, y: number, z: number, dirX: number, dirZ: number, depth: number): void {
+    if (this.isCyclist || this.crushed || depth <= 0) return;
+    _tmpQuat.copy(this.rotation).invert();
+    _dentAt.set(x, y, z).sub(this.position).applyQuaternion(_tmpQuat);
+    _dentPush.set(dirX, 0, dirZ).applyQuaternion(_tmpQuat);
+    this.dents.add(_dentAt, _dentPush, depth, 0.9 + depth * 2);
+  }
+
+  /** The wheel nearest to a place comes off. Null if there is none left there. */
+  loseWheel(
+    x: number,
+    y: number,
+    z: number
+  ): { geometry: THREE.BufferGeometry; material: THREE.Material; radius: number; at: THREE.Vector3 } | null {
+    if (!this.wheels || !this.wheelMesh) return null;
+    const { centers, geo, radius } = this.wheels;
+    _dentAt.set(x, y, z).sub(this.position).applyQuaternion(_tmpQuat.copy(this.rotation).invert());
+    const distance = (i: number) => centers[i].distanceToSquared(_dentAt);
+    const nearest = centers.map((_, i) => i).reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    if (this.lostWheels.has(nearest)) return null;
+    this.lostWheels.add(nearest);
+    this.poseWheels();
+    const at = centers[nearest].clone().applyQuaternion(this.rotation).add(this.position);
+    return { geometry: geo, material: this.wheelMesh.material as THREE.Material, radius, at };
+  }
+
   private poseWheels(): void {
     if (!this.wheelMesh || !this.wheels) return;
     this.wheels.centers.forEach((center, i) => {
       // Left-hand wheels are the same model turned around, so the rims face outwards on both sides.
       _tmpEuler.set(-this.wheelSpin, center.x < 0 ? Math.PI : 0, 0, 'XYZ');
       _tmpMatrix.makeRotationFromEuler(_tmpEuler).setPosition(center);
+      if (this.lostWheels.has(i)) _tmpMatrix.makeScale(0, 0, 0);
       this.wheelMesh!.setMatrixAt(i, _tmpMatrix);
     });
     this.wheelMesh.instanceMatrix.needsUpdate = true;
@@ -593,34 +663,104 @@ export class TrafficCar {
    */
   wakeDynamicForCollision(): void {
     if (!this.active || this.knocked) return;
+    this.comeLoose();
+    this.body.setLinvel({ x: this.dirX * this.speed, y: 0, z: this.dirZ * this.speed }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
+  private comeLoose(): void {
     this.knocked = true;
     this.knockedTimer = 0;
     this.frozenFor = 0;
-    this.turn = null;
     this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     this.body.setLinearDamping(0.35);
     this.body.setAngularDamping(0.45);
-    this.body.setLinvel({ x: this.dirX * this.speed, y: 0, z: this.dirZ * this.speed }, true);
+  }
+
+  /** Nothing came of it: drives on from where it has rolled to. */
+  driveOn(): void {
+    if (!this.knocked || this.struck || this.crushed) return;
+    const rolled = this.speed * this.knockedTimer;
+    if (this.turn) this.turn.distTraveled += rolled;
+    else this.progress += rolled;
+    this.knocked = false;
+    this.knockedTimer = 0;
+    this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+  }
+
+  /** What the physics has it weigh, in kg. */
+  get mass(): number {
+    return this.spec.mass * LIGHTNESS;
+  }
+
+  /** How it moves right now. Right before a physics step that is how it goes into a collision. */
+  get motion(): Motion {
+    const { mass, spec } = this;
+    const v = this.knocked && !this.crushed ? this.body.linvel() : { x: this.dirX * this.speed, z: this.dirZ * this.speed };
+    const spin = this.knocked && !this.crushed ? this.body.angvel().y : 0;
+    return { x: this.x, z: this.z, vx: v.x, vz: v.z, spin, mass, inertia: yawInertia(mass, spec.w, spec.l) };
   }
 
   /**
-   * Switch to dynamic physics ("knocked" state §7.1) and hand it the horizontal velocity
-   * from the impact. The car stays on the road: no vertical launch and no tumbling spin,
-   * only a small yaw so it visibly reacts to being hit.
+   * Something has hit the car and the physics has already dealt with it. On top of that a hard blow lifts it off the
+   * road and sends it tumbling away from whatever hit it: always the same way for the same blow.
+   * @param jolt by how many m/s the blow changed its speed
+   * @param dirX which way it was pushed
+   * @param shove m/s on top
+   * @returns how much of a show it is, from 0 to 1
    */
+  takeBlow(jolt: number, dirX: number, dirZ: number, shove = 0): number {
+    if (!this.active || this.crushed) return 0;
+    if (!this.knocked) this.wakeDynamicForCollision();
+    this.struck = true;
+    this.turn = null;
+    const v = this.body.linvel();
+    const show = this.isCyclist
+      ? 0
+      : ramp(jolt, ...LIFT_OFF) * THREE.MathUtils.clamp(1400 / this.spec.mass, ...SHOW_WEIGHT);
+    if (show + shove === 0) return 0;
+    // Away from under the bumper, or the taxi holds it down
+    shove += SHOVE * show;
+    const rise = Math.max(v.y, 0) + LIFT * show;
+    this.body.setLinvel({ x: v.x + dirX * shove, y: rise, z: v.z + dirZ * shove }, true);
+
+    // Hit from the side a car rolls over easily, but hardly ever head over heels
+    const across = Math.abs(dirZ * this.dirX - dirX * this.dirZ);
+    const tumble = TUMBLE * show * (0.3 + 0.7 * across);
+    const w = this.body.angvel();
+    const spin = new THREE.Vector3(w.x + dirZ * tumble, w.y * (1 + 0.4 * show), w.z - dirX * tumble);
+    spin.clampLength(0, MAX_TUMBLE);
+    // No faster than it gains height, or one end digs into the road and the taxi hits the car again
+    const sinking = this.fastestSinking(spin);
+    if (sinking > rise) {
+      spin.x *= rise / sinking;
+      spin.z *= rise / sinking;
+    }
+    this.body.setAngvel(spin, true);
+    return Math.min(1, show);
+  }
+
+  /** How fast the corner that goes down the fastest does so if the car turns like this, in m/s. */
+  private fastestSinking(spin: THREE.Vector3): number {
+    const turn = _tmpQuat.copy(this.body.rotation() as THREE.Quaternion);
+    let fastest = 0;
+    for (const x of [-0.5, 0.5]) {
+      for (const z of [-0.5, 0.5]) {
+        _dentAt.set(x * this.spec.w, -0.5 * this.spec.h, z * this.spec.l).applyQuaternion(turn);
+        fastest = Math.max(fastest, spin.x * _dentAt.z - spin.z * _dentAt.x);
+      }
+    }
+    return fastest;
+  }
+
+  /** Turns the car into a wreck that slides along the road with this velocity. */
   knock(impX: number, impZ: number): void {
     if (!this.active || this.crushed) return;
-    if (!this.knocked) {
-      this.knocked = true;
-      this.knockedTimer = 0;
-      this.frozenFor = 0;
-      this.turn = null;
-      this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-      this.body.setLinearDamping(0.35);
-      this.body.setAngularDamping(0.45);
-    }
+    if (!this.knocked) this.comeLoose();
+    this.struck = true;
+    this.turn = null;
     this.body.setLinvel({ x: impX, y: 0, z: impZ }, true);
-    this.body.setAngvel({ x: 0, y: (Math.random() - 0.5) * 1.2, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
   /** Thrown through the air, where the taxi cannot touch it */
@@ -659,6 +799,7 @@ export class TrafficCar {
     this.knocked = true;
     this.knockedTimer = 0;
     this.crushed = true;
+    this.struck = true;
     this.frozenFor = 0;
     this.speed = 0;
     this.turn = null;
@@ -724,7 +865,16 @@ export class TrafficCar {
     this.crushed = false;
     this.launched = false;
     this.wrecked = false;
+    this.struck = false;
+    this.generation = 0;
+    this.pileUp = null;
+    this.smokeFor = 0;
     this.mesh.scale.set(1, 1, 1);
+    this.dents.mend(0);
+    if (this.lostWheels.size > 0) {
+      this.lostWheels.clear();
+      this.poseWheels();
+    }
     this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
   }
 

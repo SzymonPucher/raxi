@@ -353,6 +353,7 @@ export const PL: Readonly<Record<string, string>> = {
   'STARS LOST': 'STRACONE GWIAZDKI',
   RAM: 'TARAN',
   BUMPER: 'ODBICIE',
+  'PILE-UP ×{count}': 'KARAMBOL ×{count}',
   'K.O.': 'K.O.',
   '🎆 FIREWORKS +{seconds}s': '🎆 FAJERWERKI +{seconds} s',
   '🔧🔧🔧 +12% REPAIR': '🔧🔧🔧 NAPRAWA +12%',

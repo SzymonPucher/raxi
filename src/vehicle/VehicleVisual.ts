@@ -6,6 +6,7 @@ import type { TaxiStains } from '../fx/TaxiStains';
 import { ArcadeVehicle, BARREL_ROLL_TIME, MONSTER } from './ArcadeVehicle';
 import { PartsState, PowerParts } from './parts/PowerParts';
 import { Swing } from './parts/Swing';
+import { Dents } from './Dents';
 import type { Rumble } from './Rumble';
 import { ROAD_SURFACE_LIFT, getVehicleModel } from './VehicleModels';
 
@@ -17,6 +18,8 @@ const ROLL_AXIS = 0.75;
 /** Height above the road where rams and springs meet the body, just below the bonnet */
 const STRUT_TOP = 0.9;
 const STEP = 1 / 60;
+/** Metres by which the body is pushed in at most: wheels and powers stay where they are */
+const DEEPEST_DENT = 0.2;
 /** How far rough ground throws the body about on its springs: metres up and down, radians to the sides and nodding */
 const RUMBLE = { bounce: 0.05, roll: 0.04, pitch: 0.02 };
 
@@ -153,6 +156,7 @@ export class VehicleVisual {
   private readonly ghost = createGhostMaterial();
   private readonly afterImages: AfterImages;
   private ghostly = false;
+  private readonly dents: Dents;
 
   private readonly exhausts: Flame[] = [];
   private readonly rocket = new Flame(0.4, 4.4, { hot: 0xffe9a8, tip: 0xff4a12, diamonds: true });
@@ -244,6 +248,8 @@ export class VehicleVisual {
       if (name === 'Paint' || name === 'Glass') shell.push(mesh);
     }
 
+    this.dents = new Dents(this.surfaces.map(({ mesh }) => mesh), DEEPEST_DENT);
+
     this.halfTrack = Math.abs(model.wheelCenters[0].x);
     for (const w of vehicle.wheels) {
       const pivot = new THREE.Group();
@@ -287,7 +293,25 @@ export class VehicleVisual {
     this.parts = new PowerParts({ body: frame, hubs: this.wheelPivots, wheels: this.wheelMeshes }, events);
   }
 
+  /**
+   * Crumples the bodywork around a place in the world.
+   * @param dirX which way the metal is pushed
+   */
+  dent(x: number, y: number, z: number, dirX: number, dirZ: number, depth: number): void {
+    this.turn.copy(this.vehicle.currQuaternion).invert();
+    this.tmpPos.set(x, y, z).sub(this.vehicle.currPosition).applyQuaternion(this.turn);
+    this.tmpPos.y -= this.groundY;
+    this.axis.set(dirX, 0, dirZ).applyQuaternion(this.turn);
+    this.dents.add(this.tmpPos, this.axis, depth, 0.75 + depth * 2.5);
+  }
+
+  /** Beats the dents out until only this share of their depth is left. */
+  mendDents(left: number): void {
+    this.dents.mend(left);
+  }
+
   dispose(): void {
+    this.dents.mend(0);
     this.parts.dispose();
   }
 

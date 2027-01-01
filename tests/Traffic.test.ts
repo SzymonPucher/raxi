@@ -268,8 +268,8 @@ describe('TrafficManager integration (pool, random slot spawning, cyclists)', ()
     expect(hits.length).toBeGreaterThanOrEqual(1);
     expect(cyclist.knocked).toBe(false);
 
-    // Direct knock via knockCarById transitions cyclist to dynamic knocked state
-    traffic.knockCarById(cyclist.id, new THREE.Vector3(20, 0, 0), false);
+    // Direct knock transitions cyclist to dynamic knocked state
+    cyclist.knock(20, 0);
     expect(cyclist.knocked).toBe(true);
   });
 });

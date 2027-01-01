@@ -59,7 +59,8 @@ export interface GameEvents {
 
   'safety:collision': {
     kind: 'traffic' | 'wall' | 'prop' | 'landing' | 'flip';
-    impulse: number;
+    /** By how many m/s it changed the speed of the taxi */
+    jolt: number;
     penalty: number;
   };
   /** The taxi or one of its powers threw, crushed or smashed a car. Every car counts once. */

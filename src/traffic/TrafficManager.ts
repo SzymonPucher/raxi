@@ -19,6 +19,14 @@ export interface NearMissHit {
 /** Metres beyond the usual that a car may be away from a taxi in a barrel roll and still count as a near miss */
 const ROLL_REACH = 4.5;
 
+/** Cars wake up in the physics when something is about to come this close to them, in metres. */
+const WAKE_MARGIN = 0.12;
+/** Seconds after which a car that nothing has touched after all drives on */
+const WAKE_TIME = 0.2;
+/** Wrecks slower than this (m/s) push nobody around */
+const WAKING_SPEED = 3;
+const MAX_WAKES_PER_STEP = 4;
+
 /** How fast cars move over for a horn or a siren, in m/s. */
 const SWERVE_SPEED = 6.5;
 
@@ -190,68 +198,55 @@ export class TrafficManager {
   }
 
   /**
-   * Pre-impact pass run before physics.step(): switches any kinematic traffic car that is
-   * about to touch the player into a dynamic rigid body so Rapier never treats it as an
-   * infinite-mass battering ram that catapults the player away.
+   * Pre-impact pass run before physics.step(): switches every kinematic traffic car that the taxi is about to touch
+   * into a dynamic rigid body, so that Rapier never treats it as an infinite-mass battering ram. Cars that it only
+   * passes, however closely, drive on.
    */
-  preparePlayerCollisions(player: ArcadeVehicle): void {
+  preparePlayerCollisions(player: ArcadeVehicle, dt = 1 / 60): void {
     if (player.isGhost || player.isAboveTraffic) return;
-    const px = player.currPosition.x;
-    const py = player.currPosition.y;
-    const pz = player.currPosition.z;
-    const pSpeed = player.speed;
-    const lookahead = Math.min(2.2, pSpeed * 0.045);
+    this.wakeInTheWayOf(player.footprint(), player.velocity, player.currPosition.y, dt);
+  }
 
-    for (let i = 0; i < this.allTraffic.length; i++) {
-      const c = this.allTraffic[i];
-      if (!c.active || c.knocked || c.frozenFor > 0) continue;
-      if (Math.abs(c.y - py) > 2.6) continue;
-      const dx = c.x - px;
-      const dz = c.z - pz;
-      const distSq = dx * dx + dz * dz;
-
-      if (c.isCyclist) {
-        // Keep cyclists upright during clean near-misses; wake dynamic when impact is imminent
-        if (distSq <= 2.3 * 2.3) {
-          c.wakeDynamicForCollision();
-          continue;
-        }
-        const vx = player.velocity.x - c.dirX * c.speed;
-        const vz = player.velocity.z - c.dirZ * c.speed;
-        const vSq = vx * vx + vz * vz;
-        if (vSq > 0.25) {
-          const tClosest = Math.max(0, Math.min(0.15, (dx * vx + dz * vz) / vSq));
-          const cx = dx - vx * tClosest;
-          const cz = dz - vz * tClosest;
-          if (cx * cx + cz * cz <= 1.85 * 1.85) {
-            c.wakeDynamicForCollision();
-          }
-        }
-        continue;
-      }
-
-      const reach = (c.spec.l + YELLOW_CLASSIC_CONFIG.chassisLength) * 0.5 + 0.9 + lookahead;
-      if (distSq <= reach * reach) {
-        c.wakeDynamicForCollision();
-      }
+  /** The same for wrecks that slide or fly into the traffic, up to the given link of the chain. */
+  preparePileUps(dt: number, maxGeneration: number): void {
+    let left = MAX_WAKES_PER_STEP;
+    for (const wreck of this.allTraffic) {
+      if (left <= 0) return;
+      if (!wreck.active || !wreck.struck || wreck.crushed || wreck.generation >= maxGeneration) continue;
+      const { vx, vz } = wreck.motion;
+      if (vx * vx + vz * vz < WAKING_SPEED * WAKING_SPEED) continue;
+      left -= this.wakeInTheWayOf(wreck.footprint(), { x: vx, z: vz }, wreck.y, dt, left);
     }
   }
 
-  /**
-   * Momentum-based hit: the struck car gets the share of the player's pre-impact momentum
-   * that an inelastic-ish collision would give it (m_player * (1 + e) / (m_player + m_car)).
-   */
-  knockCarById(id: number, playerVel: THREE.Vector3, bulldozer: boolean, playerMass = 1200): void {
-    const car = this.carById.get(id);
-    if (!car || !car.active) return;
-    const restitution = 0.25;
-    const share = (playerMass * (1 + restitution)) / (playerMass + car.spec.mass);
-    const powerMult = bulldozer ? 1.6 : 1;
-    const speed = playerVel.length();
-    if (speed < 0.5) return;
-    const dir = playerVel.clone().multiplyScalar(1 / speed);
-    const push = speed * share * powerMult;
-    car.knock(dir.x * push, dir.z * push);
+  /** Looks two steps ahead. Returns how many cars it woke. */
+  private wakeInTheWayOf(
+    area: Footprint,
+    velocity: { x: number; z: number },
+    y: number,
+    dt: number,
+    most = Infinity
+  ): number {
+    let woken = 0;
+    for (const c of this.allTraffic) {
+      if (!c.active || c.knocked || c.frozenFor > 0 || Math.abs(c.y - y) > 2.6) continue;
+      const vx = (velocity.x - c.dirX * c.speed) * dt * 2;
+      const vz = (velocity.z - c.dirZ * c.speed) * dt * 2;
+      const way = Math.hypot(vx, vz);
+      const reach = way + area.halfLength + c.spec.l * 0.5 + 2;
+      if ((c.x - area.x) ** 2 + (c.z - area.z) ** 2 > reach * reach) continue;
+      const target = c.footprint();
+      const looks = Math.ceil(way / 1.2);
+      for (let i = 0; i <= looks; i++) {
+        const t = looks === 0 ? 0 : i / looks;
+        if (!footprintsTouch({ ...area, x: area.x + vx * t, z: area.z + vz * t }, target, WAKE_MARGIN)) continue;
+        c.wakeDynamicForCollision();
+        woken++;
+        break;
+      }
+      if (woken >= most) break;
+    }
+    return woken;
   }
 
   /** Shockwave (#24): blast all traffic within radius away. Returns the blasted cars. */
@@ -434,6 +429,8 @@ export class TrafficManager {
 
       if (c.nearMissCooldown > 0) c.nearMissCooldown -= dt;
 
+      if (c.knocked && !c.struck && !c.crushed && c.knockedTimer > WAKE_TIME) c.driveOn();
+
       if (c.knocked) {
         const stays = c.updateWreck(dt);
         const distSq = (c.x - px) ** 2 + (c.z - pz) ** 2;
@@ -572,7 +569,7 @@ export class TrafficManager {
       for (let j = 0; j < this.allTraffic.length; j++) {
         if (i === j) continue;
         const o = this.allTraffic[j];
-        if (!o.active || o.knocked) continue;
+        if (!o.active || o.crushed || o.flying) continue;
         const ox = o.x - c.x;
         const oz = o.z - c.z;
         const ahead = ox * dirX + oz * dirZ;
@@ -583,7 +580,7 @@ export class TrafficManager {
           if (lat < latLimit) {
             // Check if the other vehicle is moving in roughly the same or crossing direction
             const headDot = o.dirX * dirX + o.dirZ * dirZ;
-            if (headDot > -0.4) {
+            if (headDot > -0.4 || o.struck) {
               const safeGap = (c.spec.l + o.spec.l) * 0.5 + (c.isCyclist ? 1.8 : 2.4);
               desiredSpeed = Math.min(desiredSpeed, Math.max(0, (ahead - safeGap) * 1.5));
             }
@@ -738,11 +735,14 @@ export class TrafficManager {
         const halfSumZ = (c.spec.l + YELLOW_CLASSIC_CONFIG.chassisLength) * 0.5;
         const dist = Math.hypot(px - nx, pz - nz);
         const clearance = dist - Math.min(halfSumX, halfSumZ);
-        if (clearance > 0.1 && clearance <= BALANCE.styleNearMissRadius + (player.isRolling ? ROLL_REACH : 1.4)) {
+        const slack = player.isRolling ? ROLL_REACH : c.isCyclist ? 1.4 : 0;
+        if (clearance > 0.1 && clearance <= BALANCE.styleNearMissRadius + slack) {
           const tvx = moveDirX * c.speed;
           const tvz = moveDirZ * c.speed;
           const relSpeed = Math.hypot(player.velocity.x - tvx, player.velocity.z - tvz);
-          if (relSpeed >= BALANCE.styleNearMissRelSpeed) {
+          // As long as they still come closer it may yet turn into a crash
+          const ahead = ((nx - px) * (player.velocity.x - tvx) + (nz - pz) * (player.velocity.z - tvz)) / relSpeed;
+          if (relSpeed >= BALANCE.styleNearMissRelSpeed && ahead < 0.5) {
             c.nearMissCooldown = 3.0;
             nearMisses.push({ relSpeed, distance: clearance, carId: c.id });
           }

@@ -215,7 +215,10 @@ export class AudioManager {
     }
     this.engine.update({ ...engineParams, ctx: this.ctx, dt });
     // Nobody slides on while a menu is open
-    if (!engineParams.active) this.bodies.slide(0);
+    if (!engineParams.active) {
+      this.bodies.slide(0);
+      this.bodies.grind(0);
+    }
   }
 
   private playTone(

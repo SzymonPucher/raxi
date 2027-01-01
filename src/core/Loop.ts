@@ -1,6 +1,7 @@
 export interface LoopCallbacks {
   fixedUpdate(dt: number): void;
-  render(alpha: number, realDt: number): void;
+  /** `dt` is how much time has passed in the game, `realDt` how much on the clock on the wall */
+  render(alpha: number, dt: number, realDt: number): void;
 }
 
 /**
@@ -17,6 +18,8 @@ export class Loop {
   private fpsAccumulator = 0;
   private fpsFrames = 0;
   public fps = 60;
+  /** How fast the game runs, 1 = as always */
+  public pace = 1;
 
   constructor(private readonly callbacks: LoopCallbacks) {}
 
@@ -40,7 +43,8 @@ export class Loop {
         this.fpsFrames = 0;
       }
 
-      this.accumulator += rawDt;
+      const dt = rawDt * this.pace;
+      this.accumulator += dt;
       let steps = 0;
       while (this.accumulator >= this.fixedDt && steps < this.maxStepsPerFrame) {
         this.callbacks.fixedUpdate(this.fixedDt);
@@ -52,7 +56,7 @@ export class Loop {
       }
 
       const alpha = this.accumulator / this.fixedDt;
-      this.callbacks.render(alpha, rawDt);
+      this.callbacks.render(alpha, dt, rawDt);
     };
     this.rafId = requestAnimationFrame(tick);
   }

@@ -33,14 +33,20 @@ export class SafetyTracker {
     return 1 + BALANCE.strictAccidentMultSlope * Math.max(0, ruleStrictness);
   }
 
+  /** 0 for the gentlest crash that counts, 1 for the hardest. `jolt` is by how many m/s it changes the taxi's speed. */
+  private hardness(jolt: number): number {
+    const { crashMinJolt: from, crashMaxJolt: to } = BALANCE;
+    return Math.max(0, Math.min(1, (jolt - from) / (to - from)));
+  }
+
   recordTrafficHit(
-    impulse: number,
+    jolt: number,
     ruleStrictness: number,
     bulldozerOwned: boolean
   ): { penalty: number; carDamage: number } | null {
     if (this.collisionCooldown > 0) return null;
     this.collisionCooldown = 0.45;
-    const norm = Math.max(0, Math.min(1, (impulse - 600) / 14000));
+    const norm = this.hardness(jolt);
     let basePen = BALANCE.safetyTrafficHitBase + norm * (BALANCE.safetyTrafficHitMax - BALANCE.safetyTrafficHitBase);
     if (bulldozerOwned) basePen *= 0.5; // Bulldozer Bumper #14
     const penalty = basePen * this.getAccidentStrictnessMult(ruleStrictness);
@@ -51,10 +57,10 @@ export class SafetyTracker {
     return { penalty, carDamage };
   }
 
-  recordWallHit(impulse: number, ruleStrictness: number): { penalty: number; carDamage: number } | null {
+  recordWallHit(jolt: number, ruleStrictness: number): { penalty: number; carDamage: number } | null {
     if (this.collisionCooldown > 0) return null;
     this.collisionCooldown = 0.45;
-    const norm = Math.max(0, Math.min(1, (impulse - 800) / 16000));
+    const norm = this.hardness(jolt);
     const basePen = BALANCE.safetyWallHitMin + norm * (BALANCE.safetyWallHitMax - BALANCE.safetyWallHitMin);
     const penalty = basePen * this.getAccidentStrictnessMult(ruleStrictness);
     const carDamage = BALANCE.damageWallMin + norm * (BALANCE.damageWallMax - BALANCE.damageWallMin);

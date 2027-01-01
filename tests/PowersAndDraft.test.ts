@@ -28,7 +28,7 @@ describe('Powers, PowerManager & Draft (§10)', () => {
     pm.acquire('glass_cannon', ctx);
     expect(stats.get('car.topSpeed')).toBeCloseTo(stats.getBase('car.topSpeed') * 1.25, 3);
     expect(stats.get('car.damageTaken')).toBeCloseTo(1.5, 3);
-    pm.dispatch('safety:collision', { kind: 'traffic', impulse: 3000, penalty: 0.1 }, ctx);
+    pm.dispatch('safety:collision', { kind: 'traffic', jolt: 4, penalty: 0.1 }, ctx);
     expect(ctx.subtractTime).toHaveBeenCalledWith(2);
 
     // Cleanse Glass Cannon -> upside remains (+25% speed), downside removed (damageTaken back to 1.0, crash hook gone)
@@ -36,7 +36,7 @@ describe('Powers, PowerManager & Draft (§10)', () => {
     expect(stats.get('car.topSpeed')).toBeCloseTo(stats.getBase('car.topSpeed') * 1.25, 3);
     expect(stats.get('car.damageTaken')).toBeCloseTo(1.0, 3);
     (ctx.subtractTime as ReturnType<typeof vi.fn>).mockClear();
-    pm.dispatch('safety:collision', { kind: 'traffic', impulse: 3000, penalty: 0.1 }, ctx);
+    pm.dispatch('safety:collision', { kind: 'traffic', jolt: 4, penalty: 0.1 }, ctx);
     expect(ctx.subtractTime).not.toHaveBeenCalled();
 
     // Active ability Shockwave activates and pushes traffic

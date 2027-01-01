@@ -27,7 +27,7 @@ function taxiWith(ids: string[], sense: Partial<PowerSense> = {}) {
   };
   const crash = (kind: Crash['kind'], speedKmh = 50) => {
     const relief = powers.softenCrash({ kind, speedKmh }, ctx);
-    if (!relief.shrugOff) powers.dispatch('safety:collision', { kind: kind === 'landing' ? 'wall' : kind, impulse: 3000, penalty: 0.1 }, ctx);
+    if (!relief.shrugOff) powers.dispatch('safety:collision', { kind: kind === 'landing' ? 'wall' : kind, jolt: 4, penalty: 0.1 }, ctx);
     return relief;
   };
   const pickUp = (routeLength = 600) =>

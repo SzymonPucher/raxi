@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CG, makeCollisionGroups } from './collisionGroups';
+import { Touch } from './crash';
 
 export type ColliderTag =
   | { kind: 'player' }
@@ -34,6 +35,10 @@ interface StreamedCollider {
 const STREAM_MAX_HALF_EXTENT = 120;
 /** Grid cell size used to look up streamed colliders. */
 const STREAM_CELL = 64;
+/** Two that hit each other in the last step are no further apart than this (m), even if they have bounced off */
+const JUST_HIT = 0.6;
+/** Corners of a car that are this close (m) to touching belong to the side that does */
+const SAME_SIDE = 0.15;
 /** What bumps into houses and the ground. */
 const SOLID_FOR = CG.PLAYER | CG.TRAFFIC | CG.PROPS_BREAKABLE | CG.PEDESTRIAN;
 
@@ -238,6 +243,88 @@ export class PhysicsWorld {
     this.eventQueue.drainCollisionEvents(() => {});
   }
 
+  /** Where two colliders touch since the last step, or null if they only stand on each other. */
+  touchBetween(a: RAPIER.Collider, b: RAPIER.Collider): Touch | null {
+    const best = { depth: Infinity, x: 0, y: 0, z: 0, nx: 0, nz: 0 };
+    this.world.contactPair(a, b, (manifold, flipped) => {
+      const count = manifold.numSolverContacts();
+      if (count === 0) return;
+      const n = manifold.normal();
+      const flat = Math.hypot(n.x, n.z);
+      if (flat < 0.5) return;
+      const at = { x: 0, y: 0, z: 0 };
+      let depth = Infinity;
+      for (let i = 0; i < count; i++) {
+        const p = manifold.solverContactPoint(i);
+        at.x += p.x / count;
+        at.y += p.y / count;
+        at.z += p.z / count;
+        depth = Math.min(depth, manifold.solverContactDist(i));
+      }
+      if (depth >= best.depth) return;
+      const side = (flipped ? -1 : 1) / flat;
+      Object.assign(best, at, { depth, nx: n.x * side, nz: n.z * side });
+    });
+    return best.depth === Infinity ? this.touchFromShapes(a, b) : best;
+  }
+
+  /**
+   * The same from the shapes alone. In the very step in which two collide Rapier already stops them, but it only
+   * lists the points where they touch from the next one on.
+   */
+  private touchFromShapes(a: RAPIER.Collider, b: RAPIER.Collider): Touch | null {
+    const contact = a.contactCollider(b, JUST_HIT);
+    if (!contact) return null;
+    const n = contact.normal1;
+    const flat = Math.hypot(n.x, n.z);
+    if (flat < 0.5) return null;
+    const nx = n.x / flat;
+    const nz = n.z / flat;
+    const { point1: p, point2: q } = contact;
+    const at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2, nx, nz };
+    // That is any one point of the sides that touch: move it to the middle of what they share
+    const spans = [this.sideTowards(a, nx, nz, 1), this.sideTowards(b, nx, nz, -1)].filter((s) => s !== null);
+    if (spans.length === 0) return at;
+    const from = Math.max(...spans.map((s) => s.from));
+    const to = Math.min(...spans.map((s) => s.to));
+    const shift = (from + to) / 2 - (at.z * nx - at.x * nz);
+    at.x -= nz * shift;
+    at.z += nx * shift;
+    at.y = spans.reduce((sum, s) => sum + s.y / spans.length, 0);
+    return at;
+  }
+
+  /**
+   * How far the side of a car that faces along (nx, nz), or against it with `way` -1, reaches across that direction.
+   * Null for anything but cars.
+   */
+  private sideTowards(
+    collider: RAPIER.Collider,
+    nx: number,
+    nz: number,
+    way: 1 | -1
+  ): { from: number; to: number; y: number } | null {
+    const { shape } = collider;
+    if (!(shape instanceof RAPIER.ConvexPolyhedron)) return null;
+    const { x, y, z } = collider.translation();
+    const r = collider.rotation();
+    const points = shape.vertices;
+    const side: Array<{ out: number; across: number }> = [];
+    for (let i = 0; i < points.length; i += 3) {
+      const [px, py, pz] = [points[i], points[i + 1], points[i + 2]];
+      // Turned by the quaternion r
+      const tx = 2 * (r.y * pz - r.z * py);
+      const ty = 2 * (r.z * px - r.x * pz);
+      const tz = 2 * (r.x * py - r.y * px);
+      const wx = x + px + r.w * tx + r.y * tz - r.z * ty;
+      const wz = z + pz + r.w * tz + r.x * ty - r.y * tx;
+      side.push({ out: (wx * nx + wz * nz) * way, across: wz * nx - wx * nz });
+    }
+    const furthest = Math.max(...side.map((p) => p.out));
+    const touching = side.filter((p) => p.out > furthest - SAME_SIDE).map((p) => p.across);
+    return { from: Math.min(...touching), to: Math.max(...touching), y };
+  }
+
   castRay(
     origin: { x: number; y: number; z: number },
     dir: { x: number; y: number; z: number },
@@ -303,7 +390,9 @@ export class PhysicsWorld {
     tag: ColliderTag,
     group: number = CG.GROUND
   ): RAPIER.Collider {
-    const colDesc = RAPIER.ColliderDesc.trimesh(vertices, indices)
+    // What slides over the ground must not catch on the edges between its triangles: a wreck would stop dead
+    const smooth = group === CG.GROUND ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined;
+    const colDesc = RAPIER.ColliderDesc.trimesh(vertices, indices, smooth)
       .setCollisionGroups(makeCollisionGroups(group, SOLID_FOR))
       .setFriction(0.75)
       .setRestitution(0.0);

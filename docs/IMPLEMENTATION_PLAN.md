@@ -225,7 +225,11 @@ Arcade assists (all tunable):
 - **Anti-roll torque** and a strong **self-righting torque** when roll exceeds 50°. If the car stays upside down for more than 2 s, auto-reset it (with a safety penalty).
 - **Air control:** while airborne, small pitch and yaw torque from steer/throttle. Gravity × 1.6 while airborne for snappy jumps.
 - **Drift assist:** while drifting, add a small yaw stabilization so drifts are controllable and long (Crazy Taxi / GTA feel). Throttle during a drift keeps it going.
-- **Collision response:** clamp the angular impulse from traffic hits so the car rarely spins out from small taps.
+- **Collision response:** Rapier alone decides how everyone bounces off. `Crashes` measures each blow (how many m/s it changes the speed of either side) and that number drives everything else:
+  - below 1.5 m/s it is a scratch: sparks and noise. Only a full second of scraping costs as much as the gentlest crash; the hardest that counts is 12 m/s.
+  - a car jolted by more than 8 m/s lifts off and tumbles away from the blow, and takes the cars in its way with it. Up to three of them pay as wrecks ("PILE-UP").
+  - bodywork dents where it was hit (the taxi's goes out again with repairs), glass and panels fly, and the hardest hits cost a wheel and hold the picture for a third of a second. Turning off Camera Shake turns that and the kick of the camera off.
+  - cars that the taxi only passes closely keep driving, which makes them near misses.
 
 ### 5.2 Base stats (starting cab: "Yellow Classic")
 | Stat | Value |

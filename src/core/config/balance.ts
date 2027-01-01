@@ -135,6 +135,11 @@ export const BALANCE = {
   ruleSpeedingMult: 1.15,
   ruleSpeedingGrace: 1.0,
 
+  // Collisions, by how many m/s they change the speed of the taxi
+  crashMinJolt: 1.5, // anything gentler is only a scratch
+  crashMaxJolt: 12, // costs the most
+  scrapeSeconds: 1, // sliding along a wall for this long costs as much as the gentlest crash
+
   // Car condition & damage (§8.6)
   carConditionMax: 100,
   carPerfThreshold: 50,
@@ -175,7 +180,6 @@ export const BALANCE = {
   trafficSpawnMax: 240,
   trafficDespawnDist: 300,
   trafficSpawnLeadSeconds: 2.5, // new traffic is at least this far ahead of a fast taxi, so it never pops up in front of it
-  trafficKnockImpulseThreshold: 1200,
   trafficKnockedDespawnTime: 10,
   trafficStuckTimeout: 14,
   trafficLightGreenDuration: 12,
