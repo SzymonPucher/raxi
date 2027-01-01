@@ -2,6 +2,7 @@ import { t } from '../../i18n';
 import * as THREE from 'three';
 import { PowerFx } from '../../fx/PowerFx';
 import { PhysicsWorld } from '../../physics/PhysicsWorld';
+import type { Police } from '../../police/Police';
 import { TrafficCar } from '../../traffic/TrafficCar';
 import { TrafficManager } from '../../traffic/TrafficManager';
 import { ArcadeVehicle } from '../../vehicle/ArcadeVehicle';
@@ -10,11 +11,14 @@ import { PowerManager } from '../PowerManager';
 import { PowerCtx, PowerWorldActions } from '../PowerTypes';
 import { BowlingBall } from './BowlingBall';
 import { Convoy, RIDE_HEIGHT } from './Convoy';
+import { DoughnutBox } from './Doughnuts';
 import { IceBlocks } from './IceBlocks';
+import { OilSlicks } from './OilSlicks';
 import { Ejection, TractorBeam } from './Passengers';
 import { PocketRamp, RAMP_LENGTH } from './PocketRamp';
 import { RouteLine, laneOffset, lineStraightOn, lineToStop } from './RouteLine';
 import { CoinTrail, TimeGates } from './RouteTreats';
+import { SmokeScreen } from './SmokeScreen';
 import { WreckingBall } from './WreckingBall';
 
 export interface PowerWorldHost {
@@ -22,6 +26,7 @@ export interface PowerWorldHost {
   physics: PhysicsWorld;
   vehicle: ArcadeVehicle;
   traffic: TrafficManager;
+  police: Police;
   powers: PowerManager;
   fx: PowerFx;
   /** Where the next passenger gets off, or null with nobody on board */
@@ -53,6 +58,12 @@ const COIN_VALUE_STEP = 200;
 /** Domino Effect: seconds a wreck can take another car with it, and from how far (m) */
 const DOMINO_SECONDS = 1.6;
 const DOMINO_REACH = 3.4;
+/** An echo and a spare charge can follow while the first officer is still eating */
+const DOUGHNUT_BOXES = 3;
+/** Box of Doughnuts: metres from which a police car smells them */
+const DOUGHNUT_REACH = 45;
+/** Seconds that a police car spins on oil */
+const SPIN_SECONDS = 1.8;
 
 /** The things powers do to the town: coins on the road, a ball, a ramp, frozen cars and so on. */
 export class PowerWorld implements PowerWorldActions {
@@ -67,6 +78,9 @@ export class PowerWorld implements PowerWorldActions {
   private readonly chainBall: WreckingBall;
   private readonly dominoes = new Map<TrafficCar, number>();
   private readonly ice = new IceBlocks();
+  public readonly smokeScreen = new SmokeScreen();
+  public readonly oil: OilSlicks;
+  public readonly doughnuts: DoughnutBox[];
   private siren = false;
   private rocket = false;
   private lastRoll = -1;
@@ -84,6 +98,8 @@ export class PowerWorld implements PowerWorldActions {
     this.coins = new CoinTrail(map);
     this.gates = new TimeGates(map);
     this.ejection = new Ejection((x, z) => map.heightMap.sample(x, z));
+    this.oil = new OilSlicks((x, z) => map.heightMap.sample(x, z));
+    this.doughnuts = Array.from({ length: DOUGHNUT_BOXES }, () => new DoughnutBox((x, z) => map.heightMap.sample(x, z)));
     this.group.add(
       this.convoy.group,
       this.ball.group,
@@ -93,7 +109,10 @@ export class PowerWorld implements PowerWorldActions {
       this.ejection.group,
       this.beam.group,
       this.chainBall.group,
-      this.ice.mesh
+      this.ice.mesh,
+      this.smokeScreen.mesh,
+      this.oil.group,
+      ...this.doughnuts.map(({ group }) => group)
     );
   }
 
@@ -108,6 +127,9 @@ export class PowerWorld implements PowerWorldActions {
     this.ice.clear();
     this.chainBall.clear();
     this.dominoes.clear();
+    this.smokeScreen.clear();
+    this.oil.clear();
+    for (const box of this.doughnuts) box.clear();
     this.siren = false;
     this.rocket = false;
     this.rocketsLeft = 0;
@@ -186,10 +208,26 @@ export class PowerWorld implements PowerWorldActions {
     return Math.hypot(car.x - from.x, car.z - from.z) - from.halfLength - car.spec.l * 0.5;
   }
 
-  policeNearby(radius: number): boolean {
-    const p = this.host.vehicle.currPosition;
-    // Officers do not fine someone who is wearing the same blue light
-    return !this.siren && this.host.traffic.policeNear(p.x, p.z, radius);
+  setSmoke(on: boolean): void {
+    this.smokeScreen.pour(on);
+  }
+
+  spillOil(): void {
+    const p = this.onTaxi(0, 0, -4.6);
+    this.oil.spill(p.x, p.z);
+  }
+
+  throwDoughnuts(): boolean {
+    const { vehicle, police } = this.host;
+    const guest = police.hungry(DOUGHNUT_REACH);
+    if (!guest) return false;
+    const { x, z } = vehicle.velocity;
+    const speed = Math.hypot(x, z);
+    const from = this.onTaxi(0, 1, -2.9);
+    const room = speed > 1 ? police.eyes.freeWay(from, x / speed, z / speed, 70) : 70;
+    const box = this.doughnuts.find(({ place }) => !place) ?? this.doughnuts[0];
+    box.throw(from, vehicle.velocity, room, guest);
+    return true;
   }
 
   dropRamp(): void {
@@ -421,6 +459,35 @@ export class PowerWorld implements PowerWorldActions {
     if (powers.has('wrecking_ball')) this.swingBall(dt, ctx);
     this.topple(dt, ctx);
     this.launchFireworks(dt);
+    this.shakeOff(dt, ctx);
+  }
+
+  /** Smoke, oil and doughnuts for those on the taxi's tail. */
+  private shakeOff(dt: number, ctx: PowerCtx): void {
+    const { vehicle, police, traffic, fx } = this.host;
+    this.smokeScreen.update(dt, this.onTaxi(0, 0.45, -2.7), vehicle.velocity);
+    police.setClouds(this.smokeScreen.clouds);
+
+    for (const car of this.oil.update(dt, traffic.everyone)) {
+      const chaser = police.cars.find((unit) => unit.fit && unit.car === car);
+      if (chaser) {
+        chaser.drive.slip(SPIN_SECONDS);
+        continue;
+      }
+      const { vx, vz } = car.motion;
+      if (!car.knocked) {
+        car.knock(vx, vz);
+        car.body.setAngvel({ x: 0, y: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 2), z: 0 }, true);
+      }
+      this.wreck(car);
+      ctx.playSound('swish');
+    }
+
+    for (const box of this.doughnuts) {
+      if (!box.place || !box.update(dt)) continue;
+      const { x, y, z } = box.group.position;
+      fx.debris.burst(x, y + 0.3, z, 14, 2.5, 3, { color: 0xf48fb1, size: 0.14, life: 1 });
+    }
   }
 
   private updateTreats(ctx: PowerCtx): void {
@@ -478,7 +545,7 @@ export class PowerWorld implements PowerWorldActions {
     ctx.addStyle(hits * 20, t('BOWLED'));
     ctx.playSound('crunch');
     fx.smack(this.ball.x, this.ball.y + 0.6, this.ball.z);
-    if (before < STRIKE && this.ball.pins >= STRIKE) {
+    if (before < STRIKE && this.ball.pins >= STRIKE && !ctx.sense.onBreak) {
       ctx.addCash(STRIKE_CASH);
       ctx.playSound('jackpot');
       ctx.showPopup(t('🎳 STRIKE! +${cash}', { cash: STRIKE_CASH }), '#ffd600', true);
@@ -603,6 +670,8 @@ export class PowerWorld implements PowerWorldActions {
     this.ball.draw(alpha);
     this.ramp.draw();
     this.ice.draw(dt, traffic);
+    this.smokeScreen.draw(dt);
+    for (const box of this.doughnuts) box.draw();
     this.beam.draw(dt, this.atPart('tractor_beam', 'ufo', 0, 2.1, -0.75));
     if (this.ejection.thrusting) {
       const seat = this.ejection.group.position;

@@ -428,11 +428,10 @@ def handle(v, z, y, x=1.1, surface='body', mat='Trim'):
                       (x, y + 0.014, z + 0.085)], (-1, 0, 0), mat, off=0.018, nu=2, nv=1)
 
 
-def build_saloon(name, police=False):
-    """Mid-size three-box saloon, 4.35 m. The police car adds its livery, light bar and push bar."""
-    wheel = build_wheel(f'{name}_wheel', 0.33, 0.215, 0.235, 0 if police else 5, 18, dish=0.04, spoke_width=0.1,
-                        spoke_mat='DarkMetal' if police else 'Rim')
-    v = Vehicle(name)
+def build_saloon():
+    """Mid-size three-box saloon, 4.35 m."""
+    wheel = build_wheel('sedan_wheel', 0.33, 0.215, 0.235, 5, 18, dish=0.04, spoke_width=0.1)
+    v = Vehicle('sedan')
     c = {
         'floor': curve([(-2.17, 0.25), (-1.9, 0.19), (1.8, 0.19), (2.17, 0.29)]),
         'sill_w': curve([(-2.17, 0.62), (-2.0, 0.78), (-1.33, 0.87), (1.33, 0.875), (1.95, 0.82), (2.17, 0.68)]),
@@ -456,7 +455,6 @@ def build_saloon(name, police=False):
     body = v.body(stations(-2.17, 2.17, 24, ends=0.5), standard_ring(c),
                   lambda j, z: 'Cladding' if j in (0, 1) else 'Paint', angle=40)
     v.add_surface('body', body)
-    roof = 'White' if police else 'Paint'
     cabin = v.cabin(
         [
             ((0, 0.85, -1.04), (0, 1.395, -0.24), (0, 0.02, -0.02)),
@@ -471,7 +469,7 @@ def build_saloon(name, police=False):
             ((0, 0.9, 1.64), (0, 1.39, 1.05), (0, 0.02, 0.01)),
         ],
         ['ws*', 'ws*', None, 'front', None, 'rear', None, 'rw*', 'rw*'],
-        roof, crown=0.035, pillar=roof, rows=(0, 0.09, 0.5, 0.94, 1), roof_rings=(0.9, 0.5))
+        'Paint', crown=0.035, rows=(0, 0.09, 0.5, 0.94, 1), roof_rings=(0.9, 0.5))
     v.add_surface('all', body, cabin)
     v.arches(body, 'body', [(-1.33, 0.33), (1.33, 0.33)], 0.375, half_width=0.94, lip=0.03, proud=0.01, segs=14,
              sill=0.21)
@@ -497,11 +495,11 @@ def build_saloon(name, police=False):
     v.seam('all', [(1.1, 0.86, -0.72), (1.1, 0.7, -0.78), (1.1, 0.35, -0.78), (1.1, 0.27, -0.72), (1.1, 0.25, 0.75),
                    (1.1, 0.42, 0.88), (1.1, 0.68, 1.0), (1.1, 0.88, 1.12)], (-1, 0, 0), step=0.14)
     v.seam('all', [(1.1, 0.86, 0.19), (1.1, 0.26, 0.17)], (-1, 0, 0), step=0.12)
-    handle(v, 0.0, 0.745, mat='Trim' if police else 'Paint')
-    handle(v, 0.86, 0.765, mat='Trim' if police else 'Paint')
+    handle(v, 0.0, 0.745, mat='Paint')
+    handle(v, 0.86, 0.765, mat='Paint')
     v.patch('body', [(1.1, 0.27, 0.93), (1.1, 0.27, -0.93), (1.1, 0.335, -0.93), (1.1, 0.335, 0.93)], (-1, 0, 0),
             'Cladding', off=0.01, nu=8, nv=1)
-    mirrors(v, 0.96, 0.95, -0.6, mat='Trim' if police else 'Paint')
+    mirrors(v, 0.96, 0.95, -0.6, mat='Paint')
 
     # Rear
     lamp(v, 'body', [(0.42, 0.7, 2.3), (0.84, 0.69, 2.0), (0.82, 0.82, 1.98), (0.42, 0.825, 2.3)], (-0.4, 0, -1), 'TailRed',
@@ -514,25 +512,252 @@ def build_saloon(name, police=False):
     v.seam('body', [(0.66, 1.2, 1.72), (0.62, 1.2, 2.08), (0, 1.2, 2.12)], (0, -1, 0), step=0.12)
     v.cylinder((0.5, 0.285, 2.08), 0.03, 0.12, 'Steel', axis='z', segs=8)
 
-    if police:
-        # White doors with lettering, light bar, push bar
-        for a, b in ((-0.755, 0.16), (0.2, 0.86)):
-            rear = 0.86 + 0.15 if b > 0.5 else b
-            v.patch('body', [(1.1, 0.345, b), (1.1, 0.345, a), (1.1, 0.85, a), (1.1, 0.85, rear)], (-1, 0, 0), 'White',
-                    off=0.0035, nu=4, nv=4)
-        v.add_surface('doors', *v.parts[-4:])
-        for s in (1, -1):
-            v.text('doors', 'POLICJA', (1.1 * s, 0.62, 0.12), 0.15, (-s, 0, 0), 'BeaconBlue', spacing=1.05, bold=0.004)
-        v.box((0, 1.44, 0.2), (1.02, 0.035, 0.24), 'Trim', bevel=0.01)
-        v.box((0.33, 1.5, 0.2), (0.36, 0.1, 0.22), 'BeaconBlue', bevel=0.02, taper=(0.95, 0.75))
-        v.box((-0.33, 1.5, 0.2), (0.36, 0.1, 0.22), 'BeaconRed', bevel=0.02, taper=(0.95, 0.75))
-        v.box((0, 1.49, 0.2), (0.28, 0.08, 0.2), 'White', bevel=0.012, taper=(0.98, 0.8))
-        for y in (0.36, 0.6):
-            v.tube([(-0.42, y, -2.28), (0.42, y, -2.28)], 0.022, 'Trim', segs=6)
-        for s in (1, -1):
-            v.box((0.3 * s, 0.46, -2.26), (0.045, 0.36, 0.09), 'Trim', bevel=0.01)
-        v.tube([(0.35, 0.96, 1.75), (0.35, 1.5, 1.86)], 0.006, 'Trim', segs=4)
     return finish(v, wheel, [('f', -1.33, 0.33), ('r', 1.33, 0.33)], 0.815, ('Paint',))
+
+
+def star(v, surface, centre, direction, radius, mat, off=0.006, points=8, inner=0.62):
+    """Flat star projected onto a surface, like the badge of the Polish police."""
+    d = Vector(direction).normalized()
+    a = d.cross(Vector((0, 1, 0))).normalized()
+    b = a.cross(d)
+    ring = []
+    for i in range(points * 2):
+        r, t = radius * (inner if i % 2 else 1), math.pi * i / points
+        hit, normal = v.cast(surface, Vector(centre) + (a * math.sin(t) + b * math.cos(t)) * r, d)
+        ring.append(tuple(hit + normal * off))
+    hit, normal = v.cast(surface, centre, d)
+    ring.append(tuple(hit + normal * off))
+    hub = len(ring) - 1
+    faces = [[hub, i, (i + 1) % hub] for i in range(hub)]
+    p, q, r = (Vector(ring[i]) for i in faces[0])
+    if (q - p).cross(r - p).dot(d) > 0:
+        faces = [f[::-1] for f in faces]
+    v.add(ring, faces, mat)
+
+
+def build_police():
+    """Patrol car of the Polish police: a 4.56 m liftback in the shape of a Skoda Superb, in the livery they
+    have had since 2021. Silver, with a blue band that says POLICJA along the sides and on the bonnet, and
+    fluorescent lime on the wings, along the roof and on the sills. Drawn after photos of the real cars.
+    """
+    wheel = build_wheel('police_wheel', 0.335, 0.225, 0.252, 5, 22, dish=0.035, spoke_width=0.07, twin=True)
+    v = Vehicle('police')
+    nose, tail = -2.27, 2.27
+    c = {
+        'floor': curve([(nose, 0.23), (-2.0, 0.19), (1.8, 0.19), (tail, 0.28)]),
+        'sill_w': curve([(nose, 0.57), (-2.2, 0.69), (-2.05, 0.785), (-1.8, 0.85), (-1.38, 0.885), (1.38, 0.89),
+                         (1.85, 0.86), (2.1, 0.8), (2.21, 0.73), (tail, 0.62)]),
+        'side_w': curve([(nose, 0.61), (-2.2, 0.735), (-2.05, 0.835), (-1.8, 0.9), (-1.38, 0.935), (-0.8, 0.92),
+                         (0, 0.912), (0.8, 0.92), (1.38, 0.938), (1.8, 0.92), (2.05, 0.875), (2.2, 0.8), (tail, 0.7)]),
+        'side_y': curve([(nose, 0.53), (-1.8, 0.6), (-1.38, 0.63), (0, 0.63), (1.38, 0.67), (tail, 0.62)]),
+        'shoulder_w': curve([(nose, 0.59), (-2.2, 0.71), (-2.05, 0.805), (-1.8, 0.87), (-1.38, 0.91), (0, 0.892),
+                             (1.38, 0.895), (1.8, 0.865), (2.1, 0.805), (2.21, 0.735), (tail, 0.64)]),
+        'shoulder_y': curve([(nose, 0.72), (-2.1, 0.785), (-1.8, 0.84), (-1.38, 0.875), (-0.8, 0.89), (0, 0.895),
+                             (0.8, 0.915), (1.5, 0.95), (2.0, 0.965), (tail, 0.93)]),
+        'crest_w': curve([(nose, 0.53), (-2.1, 0.725), (-1.8, 0.795), (-1.38, 0.835), (-0.6, 0.845), (0.8, 0.84),
+                          (1.5, 0.8), (2.0, 0.755), (2.2, 0.69), (tail, 0.58)]),
+        'crest_y': curve([(nose, 0.775), (-2.1, 0.835), (-1.8, 0.895), (-1.38, 0.938), (-0.8, 0.952), (0, 0.95),
+                          (0.8, 0.975), (1.5, 1.025), (2.0, 1.045), (tail, 1.0)]),
+        'inner_w': curve([(nose, 0.34), (-2.1, 0.4), (-1.8, 0.5), (-1.38, 0.6), (-0.9, 0.71), (-0.6, 0.74), (1.5, 0.62),
+                          (2.1, 0.58), (tail, 0.46)]),
+        'inner_y': curve([(nose, 0.792), (-2.1, 0.855), (-1.8, 0.915), (-1.38, 0.957), (-0.8, 0.967), (0.8, 0.985),
+                          (1.5, 1.04), (2.0, 1.07), (tail, 1.02)]),
+        'centre_y': curve([(nose, 0.8), (-2.1, 0.866), (-1.8, 0.93), (-1.38, 0.976), (-0.8, 0.99), (0.8, 0.992),
+                           (1.5, 1.048), (2.0, 1.08), (tail, 1.03)]),
+    }
+    fold = curve([(-1.9, 0.82), (-0.8, 0.875), (0.6, 0.89), (1.9, 0.93)])
+
+    def sculpt(x, y, z):
+        # One sharp line along the sides
+        if abs(x) > 0.7:
+            d = y - fold(z)
+            depth = 0.011 * ramp(-1.95, -1.5, z) * (1 - ramp(1.7, 2.1, z))
+            x += depth * (2.718 ** -((d / 0.06) ** 2) - 0.9 * 2.718 ** -(((d + 0.22) / 0.1) ** 2)) * (1 if x > 0 else -1)
+        # Nose: bowed in plan, upright around the grille, tucked in at the chin
+        f = 1 - ramp(nose, -1.7, z)
+        z += f * (0.13 * min(1.0, (x / 0.72) ** 2) + 0.07 * max(0.0, (y - 0.6) / 0.2) ** 1.6 + 0.06 * max(0.0, (0.36 - y) / 0.14))
+        # Tail: the lid leans in above the bumper and ends in a lip
+        r = ramp(1.85, tail, z)
+        z -= r * (0.1 * ramp(0.6, 0.82, y) * (1 - 0.5 * ramp(0.95, 1.05, y)) + 0.07 * max(0.0, (0.4 - y) / 0.12)
+                  + 0.1 * min(1.0, (x / 0.74) ** 2))
+        return (x, y, z)
+
+    def coat(j, z):
+        if j in (0, 1):
+            return 'Cladding'
+        if j in (4, 5) and -1.98 < z < 2.08:
+            return 'PoliceBlue'
+        if z < -0.72 and j in (8, 9):
+            return 'PoliceBlue'
+        if z < -0.72 and j == 7:
+            return 'PoliceLime'
+        return 'Paint'
+
+    zs = sorted(stations(nose, tail, 34, ends=0.5) + [nose + 0.012, tail - 0.03, tail - 0.01])
+    body = v.body(zs, standard_ring(c), coat, refine=2, angle=38, warp=sculpt, cap_cols=6)
+    v.add_surface('body', body)
+    cabin = v.cabin(
+        [
+            ((0, 0.955, -0.88), (0, 1.425, -0.05), (0, 0.02, -0.02)),
+            ((0.42, 0.955, -0.82), (0.35, 1.422, -0.02), (0, 0.02, -0.02)),
+            ((0.735, 0.94, -0.62), (0.56, 1.405, 0.09), (0.01, 0.02, -0.01)),
+            ((0.812, 0.93, -0.5), (0.615, 1.39, 0.17), (0.02, 0.01, 0)),
+            ((0.825, 0.93, 0.2), (0.635, 1.405, 0.26), (0.028, 0, 0)),
+            ((0.825, 0.93, 0.28), (0.635, 1.405, 0.33), (0.028, 0, 0)),
+            ((0.812, 0.94, 0.95), (0.617, 1.395, 0.87), (0.025, 0, 0)),
+            ((0.81, 0.942, 0.98), (0.616, 1.394, 0.895), (0.025, 0, 0)),
+            ((0.755, 1.02, 1.42), (0.598, 1.38, 1.1), (0.018, 0.005, 0)),
+            ((0.64, 1.05, 1.84), (0.545, 1.37, 1.32), (0.01, 0.015, 0.01)),
+            ((0.36, 1.065, 1.96), (0.3, 1.385, 1.37), (0, 0.015, 0.01)),
+            ((0, 1.07, 1.99), (0, 1.39, 1.38), (0, 0.015, 0.01)),
+        ],
+        ['ws*', 'ws*', None, 'front', '#Roof', 'rear', '#Roof', 'quarter', None, 'rw*', 'rw*'],
+        'Paint', crown=0.03, pillar='PoliceLime', rows=(0, 0.1, 0.5, 0.93, 1), roof_rings=(0.93, 0.6), recess=0.006)
+    v.add_surface('cabin', cabin)
+    v.add_surface('all', body, cabin)
+    v.arches(body, 'body', [(-1.38, 0.335), (1.38, 0.335)], 0.38, half_width=0.95, lip=0.03, proud=0.008, segs=18, sill=0.21)
+
+    front, back, inward = (0, 0, 1), (0, 0, -1), (-1, 0, 0)
+
+    # -- livery ------------------------------------------------------------------------------------
+    # Dashes along both edges of the band
+    for edge, inset in (('side_y', 0.014), ('shoulder_y', -0.014)):
+        dashes, faces = [], []
+        for i in range(46):
+            z = -1.9 + i * 0.088
+            y = c[edge](z) + inset
+            if math.hypot(z + 1.38, y - 0.335) < 0.43 or math.hypot(z - 1.38, y - 0.335) < 0.43:
+                continue
+            base = len(dashes)
+            for dz, dy in ((0.023, -0.009), (-0.023, -0.009), (-0.023, 0.009), (0.023, 0.009)):
+                hit, normal = v.cast('body', (1.2, y + dy, z + dz), inward)
+                dashes.append(tuple(hit + normal * 0.004))
+            faces.append([base, base + 1, base + 2, base + 3])
+        v.add(dashes, faces, 'White')
+        v.add([(-x, y, z) for x, y, z in dashes], [f[::-1] for f in faces], 'White')
+    # Lime on the sills, cut off at an angle
+    v.patch('body', [(1.2, 0.3, 0.84), (1.2, 0.3, -0.9), (1.2, 0.475, -0.76), (1.2, 0.475, 0.7)], inward, 'PoliceLime',
+            off=0.004, nu=12, nv=3)
+    # ... and on the corners of both bumpers
+    v.patch('body', [(0.66, 0.36, -2.4), (0.9, 0.3, -1.95), (0.9, 0.46, -1.9), (0.7, 0.47, -2.3)], (-0.5, 0, 1), 'PoliceLime',
+            off=0.004, nu=5, nv=2)
+    v.patch('body', [(0.9, 0.34, 1.96), (0.5, 0.34, 2.6), (0.62, 0.5, 2.5), (0.9, 0.5, 1.94)], (-0.5, 0, -1), 'PoliceLime',
+            off=0.004, nu=5, nv=2)
+    for s in (1, -1):
+        v.text('body', 'POLICJA', (1.2 * s, 0.755, -0.16), 0.125, (-s, 0, 0), 'White', off=0.009, spacing=1.08, bold=0.006)
+        star(v, 'body', (1.2 * s, 0.78, 0.62), (-s, 0, 0), 0.07, 'White')
+        star(v, 'body', (1.2 * s, 0.78, 0.62), (-s, 0, 0), 0.036, 'PoliceBlue', off=0.009, points=6, inner=0.9)
+        v.text('body', '112', (1.2 * s, 0.84, 1.86), 0.075, (-s, 0, 0), 'White', off=0.006, spacing=1.05, bold=0.003)
+    down = (0, -0.62, 0.78)
+    v.text('body', 'POLICJA', (0, 0.96, -1.62), 0.125, down, 'White', off=0.006, spacing=1.14, bold=0.007)
+    star(v, 'body', (0, 0.985, -1.24), down, 0.075, 'White')
+    star(v, 'body', (0, 0.985, -1.24), down, 0.04, 'PoliceBlue', off=0.009, points=6, inner=0.9)
+    v.text('cabin', 'K 997', (0, 1.47, 0.86), 0.16, (0, -0.8, -0.6), 'PoliceBlue', off=0.006, spacing=1.05, bold=0.008)
+
+    # -- front -------------------------------------------------------------------------------------
+    grille = [(0.52, 0.4, 0), (0.56, 0.47, 0), (0.64, 0.5, 0.005), (0.7, 0.475, 0.02)]
+    v.panel('body', grille, -2.7, front, 'Well', off=0.004, nu=12)
+    v.add_surface('grille', v.parts[-1])
+    for i in range(-9, 10):
+        x = i * 0.047
+        low = 0.53 + 0.05 * max(0, abs(x) - 0.34) / 0.1
+        top = 0.68 + 0.018 * (1 - (x / 0.475) ** 2)
+        v.rail('grille', [(x, low, -2.7), (x, top, -2.7)], front, 0.014, 0.014, mat='Steel', step=0.2, mirror=False)
+    frame = [(0, 0.727, -2.7), (0.25, 0.72, -2.7), (0.48, 0.7, -2.7), (0.51, 0.64, -2.7), (0.475, 0.555, -2.7),
+             (0.4, 0.512, -2.7), (0, 0.508, -2.7)]
+    v.rail('body', frame, front, 0.02, 0.016, mat='Chrome', step=0.12)
+    for s in (1, -1):
+        hit, _ = v.cast('grille', (0.33 * s, 0.655, -2.7), front)
+        v.box((0.33 * s, 0.655, hit.z - 0.02), (0.11, 0.022, 0.03), 'LensBlue', bevel=0.004)
+    lamp_dir = (-0.45, -0.1, 1)
+    low = [(0.53, 0.655, -2.3), (0.66, 0.655, -2.2), (0.79, 0.668, -2.08), (0.89, 0.715, -1.9)]
+    high = [(0.535, 0.715, -2.3), (0.66, 0.74, -2.18), (0.79, 0.768, -2.04), (0.895, 0.785, -1.86)]
+    v.blade('body', low, high, lamp_dir, 'LampHousing', off=0.006, nu=9, nv=2)
+    v.add_surface('lamp', v.parts[-2])
+    v.blade('lamp', low, high, lamp_dir, 'LampClear', off=0.003, nu=8, nv=1, u=(0.06, 0.94), v=(0.3, 0.9))
+    v.blade('lamp', low, high, lamp_dir, 'LampLens', off=0.007, nu=9, nv=1, u=(0.04, 0.95), v=(0.07, 0.24))
+    for x, y, z in ((0.65, 0.703, -2.2), (0.76, 0.718, -2.1)):
+        disc(v, 'lamp', (x, y, z), lamp_dir, 0.029, 'LampLens', off=0.009, segs=10)
+    v.panel('body', [(0.27, 0.5, 0), (0.31, 0.56, 0), (0.385, 0.53, 0)], -2.7, front, 'Trim', off=0.006, nu=10)
+    v.patch('body', [(0.6, 0.295, -2.5), (0.83, 0.3, -2.15), (0.83, 0.322, -2.15), (0.6, 0.322, -2.5)], (-0.5, 0, 1), 'LampLens',
+            off=0.012, nu=4, nv=1)
+    for y in (0.3, 0.345):
+        v.rail('body', [(0.5, y, -2.7), (0, y, -2.7)], front, 0.008, 0.012, mat='DarkMetal', step=0.25)
+    plate(v, 0.447, 1)
+    v.seam('body', [(0.79, 1.3, -0.72), (0.775, 1.3, -1.3), (0.74, 1.3, -1.72), (0.62, 1.3, -1.98), (0.4, 1.3, -2.06),
+                    (0, 1.3, -2.08)], (0, -1, 0), step=0.14)
+    v.patch('body', [(-0.68, 1.3, -0.8), (0.68, 1.3, -0.8), (0.62, 1.3, -0.91), (-0.62, 1.3, -0.91)], (0, -1, 0), 'Trim',
+            off=0.004, nu=8, nv=1, mirror=False)
+    v.tube([(0.06, 0.995, -0.91), (0.1, 1.015, -0.83), (0.6, 1.03, -0.62)], 0.009, 'Trim', segs=4)
+    v.tube([(-0.58, 0.985, -0.8), (-0.52, 1.015, -0.74), (-0.02, 1.03, -0.79)], 0.009, 'Trim', segs=4)
+
+    # -- sides -------------------------------------------------------------------------------------
+    v.seam('all', [(1.2, 0.93, -0.57), (1.2, 0.8, -0.7), (1.2, 0.42, -0.73), (1.2, 0.28, -0.67), (1.2, 0.25, 0.2),
+                   (1.2, 0.26, 0.76), (1.2, 0.42, 0.9), (1.2, 0.68, 0.96), (1.2, 0.84, 1.08), (1.2, 0.95, 1.16)], inward, step=0.12)
+    v.seam('all', [(1.2, 0.93, 0.24), (1.2, 0.6, 0.235), (1.2, 0.25, 0.21)], inward, step=0.12)
+    for z in (0.1, 0.9):
+        v.patch('body', [(1.2, 0.845, z + 0.09), (1.2, 0.845, z - 0.09), (1.2, 0.87, z - 0.09), (1.2, 0.87, z + 0.09)], inward,
+                'Paint', off=0.024, nu=3, nv=1, rounded=0.3)
+    v.box((0.965, 1.03, -0.43), (0.21, 0.125, 0.12), 'Paint', bevel=0.032, taper=(0.9, 0.75), mirror=True)
+    v.box((0.965, 1.03, -0.366), (0.17, 0.09, 0.012), 'Glass', bevel=0.003, mirror=True)
+    v.box((0.85, 0.975, -0.43), (0.14, 0.03, 0.07), 'Trim', bevel=0, rot=(0, 0, 12), mirror=True)
+    v.box((0.972, 1.045, -0.494), (0.12, 0.014, 0.01), 'LensBlue', bevel=0, mirror=True)
+
+    # -- tail --------------------------------------------------------------------------------------
+    tail_dir = (-0.35, 0, -1)
+    v.panel('body', [(0.735, 0.52, 0), (0.83, 0.55, 0), (0.93, 0.53, 0)], 2.8, back, 'PoliceBlue', off=0.0045, nu=12)
+    v.add_surface('lid', v.parts[-1])
+    v.text('lid', 'POLICJA', (0, 0.833, 2.8), 0.12, back, 'White', off=0.006, spacing=1.12, bold=0.006)
+    low = [(0.5, 0.79, 2.5), (0.64, 0.79, 2.4), (0.76, 0.8, 2.3), (0.84, 0.85, 2.1)]
+    high = [(0.5, 0.93, 2.5), (0.64, 0.945, 2.38), (0.76, 0.95, 2.25), (0.85, 0.945, 2.06)]
+    v.blade('body', low, high, tail_dir, 'LampHousing', off=0.008, nu=8, nv=2)
+    v.add_surface('rear', v.parts[-2])
+    for a, b in ((0.06, 0.28), (0.72, 0.94)):
+        v.blade('rear', low, high, tail_dir, 'TailRed', off=0.006, nu=8, nv=1, u=(0.04, 0.95), v=(a, b))
+    v.blade('rear', low, high, tail_dir, 'TailRed', off=0.006, nu=2, nv=1, u=(0.8, 0.95), v=(0.28, 0.72))
+    v.blade('rear', low, high, tail_dir, 'Amber', off=0.005, nu=5, nv=1, u=(0.1, 0.45), v=(0.38, 0.62))
+    v.blade('rear', low, high, tail_dir, 'White', off=0.005, nu=4, nv=1, u=(0.5, 0.74), v=(0.38, 0.62))
+    v.seam('body', [(0.61, 1.4, 1.84), (0.62, 1.4, 1.95), (0.61, 1.4, 2.03)], (0, -1, 0), step=0.1)
+    v.seam('body', [(0.56, 0.76, 2.8), (0.53, 0.66, 2.8), (0.3, 0.64, 2.8), (0, 0.637, 2.8)], back, step=0.1)
+    plate(v, 0.55, -1)
+    v.panel('body', [(0.3, 0.6, 0), (0.35, 0.6, 0), (0.41, 0.57, 0)], 2.8, back, 'Trim', off=0.006, nu=10)
+    for s in (1, -1):
+        hit, _ = v.cast('body', (0.46 * s, 0.33, 2.8), back)
+        v.box((0.46 * s, 0.33, hit.z - 0.05), (0.17, 0.045, 0.16), 'Chrome', bevel=0.012)
+    v.patch('cabin', [(-0.16, 1.345, 2.2), (0.16, 1.345, 2.2), (0.16, 1.36, 2.2), (-0.16, 1.36, 2.2)], back, 'TailRed',
+            off=0.006, nu=4, nv=1, mirror=False)
+    v.box((0, 1.455, 1.2), (0.045, 0.055, 0.15), 'Trim', bevel=0.01, taper=(0.35, 0.45), shift=(0, 0.03))
+    v.tube([(0.32, 1.44, 1.05), (0.34, 1.72, 1.16)], 0.006, 'Trim', segs=4)
+
+    # -- light bar: blue, a lit sign, red and blue again ----------------------------------------------
+    z = 0.2
+    v.box((0, 1.475, z), (1.16, 0.035, 0.24), 'Trim', bevel=0.01)
+    for s in (1, -1):
+        v.box((0.5 * s, 1.45, z), (0.05, 0.05, 0.16), 'Trim', bevel=0)
+    for x, w, mat in ((0.415, 0.33, 'LensBlue'), (-0.335, 0.17, 'LensRed'), (-0.505, 0.15, 'LensBlue')):
+        v.box((x, 1.535, z), (w, 0.09, 0.24), mat, bevel=0.016, taper=(0.97, 0.84))
+        for s in (1, -1):
+            # The diodes behind the lens
+            for k in range(round(w / 0.05)):
+                v.box((x - w / 2 + 0.028 + k * 0.05, 1.53, z + 0.117 * s), (0.03, 0.04, 0.008),
+                      'DiodeRed' if mat == 'LensRed' else 'DiodeBlue', bevel=0)
+    v.box((0, 1.533, z), (0.49, 0.086, 0.21), 'White', bevel=0.008, taper=(0.99, 0.88))
+    v.add_surface('sign', v.parts[-1])
+    for s in (1, -1):
+        v.text('sign', 'POLICJA', (0, 1.531, z - s * 0.4), 0.062, (0, 0, s), 'PoliceBlue', off=0.003, spacing=1.05, bold=0.003)
+    return finish(v, wheel, [('f', -1.38, 0.335), ('r', 1.38, 0.335)], 0.815, ('Paint',))
+
+
+def plate(v, y, facing):
+    """Polish number plate of a police car, which begins with HP."""
+    far = -2.8 * facing
+    z = max(v.cast('body', (x, y + dy, far), (0, 0, facing))[0].z * -facing for x in (-0.2, 0, 0.2) for dy in (-0.05, 0.05))
+    z = -facing * (z + 0.014)
+    v.box((0, y, z + facing * 0.008), (0.5, 0.118, 0.022), 'Trim', bevel=0)
+    v.box((0, y, z), (0.47, 0.1, 0.014), 'White', bevel=0)
+    v.add_surface('plate', v.parts[-1])
+    v.box((0.213 * (-1 if facing < 0 else 1), y, z - facing * 0.002), (0.045, 0.1, 0.014), 'PoliceBlue', bevel=0)
+    v.text('plate', 'HP 997K', (-0.02 * facing, y, far), 0.068, (0, 0, facing), 'Trim', off=0.002, spacing=1.02, bold=0.002)
 
 
 def build_hatchback():
@@ -909,8 +1134,8 @@ def build_truck():
 
 BUILDERS = {
     'taxi': build_taxi,
-    'sedan': lambda: build_saloon('sedan'),
-    'police': lambda: build_saloon('police', police=True),
+    'sedan': build_saloon,
+    'police': build_police,
     'hatchback': build_hatchback,
     'van': build_van,
     'bus': lambda: build_bus('bus', '29  MIKO\u0141\u00d3W'),

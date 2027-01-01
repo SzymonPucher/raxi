@@ -170,12 +170,12 @@ describe('Randomized Nitro Duration & End Grunt', () => {
     expect(ctx.playNitroGrunt).not.toHaveBeenCalled();
 
     // Tick partway through -> still active, no grunt yet
-    pm.tick(expectedDuration * 0.5, ctx, false);
+    pm.tick(expectedDuration * 0.5, ctx);
     expect(pm.activeSlots[0]?.isActive).toBe(true);
     expect(ctx.playNitroGrunt).not.toHaveBeenCalled();
 
     // Tick past expiration -> ends nitro and plays grunt sound
-    pm.tick(expectedDuration * 0.6, ctx, false);
+    pm.tick(expectedDuration * 0.6, ctx);
     expect(pm.activeSlots[0]?.isActive).toBe(false);
     expect(ctx.setNitroActive).toHaveBeenLastCalledWith(false);
     expect(ctx.playNitroGrunt).toHaveBeenCalledTimes(1);

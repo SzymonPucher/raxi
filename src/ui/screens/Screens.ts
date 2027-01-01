@@ -328,7 +328,7 @@ export function renderHowToOffer(container: HTMLElement, cb: ScreenCallbacks): H
     <div class="screen-panel narrow">
       <h2 class="screen-title">${t('FIRST SHIFT?')}</h2>
       <div class="raxi-checker"></div>
-      <p class="screen-subtitle">${t('Seven short moving pictures show how to drive, earn and stay on the clock. You can find them in the menu later, too.')}</p>
+      <p class="screen-subtitle">${t('Eight short moving pictures show how to drive, earn, stay on the clock and lose the police. You can find them in the menu later, too.')}</p>
       <div class="btn-stack">
         <button class="raxi-btn primary" data-act="how">${t('📖 SHOW ME HOW')}</button>
         <button class="raxi-btn" data-act="new">${t('🚖 JUST DRIVE')}</button>
@@ -844,6 +844,7 @@ export function renderShiftOver(
     <div class="screen-panel">
       <div style="text-align:center">
         <h2 style="font-family:var(--font-display);font-size:46px;color:var(--taxi-yellow);margin:0">${t('SHIFT OVER!')}</h2>
+        ${summary.arrested ? `<div class="shift-arrested">${t('🚔 ARRESTED: the fine was more than you had.')}</div>` : ''}
         ${isNewBest ? '<div style="color:#00e676;font-weight:900;font-size:16px;margin-top:4px">' + t('🏆 NEW HIGH SCORE!') + '</div>' : ''}
         <div style="margin-top:6px"><span class="map-pill">${getMapIcon(activeMapId)} ${t(activeMeta.name)}</span></div>
         <div style="font-family:var(--font-display);font-size:56px;color:#fff;margin:6px 0">$${summary.score.toLocaleString()}</div>
@@ -861,6 +862,8 @@ export function renderShiftOver(
         <div class="stat-box"><div class="stat-box-val">${(summary.distanceDriven / 1000).toFixed(2)} km</div><div class="stat-box-label">${t('Distance Driven')}</div></div>
         <div class="stat-box"><div class="stat-box-val">$${summary.cashSpent} (${summary.itemsBought})</div><div class="stat-box-label">${t('Shop Spent (Items)')}</div></div>
         <div class="stat-box"><div class="stat-box-val">${summary.pedestriansHit} / ${summary.ruleViolations}</div><div class="stat-box-label">${t('Run Over / Rule Hits')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">${summary.chasesEscaped} / ${summary.chases}</div><div class="stat-box-label">${t('Police Lost / Chases')}</div></div>
+        <div class="stat-box"><div class="stat-box-val">$${summary.finesPaid}</div><div class="stat-box-label">${t('Fines Paid')}</div></div>
       </div>
 
       ${pairsHtml ? `<div class="shop-section-title">${t('NEW IN YOUR NOTEBOOK')}</div><div class="build-wall">${pairsHtml}</div>` : ''}

@@ -33,7 +33,7 @@ const SPECS: VehicleSpec[] = [
   { kind: 'van', w: 2.02, h: 1.98, l: 4.95, mass: 1700, colors: [0xeceff1, 0x607d8b, 0x1565c0, 0xbf360c] },
   { kind: 'bus', w: 2.42, h: 2.85, l: 8.6, mass: 4800, colors: [0x1565c0, 0xef6c00, 0x2e7d32] },
   { kind: 'truck', w: 2.38, h: 2.75, l: 7.4, mass: 4200, colors: [0xb71c1c, 0x37474f, 0xf9a825] },
-  { kind: 'police', w: 1.9, h: 1.4, l: 4.5, mass: 1350, colors: [0x181c22] },
+  { kind: 'police', w: 1.9, h: 1.4, l: 4.5, mass: 1350, colors: [0xb9c1c9] },
   { kind: 'cyclist', w: 0.68, h: 1.65, l: 1.85, mass: 95, colors: [0xe53935, 0x1e88e5, 0x43a047, 0xfb8c00, 0x8e24aa, 0x00acc1, 0xfdd835] },
 ];
 
@@ -45,16 +45,16 @@ export const VEHICLE_SPECS: Record<TrafficVehicleKind, VehicleSpec> = Object.fro
  * 30-slot repeating motor-vehicle pool pattern:
  * - bus:   1/30 (3.33%) — 80% reduction from previous 1/6 (16.67%)
  * - truck: 1/30 (3.33%) — 80% reduction from previous 1/6 (16.67%)
- * - police: 5/30 (16.67%) — unchanged
- * - regular cars (sedan 8 + hatchback 8 + van 7): 23/30 (76.67%) — replaces removed bus/truck slots
+ * - police: 2/30 (6.67%) — each of them can start a chase, so meeting one has to be something special
+ * - regular cars (sedan 9 + hatchback 9 + van 8): 26/30 (86.67%)
  */
 const TRAFFIC_POOL_PATTERN: readonly TrafficMotorVehicleKind[] = [
-  'sedan', 'hatchback', 'van', 'sedan', 'police',
+  'sedan', 'hatchback', 'van', 'sedan', 'van',
   'hatchback', 'sedan', 'van', 'hatchback', 'sedan',
   'police', 'van', 'hatchback', 'sedan', 'bus',
-  'hatchback', 'van', 'sedan', 'police', 'hatchback',
+  'hatchback', 'van', 'sedan', 'hatchback', 'hatchback',
   'van', 'sedan', 'hatchback', 'police', 'van',
-  'sedan', 'hatchback', 'van', 'police', 'truck',
+  'sedan', 'hatchback', 'van', 'sedan', 'truck',
 ];
 
 export function pickTrafficKindForPoolIndex(poolIndex: number): TrafficMotorVehicleKind {
@@ -337,6 +337,8 @@ const _dentPush = new THREE.Vector3();
 const DEEPEST_DENT = 0.55;
 
 const COLLIDES_WITH = CG.GROUND | CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE | CG.PEDESTRIAN;
+/** Who drives off the lanes keeps the car on its wheels by himself: see `Pursuit` */
+const DRIVES_INTO = CG.STATIC_WORLD | CG.TRAFFIC | CG.PROPS_BREAKABLE;
 /** Seconds a car thrown through the air cannot hit the taxi. */
 const FLIGHT_TIME = 1.6;
 /** Height of a flattened car compared to before. */
@@ -346,6 +348,15 @@ const CRUSHED_DESPAWN_TIME = 6;
 const TYRE_SCRUB = 4;
 /** A hard corner hit can spin a car around, but keep it under one revolution per second. */
 const MAX_SKID_SPIN = 5.5;
+
+/** Drives a car over the road by itself instead of along the lanes, like the police on a chase. */
+export interface FreeDriver {
+  /**
+   * The car was jolted by this many m/s.
+   * @returns false once that was too much for it: then it is a wreck like any other
+   */
+  takesBlow(jolt: number): boolean;
+}
 
 /** Shared by everyone who was hit by the taxi or by someone it hit. */
 export interface PileUp {
@@ -383,6 +394,10 @@ export class TrafficCar {
   private launched = false;
   /** Has been counted as a wreck: every car only counts once */
   public wrecked = false;
+  /** Whoever drives it off the lanes. Without one it follows the traffic, or is a wreck. */
+  public driver: FreeDriver | null = null;
+  /** A police car on its way home, which looks for nobody any more */
+  public offDuty = false;
 
   // Lane navigation state
   public edge: RoadEdge | null = null;
@@ -651,19 +666,91 @@ export class TrafficCar {
    * so Rapier solves a finite-mass dynamic collision instead of an infinite-mass kinematic catapult.
    */
   wakeDynamicForCollision(): void {
-    if (!this.active || this.knocked) return;
+    if (!this.active || this.knocked || this.driver) return;
     this.comeLoose(this.isCyclist ? 0.35 : 0.15);
     this.body.setLinvel({ x: this.dirX * this.speed, y: 0, z: this.dirZ * this.speed }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
   private comeLoose(linearDamping = 0.35): void {
+    this.letGo();
     this.knocked = true;
     this.knockedTimer = 0;
     this.frozenFor = 0;
     this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     this.body.setLinearDamping(linearDamping);
     this.body.setAngularDamping(0.45);
+  }
+
+  /**
+   * Leaves the lanes: from now on `driver` gives the body its velocity before every step. Someone who was
+   * hit, but still stands on all four wheels, can do that as well.
+   */
+  takeWheel(driver: FreeDriver): boolean {
+    if (!this.active || this.crushed || this.launched || !this.upright) return false;
+    const { vx, vz, spin } = this.motion;
+    if (!this.knocked) {
+      // On its rails the body is always one step behind, and after it was put on the road even further
+      this.body.setTranslation(this.position, true);
+      this.body.setRotation(this.rotation, true);
+    }
+    this.driver = driver;
+    this.knocked = false;
+    this.knockedTimer = 0;
+    this.struck = false;
+    this.generation = 0;
+    this.pileUp = null;
+    this.turn = null;
+    this.stuckTimer = 0;
+    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    this.body.setGravityScale(0, true);
+    this.body.setLinearDamping(0);
+    this.body.setAngularDamping(0);
+    this.body.setLinvel({ x: vx, y: 0, z: vz }, true);
+    this.body.setAngvel({ x: 0, y: spin, z: 0 }, true);
+    this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | DRIVES_INTO));
+    return true;
+  }
+
+  private letGo(): void {
+    if (!this.driver) return;
+    this.driver = null;
+    this.body.setGravityScale(1, true);
+    this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
+  }
+
+  /** Back into the lane that it is driving along anyway. It moves over to its middle by and by. */
+  joinTraffic(edge: RoadEdge, forward: boolean, progress: number, laneOffset: number, lateral: number): void {
+    this.letGo();
+    this.edge = edge;
+    this.forward = forward;
+    this.progress = progress;
+    this.laneOffset = laneOffset;
+    this.swerveOffset = lateral - laneOffset;
+    this.swerveTarget = 0;
+    this.swerveTimer = 0;
+    this.speed = Math.max(0, this.speed);
+    this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+  }
+
+  /** Where the last physics step has left the body. */
+  followBody(): void {
+    const t = this.body.translation();
+    const r = this.body.rotation();
+    this.x = t.x;
+    this.y = t.y;
+    this.z = t.z;
+    this.position.set(t.x, t.y, t.z);
+    this.rotation.set(r.x, r.y, r.z, r.w);
+    // Where it points now, seen from above
+    const dirX = -2 * (r.x * r.z + r.w * r.y);
+    const dirZ = 2 * (r.x * r.x + r.y * r.y) - 1;
+    const len = Math.hypot(dirX, dirZ);
+    if (len > 0.3) {
+      this.dirX = dirX / len;
+      this.dirZ = dirZ / len;
+      this.yaw = Math.atan2(-this.dirX, -this.dirZ);
+    }
   }
 
   /** Nothing came of it: drives on from where it has rolled to. */
@@ -679,16 +766,25 @@ export class TrafficCar {
 
   /** How it moves right now. Right before a physics step that is how it goes into a collision. */
   get motion(): Motion {
-    const { spec } = this;
+    const { spec, free } = this;
     const { mass } = spec;
-    const v = this.knocked && !this.crushed ? this.body.linvel() : { x: this.dirX * this.speed, z: this.dirZ * this.speed };
-    const spin = this.knocked && !this.crushed ? this.body.angvel().y : 0;
+    const v = free ? this.body.linvel() : { x: this.dirX * this.speed, z: this.dirZ * this.speed };
+    const spin = free ? this.body.angvel().y : 0;
     return { x: this.x, z: this.z, vx: v.x, vz: v.z, spin, mass, inertia: yawInertia(mass, spec.w, spec.l) };
+  }
+
+  /** Moved by the physics engine rather than along a lane */
+  get free(): boolean {
+    return (this.knocked || this.driver !== null) && !this.crushed;
   }
 
   /** Rapier has already transferred momentum at the contact point. Only the Bulldozer adds a shove. */
   takeBlow(jolt: number, dirX: number, dirZ: number, shove = 0): number {
     if (!this.active || this.crushed) return 0;
+    if (this.driver) {
+      if (this.driver.takesBlow(jolt + shove)) return ramp(jolt, 9, 21) * 0.6;
+      this.comeLoose(0.15);
+    }
     if (!this.knocked) this.wakeDynamicForCollision();
     this.struck = true;
     this.turn = null;
@@ -772,6 +868,7 @@ export class TrafficCar {
   /** Flattens the car where it stands. */
   crush(): void {
     if (!this.active || this.crushed) return;
+    this.letGo();
     this.knocked = true;
     this.knockedTimer = 0;
     this.crushed = true;
@@ -794,21 +891,7 @@ export class TrafficCar {
       this.position.y = this.y - this.spec.h * 0.5 * (1 - height);
       return this.knockedTimer < CRUSHED_DESPAWN_TIME;
     }
-    const t = this.body.translation();
-    const r = this.body.rotation();
-    this.x = t.x;
-    this.y = t.y;
-    this.z = t.z;
-    this.position.set(t.x, t.y, t.z);
-    this.rotation.set(r.x, r.y, r.z, r.w);
-    // Where it points now, seen from above
-    const dirX = -2 * (r.x * r.z + r.w * r.y);
-    const dirZ = 2 * (r.x * r.x + r.y * r.y) - 1;
-    const len = Math.hypot(dirX, dirZ);
-    if (len > 0.3) {
-      this.dirX = dirX / len;
-      this.dirZ = dirZ / len;
-    }
+    this.followBody();
     if (this.launched && !this.flying) {
       this.launched = false;
       this.collider.setCollisionGroups(makeCollisionGroups(CG.TRAFFIC, CG.PLAYER | COLLIDES_WITH));
@@ -818,7 +901,7 @@ export class TrafficCar {
 
   /** Its speed in this direction, also as a wreck that slides along the road. */
   speedAlong(dirX: number, dirZ: number): number {
-    if (!this.knocked) return this.speed * (this.dirX * dirX + this.dirZ * dirZ);
+    if (!this.knocked && !this.driver) return this.speed * (this.dirX * dirX + this.dirZ * dirZ);
     const v = this.body.linvel();
     return v.x * dirX + v.z * dirZ;
   }
@@ -835,6 +918,8 @@ export class TrafficCar {
   }
 
   private clearDamage(): void {
+    this.letGo();
+    this.offDuty = false;
     this.knocked = false;
     this.knockedTimer = 0;
     this.frozenFor = 0;

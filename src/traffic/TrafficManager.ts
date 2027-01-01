@@ -42,6 +42,10 @@ const LYING_ROOM = 1.15;
 
 /** Dedicated cyclist pool size added on top of BALANCE.trafficMaxCount so cyclists never crowd out cars. */
 export const CYCLIST_POOL_COUNT = 10;
+/** Police cars that only come when they are called */
+export const BACKUP_POOL_COUNT = 9;
+/** Drivers make way for a police car on a chase from this far */
+const MAKE_WAY = 45;
 
 /**
  * Computes the right-edge lateral lane offset for a cyclist on a road edge:
@@ -130,6 +134,10 @@ export class TrafficManager {
   public readonly group = new THREE.Group();
   public readonly cars: TrafficCar[] = [];
   public readonly cyclists: TrafficCar[] = [];
+  /** On the road during a chase and for a little while after it. Whoever calls them spawns them. */
+  public readonly backup: TrafficCar[] = [];
+  /** Everything on four wheels */
+  private readonly motor: TrafficCar[] = [];
   private readonly allTraffic: TrafficCar[] = [];
   private readonly carById = new Map<number, TrafficCar>();
   private readonly candidateEdges: RoadEdge[];
@@ -141,6 +149,8 @@ export class TrafficManager {
 
   /** People who lie somewhere after they were run over; kept up to date by whoever sets it. */
   peopleLying: readonly LyingPerson[] = [];
+  /** Police cars that have their siren on; kept up to date by whoever sets it. */
+  sirens: readonly TrafficCar[] = [];
   private readonly dodging = new Set<TrafficCar>();
 
   constructor(
@@ -155,18 +165,28 @@ export class TrafficManager {
     for (let i = 0; i < BALANCE.trafficMaxCount; i++) {
       const car = new TrafficCar(i + 1, pickTrafficKindForPoolIndex(i), physics, map.busModel);
       this.cars.push(car);
-      this.allTraffic.push(car);
-      this.carById.set(car.id, car);
-      this.group.add(car.mesh);
+      this.motor.push(car);
+      this.add(car);
     }
 
     for (let i = 0; i < CYCLIST_POOL_COUNT; i++) {
       const cyclist = new TrafficCar(BALANCE.trafficMaxCount + i + 1, 'cyclist', physics);
       this.cyclists.push(cyclist);
-      this.allTraffic.push(cyclist);
-      this.carById.set(cyclist.id, cyclist);
-      this.group.add(cyclist.mesh);
+      this.add(cyclist);
     }
+
+    for (let i = 0; i < BACKUP_POOL_COUNT; i++) {
+      const car = new TrafficCar(BALANCE.trafficMaxCount + CYCLIST_POOL_COUNT + i + 1, 'police', physics);
+      this.backup.push(car);
+      this.motor.push(car);
+      this.add(car);
+    }
+  }
+
+  private add(car: TrafficCar): void {
+    this.allTraffic.push(car);
+    this.carById.set(car.id, car);
+    this.group.add(car.mesh);
   }
 
   reset(): void {
@@ -176,6 +196,7 @@ export class TrafficManager {
     this.spawnCooldown = 0;
     this.cyclistSpawnCooldown = 0;
     this.sirenRadius = 0;
+    this.sirens = [];
   }
 
   /** Call before each physics step. */
@@ -207,12 +228,16 @@ export class TrafficManager {
     this.wakeInTheWayOf(player.footprint(), player.velocity, player.currPosition.y, dt);
   }
 
-  /** The same for wrecks that slide or fly into the traffic, up to the given link of the chain. */
+  /**
+   * The same for wrecks that slide or fly into the traffic, up to the given link of the chain, and for
+   * police cars on a chase.
+   */
   preparePileUps(dt: number, maxGeneration: number): void {
     let left = MAX_WAKES_PER_STEP;
     for (const wreck of this.allTraffic) {
       if (left <= 0) return;
-      if (!wreck.active || !wreck.struck || wreck.crushed || wreck.generation >= maxGeneration) continue;
+      if (!wreck.active || wreck.crushed) continue;
+      if (!wreck.driver && (!wreck.struck || wreck.generation >= maxGeneration)) continue;
       const { vx, vz } = wreck.motion;
       if (vx * vx + vz * vz < WAKING_SPEED * WAKING_SPEED) continue;
       left -= this.wakeInTheWayOf(wreck.footprint(), { x: vx, z: vz }, wreck.y, dt, left);
@@ -229,7 +254,7 @@ export class TrafficManager {
   ): number {
     let woken = 0;
     for (const c of this.allTraffic) {
-      if (!c.active || c.knocked || c.frozenFor > 0 || Math.abs(c.y - y) > 2.6) continue;
+      if (!c.active || c.knocked || c.driver || c.frozenFor > 0 || Math.abs(c.y - y) > 2.6) continue;
       const vx = (velocity.x - c.dirX * c.speed) * dt * 2;
       const vz = (velocity.z - c.dirZ * c.speed) * dt * 2;
       const way = Math.hypot(vx, vz);
@@ -253,7 +278,7 @@ export class TrafficManager {
   pushTrafficAround(x: number, z: number, radius: number, force: number, carsOnly = false): TrafficCar[] {
     const blasted: TrafficCar[] = [];
     const r2 = radius * radius;
-    for (const c of carsOnly ? this.cars : this.allTraffic) {
+    for (const c of carsOnly ? this.motor : this.allTraffic) {
       if (!c.active) continue;
       const dx = c.x - x;
       const dz = c.z - z;
@@ -278,7 +303,7 @@ export class TrafficManager {
     const carSwerveMag = loud ? 4.4 : 2.1;
     const cyclistSwerveMag = loud ? 1.05 : 0.6;
     for (const c of this.allTraffic) {
-      if (!c.active || c.knocked) continue;
+      if (!c.active || c.knocked || c.driver) continue;
       const dx = c.x - px;
       const dz = c.z - pz;
       const dist = Math.hypot(dx, dz);
@@ -294,7 +319,7 @@ export class TrafficManager {
   /** Cars, vans and lorries on the road that pass the test, nearest to the point first. */
   private motorVehicles(x: number, z: number, radius: number, test: (c: TrafficCar) => boolean): TrafficCar[] {
     const distSq = (c: TrafficCar) => (c.x - x) ** 2 + (c.z - z) ** 2;
-    return this.cars
+    return this.motor
       .filter((c) => c.active && !c.crushed && !c.flying && distSq(c) <= radius * radius && test(c))
       .sort((a, b) => distSq(a) - distSq(b));
   }
@@ -346,9 +371,14 @@ export class TrafficManager {
     return toTheLeft > besideTheTaxi && ahead > -8 && ahead < 8 + taxi.speed;
   }
 
-  policeNear(x: number, z: number, radius: number): boolean {
-    const onDuty = (c: TrafficCar) => c.spec.kind === 'police' && !c.knocked && c.frozenFor <= 0;
-    return this.motorVehicles(x, z, radius, onDuty).length > 0;
+  /** Police cars that are fit to drive and not on their way home, the nearest one first. */
+  policeNear(x: number, z: number, radius: number): TrafficCar[] {
+    const onDuty = (c: TrafficCar) => c.spec.kind === 'police' && !c.knocked && !c.offDuty && c.frozenFor <= 0;
+    return this.motorVehicles(x, z, radius, onDuty);
+  }
+
+  private hearsSiren(c: TrafficCar): boolean {
+    return this.sirens.some((siren) => (siren.x - c.x) ** 2 + (siren.z - c.z) ** 2 < MAKE_WAY * MAKE_WAY);
   }
 
   /**
@@ -427,6 +457,8 @@ export class TrafficManager {
       const c = this.allTraffic[i];
       if (!c.active) continue;
 
+      if (c.driver) continue;
+
       if (c.nearMissCooldown > 0) c.nearMissCooldown -= dt;
 
       if (c.knocked && !c.struck && !c.crushed && c.knockedTimer > WAKE_TIME) c.driveOn();
@@ -453,7 +485,10 @@ export class TrafficManager {
       }
 
       const pullsOver =
-        !c.isCyclist && c.edge !== null && !c.turn && distPlayerSq < this.sirenRadius * this.sirenRadius;
+        !c.isCyclist &&
+        c.edge !== null &&
+        !c.turn &&
+        (distPlayerSq < this.sirenRadius * this.sirenRadius || this.hearsSiren(c));
       if (pullsOver) {
         // Whoever has begun to move over also finishes it
         if (c.swerveOffset > 0 || !this.wouldCutAcross(c, player)) c.swerveTarget = this.distanceToKerb(c, c.edge!);
@@ -963,8 +998,23 @@ export class TrafficManager {
   private trySpawnCar(px: number, pz: number, lead: number, rng: Rng): void {
     const inactive = this.cars.filter((c) => !c.active);
     if (inactive.length === 0) return;
-    const slot = rng.pick(inactive);
+    this.spawnCar(rng.pick(inactive), px, pz, BALANCE.trafficSpawnMin + lead, BALANCE.trafficSpawnMax + lead, rng);
+  }
 
+  /**
+   * Puts a car on a street somewhere between the two distances from a point.
+   * @param fits has the last word on the place
+   * @returns false if no street was free
+   */
+  spawnCar(
+    slot: TrafficCar,
+    px: number,
+    pz: number,
+    near: number,
+    far: number,
+    rng: Rng,
+    fits?: (x: number, z: number) => boolean
+  ): boolean {
     for (let attempt = 0; attempt < 16; attempt++) {
       const edge = rng.pick(this.candidateEdges);
       if (edge.blocked) continue;
@@ -973,7 +1023,7 @@ export class TrafficManager {
       const mx = (a.x + b.x) * 0.5;
       const mz = (a.z + b.z) * 0.5;
       const d = Math.hypot(mx - px, mz - pz);
-      if (d < BALANCE.trafficSpawnMin + lead || d > BALANCE.trafficSpawnMax + lead) continue;
+      if (d < near || d > far) continue;
 
       const forward = edge.isOneWay ? true : rng.chance(0.5);
       const fromN = forward ? a : b;
@@ -992,7 +1042,7 @@ export class TrafficManager {
       const sx = fromN.x + dx * t - dirZ * laneOffset;
       const sz = fromN.z + dz * t + dirX * laneOffset;
       // A long street can reach much closer than its middle
-      if (Math.hypot(sx - px, sz - pz) < BALANCE.trafficSpawnMin + lead) continue;
+      if (Math.hypot(sx - px, sz - pz) < near || (fits && !fits(sx, sz))) continue;
       const sy = this.map.heightMap.sample(sx, sz) + slot.spec.h * 0.5 + RIDE_CLEARANCE;
 
       if (
@@ -1004,8 +1054,9 @@ export class TrafficManager {
       }
 
       slot.spawnOnEdge(edge, forward, t * len, laneOffset, sx, sy, sz, Math.atan2(-dirX, -dirZ));
-      return;
+      return true;
     }
+    return false;
   }
 
   private trySpawnCyclist(px: number, pz: number, lead: number, rng: Rng): void {

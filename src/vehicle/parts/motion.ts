@@ -36,6 +36,14 @@ export function isOn(now: Moment, id: string): boolean {
   return now.powers.getSlot(id)?.isActive ?? false;
 }
 
+/** What has been thrown on the road comes back once the ability is ready again. */
+export function showWhenReady(rig: Rig, now: Moment, id: string, name: string): void {
+  const joint = rig.at(name);
+  const ready = isReady(now, id);
+  if (!ready && joint.shown) joint.vanish();
+  joint.shown = ready;
+}
+
 /** Turns towards `angle` the short way round. */
 export function turnTowards(rig: Rig, name: string, angle: number, rate: number, dt: number): number {
   const current = rig.memory[name] ?? angle;

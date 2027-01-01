@@ -83,7 +83,7 @@ export class Crashes {
     this.traffic.preparePileUps(dt, MAX_GENERATION);
     this.vehicle.capturePreStepVelocity();
     this.before.clear();
-    for (const car of this.traffic.everyone) if (car.active && car.knocked && !car.crushed) this.before.set(car, car.motion);
+    for (const car of this.traffic.everyone) if (car.active && car.free) this.before.set(car, car.motion);
     for (const [pair, at] of this.lastBlow) if (this.time - at > SAME_BLOW) this.lastBlow.delete(pair);
   }
 
@@ -154,8 +154,8 @@ export class Crashes {
     if (blow.sliding > SCRAPE_PACE) {
       scrapes.push({ x: touch.x, y: touch.y, z: touch.z, pace: blow.sliding, kind: car ? 'traffic' : 'wall' });
     }
-    // Even a scratch makes the other driver stop
-    if (car) car.struck = true;
+    // Even a scratch makes the other driver stop, but not the police
+    if (car && !car.driver) car.struck = true;
     const nudge = car?.isCyclist ? CYCLIST_CLOSING : BULLDOZER_CLOSING;
     const hard = blow.joltA >= BALANCE.crashMinJolt || (car && (bulldozer || car.isCyclist) && blow.closing >= nudge);
     if (!hard || !this.isNew(pair)) return;
@@ -163,8 +163,10 @@ export class Crashes {
     let show = 0;
     if (car) {
       show = car.takeBlow(blow.joltB, nx, nz, bulldozer ? blow.joltB * BULLDOZER_SHOVE : 0);
-      car.generation = 0;
-      car.pileUp = { cars: 1 };
+      if (!car.driver) {
+        car.generation = 0;
+        car.pileUp = { cars: 1 };
+      }
     }
     this.vehicle.takeBlow(ramp(blow.joltA, BALANCE.crashMinJolt, 11), -nx, -nz);
     collisions.push({ ...blow, ...touch, by: null, car, vx: motion.vx, vz: motion.vz, show, pileUp: 0 });
@@ -173,20 +175,22 @@ export class Crashes {
   private wreckTouches(pair: string, one: TrafficCar, touch: Touch, other: TrafficCar | null, collisions: Collision[]): void {
     let by = one;
     let car = other;
-    // Whoever was hit first passes it on
-    if (car && car.struck && (!by.struck || car.generation < by.generation)) {
+    // Whoever was hit first passes it on. The police come next: they run into others, not the other way round
+    const turn = (c: TrafficCar) => (c.struck ? c.generation : c.driver ? MAX_GENERATION + 1 : Infinity);
+    if (car && turn(car) < turn(by)) {
       [by, car] = [car, by];
       touch = { ...touch, nx: -touch.nx, nz: -touch.nz };
     }
     const motion = this.motionOf(by);
     const blow = measureBlow(motion, car && this.motionOf(car), touch);
     if (Math.max(blow.joltA, blow.joltB) < BALANCE.crashMinJolt || !this.isNew(pair)) return;
+    if (by.driver) by.takeBlow(blow.joltA, -touch.nx, -touch.nz);
     let show = 0;
     let pileUp = 0;
     if (car) {
       const first = !car.struck;
       show = car.takeBlow(blow.joltB, touch.nx, touch.nz) * 0.8;
-      if (first) {
+      if (first && car.struck) {
         car.generation = by.generation + 1;
         car.pileUp = by.pileUp;
         if (blow.joltB >= WRECKING_JOLT && !car.isCyclist) pileUp = this.pay(car.pileUp);

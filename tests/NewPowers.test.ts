@@ -23,7 +23,7 @@ function taxiWith(ids: string[], sense: Partial<PowerSense> = {}) {
   /** Lets this many seconds pass in steps as long as the game's */
   const drive = (seconds: number, now: Partial<PowerSense> = {}) => {
     Object.assign(ctx.sense, now);
-    for (let i = 0; i < Math.round(seconds * 60); i++) powers.tick(1 / 60, ctx, false);
+    for (let i = 0; i < Math.round(seconds * 60); i++) powers.tick(1 / 60, ctx);
   };
   const crash = (kind: Crash['kind'], speedKmh = 50) => {
     const relief = powers.softenCrash({ kind, speedKmh }, ctx);
@@ -439,15 +439,13 @@ describe("Devil's Deals", () => {
     expect(ctx.takeCash).toHaveBeenCalledTimes(1);
   });
 
-  it('Fake Mustache is fined once per police car', () => {
-    const { ctx, drive } = taxiWith(['fake_mustache'], { speedKmh: 90 });
-    drive(1);
-    expect(ctx.takeCash).not.toHaveBeenCalled();
-    vi.mocked(ctx.world.policeNearby).mockReturnValue(true);
-    drive(4.9);
-    expect(calls(ctx.takeCash)).toEqual([[12]]);
-    drive(10, { speedKmh: 60 });
-    expect(ctx.takeCash).toHaveBeenCalledTimes(1);
+  it('Fake Mustache draws the eyes of the police and raises the fines', () => {
+    const { powers } = taxiWith(['fake_mustache']);
+    expect(powers.stats.get('police.notice')).toBe(2);
+    expect(powers.stats.get('police.fine')).toBe(1.5);
+    powers.cleanseCurse('fake_mustache');
+    expect(powers.stats.get('police.notice')).toBe(1);
+    expect(powers.stats.get('police.fine')).toBe(1);
   });
 
   it('Ticking Bomb goes off once per ride that takes too long', () => {

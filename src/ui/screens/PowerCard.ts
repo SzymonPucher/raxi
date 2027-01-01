@@ -34,6 +34,9 @@ const STAT_NAMES: Record<StatKey, string> = {
   'traffic.density': msg('Traffic'),
   'shop.priceMult': msg('Shop prices'),
   'shop.repairMult': msg('Repair prices'),
+  'police.fine': msg('Fines'),
+  'police.patience': msg('Police search'),
+  'police.notice': msg('Noticed by patrols from'),
 };
 
 function formatStat(key: StatKey, value: number): string {

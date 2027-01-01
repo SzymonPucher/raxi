@@ -7,9 +7,9 @@ import { StatSystem } from '../src/powers/StatSystem';
 import { delivered, makeMockCtx } from './helpers/powerCtx';
 
 describe('Powers, PowerManager & Draft (§10)', () => {
-  it('registers all 135 powers with unique IDs and valid definitions', () => {
+  it('registers all 144 powers with unique IDs and valid definitions', () => {
     const all = defaultPowerRegistry.all();
-    expect(all.length).toBe(135);
+    expect(all.length).toBe(144);
     expect(defaultPowerRegistry.byRarity('cursed').length).toBe(8);
   });
 
@@ -83,7 +83,7 @@ describe('Powers, PowerManager & Draft (§10)', () => {
     expect(act.duration!).toBeLessThanOrEqual(5);
     expect(ctx.setNitroActive).toHaveBeenCalledWith(true);
 
-    pm.tick(act.duration! + 0.05, ctx, false);
+    pm.tick(act.duration! + 0.05, ctx);
     expect(ctx.setNitroActive).toHaveBeenLastCalledWith(false);
     expect(ctx.playNitroGrunt).toHaveBeenCalledTimes(1);
   });

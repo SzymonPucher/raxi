@@ -335,7 +335,8 @@ const FLAT: PowerDef[] = [
     badge: (peak) => (peak > 0 ? `${Math.round(peak)}` : null),
     hooks: { 'style:corner': (ctx) => ctx.setCounter('fotoradar:corner', 1) },
     onTick: (ctx) => {
-      const { speedKmh } = ctx.sense;
+      const { speedKmh, onBreak } = ctx.sense;
+      if (onBreak) return;
       const peak = ctx.counter('fotoradar');
       if (speedKmh > 100) {
         if (speedKmh > peak) ctx.setCounter('fotoradar', speedKmh);

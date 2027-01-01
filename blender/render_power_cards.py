@@ -24,6 +24,7 @@ sys.path.insert(0, HERE)
 import powerkit  # noqa: E402
 import powers_body  # noqa: E402
 import powers_combos  # noqa: E402
+import powers_police  # noqa: E402
 import powers_road  # noqa: E402
 import powers_shelf  # noqa: E402
 from carkit import lerp, srgb_to_linear, to_blender  # noqa: E402
@@ -126,6 +127,9 @@ SHOTS = {
     'party_bus': Shot(40, 20, (0, 1.2, 0.5), 3.6),
     'devils_tail': Shot(28, 14, (0.45, 1.0, 2.4), 2.9),
     'photo_finish': Shot(34, 14, (0, 1.15, 2.2), 3.7),
+    'fake_plates': Shot(28, 12, (0, 0.85, 2.4), 1.35),
+    'breaking_news': Shot(128, 12),
+    'doughnut_box': Shot(18, 28),
     'coin_trail': Shot(20, 32),
     'time_gates': Shot(18, 9, (0, 2.9, 0), 9.2, models=[
         ('road_gate_post', -3.2, 0, 0, 0, 1), ('road_gate_post', 3.2, 0, 0, 0, 1), ('road_gate_banner', 0, 0, 0, 0, (3.2, 1, 1)),
@@ -481,10 +485,11 @@ class Studio:
         self.camera, self.lamps, self.ground = set_up_scene()
         self.scene = bpy.context.scene
         self.builders = {}
-        for builder in [*powers_shelf.SHELF, *powers_body.BODY, *powers_combos.STANDING, *powers_combos.FITTED]:
+        standing = [*powers_shelf.SHELF, *powers_combos.STANDING, *powers_police.STANDING]
+        for builder in [*standing, *powers_body.BODY, *powers_combos.FITTED, *powers_police.FITTED]:
             self.builders[builder.__name__] = builder
         self.models = {f'road_{b.__name__}': b for b in powers_road.ROAD} | {b.__name__: b for b in (tape_roll, cb_set, five_stars, moon_on_spring)}
-        self.standing = {b.__name__ for b in powers_shelf.SHELF + powers_combos.STANDING} | {name for name, shot in SHOTS.items() if shot.alone}
+        self.standing = {b.__name__ for b in standing} | {name for name, shot in SHOTS.items() if shot.alone}
 
     def put(self, source, matrix):
         """One more copy of an object for this picture."""

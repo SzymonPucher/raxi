@@ -32,6 +32,11 @@ export interface ShiftSummary {
   build: BuildId | null;
   /** Pairs of powers played for the first time ever */
   pairsFound: PowerPair[];
+  /** Ended by the police, because the wallet was too thin for the ticket */
+  arrested: boolean;
+  chases: number;
+  chasesEscaped: number;
+  finesPaid: number;
 }
 
 /** Early drafts come fast, so that a plan can form; later ones after every third ride. */
@@ -76,6 +81,11 @@ export class Shift {
   public grades: Record<Grade, number> = { S: 0, A: 0, B: 0, C: 0, D: 0 };
   public itemsBought = 0;
   public pedestriansHit = 0;
+  /** Chases with the police: how many, how many the taxi got away from, how many ended with a ticket */
+  public chases = 0;
+  public chasesEscaped = 0;
+  public timesBusted = 0;
+  public finesPaid = 0;
   public totalTimeGained = 0;
   public totalFareCycleTime = 0;
   public lastDeliveryElapsed = 0;
@@ -102,6 +112,10 @@ export class Shift {
     this.grades = { S: 0, A: 0, B: 0, C: 0, D: 0 };
     this.itemsBought = 0;
     this.pedestriansHit = 0;
+    this.chases = 0;
+    this.chasesEscaped = 0;
+    this.timesBusted = 0;
+    this.finesPaid = 0;
     this.totalTimeGained = 0;
     this.totalFareCycleTime = 0;
     this.lastDeliveryElapsed = 0;

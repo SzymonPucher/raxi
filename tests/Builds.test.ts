@@ -161,16 +161,16 @@ describe('Abilities', () => {
   it('the Echo Chamber sets off what happens at once a second time', () => {
     const { powers, ctx } = taxiWith(['bowling_ball', 'echo_chamber']);
     powers.tryActivateSlot(0, ctx);
-    for (let i = 0; i < 120; i++) powers.tick(1 / 60, ctx, false);
+    for (let i = 0; i < 120; i++) powers.tick(1 / 60, ctx);
     expect(ctx.world.bowl).toHaveBeenCalledTimes(2);
   });
 
   it('the Spare Battery holds a second use', () => {
     const { powers, ctx } = taxiWith(['bowling_ball', 'spare_battery']);
-    for (let i = 0; i < 60 * 90; i++) powers.tick(1 / 60, ctx, false);
+    for (let i = 0; i < 60 * 90; i++) powers.tick(1 / 60, ctx);
     expect(powers.tryActivateSlot(0, ctx).activated).toBe(true);
     const rest = () => {
-      for (let i = 0; i < 60; i++) powers.tick(1 / 60, ctx, false);
+      for (let i = 0; i < 60; i++) powers.tick(1 / 60, ctx);
     };
     rest();
     expect(powers.tryActivateSlot(0, ctx).activated).toBe(true);

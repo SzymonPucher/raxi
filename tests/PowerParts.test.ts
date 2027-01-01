@@ -56,9 +56,14 @@ describe('Blender models of the powers', () => {
   });
 
   it('agrees with the game on which parts stand on their own feet', () => {
-    const shelf = /^SHELF = \[([^\]]*)\]/m.exec(readText('../blender/powers_shelf.py'))![1];
-    const combos = /^STANDING = \[([^\]]*)\]/m.exec(readText('../blender/powers_combos.py'))![1];
-    expect(new Set(`${shelf},${combos}`.split(/[\s,]+/).filter(Boolean))).toEqual(STANDING_PARTS);
+    const listed = (file: string, list: string) =>
+      new RegExp(`^${list} = \\[([^\\]]*)\\]`, 'm').exec(readText(`../blender/${file}.py`))![1].split(/[\s,]+/).filter(Boolean);
+    const standing = [
+      ...listed('powers_shelf', 'SHELF'),
+      ...listed('powers_combos', 'STANDING'),
+      ...listed('powers_police', 'STANDING'),
+    ];
+    expect(new Set(standing)).toEqual(STANDING_PARTS);
   });
 });
 
@@ -162,7 +167,7 @@ describe('PowerParts', () => {
       }
       powers.tryActivateSlot(0, makeMockCtx());
       run(1, { speedKmh: 40 });
-      powers.tick(60, makeMockCtx(), false);
+      powers.tick(60, makeMockCtx());
       run(2);
       let shown = 0;
       for (const name of powerPieceNames().filter((n) => readName(n).power === id)) {

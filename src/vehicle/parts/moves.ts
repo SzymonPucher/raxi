@@ -1,5 +1,6 @@
 import { BANDIT_SPIN_SECONDS } from '../../powers/powers/gear';
 import { COMBO_MOVES } from './comboMoves';
+import { POLICE_MOVES } from './policeMoves';
 import {
   type Move,
   TURN,
@@ -13,17 +14,17 @@ import {
   flutter,
   hangLoose,
   bendLikeAntenna,
+  showWhenReady,
   sizeOf,
   widen,
 } from './motion';
-import type { Moment } from './PowerParts';
-import { Rig } from './Rig';
 
 /** Seconds the fist takes to get out, stays out and needs to come back. */
 const PUNCH = { out: 0.08, stay: 0.1, back: 0.55, reach: 3.1, folded: 0.2 };
 
 export const MOVES: Record<string, Move> = {
   ...COMBO_MOVES,
+  ...POLICE_MOVES,
 
   // --- Bolted into the bodywork ---
 
@@ -113,7 +114,7 @@ export const MOVES: Record<string, Move> = {
   },
 
   fake_mustache(rig, now) {
-    const caught = rig.sinceChange('fines', now.counter('fake_mustache'), now.dt);
+    const caught = rig.sinceChange('wanted', Number(now.sense.wanted), now.dt);
     // Twitches when the driver is nervous
     rig.at('still').rotation.z = tremble(caught, 1.6, 7) * 0.12 + Math.sin(now.time * 1.7) * 0.012;
   },
@@ -616,11 +617,3 @@ export const MOVES: Record<string, Move> = {
     sizeOf(swirl, isOn(now, 'wormhole') ? 1.6 : rig.ease('size', ready ? 1 : 0.55, 4, now.dt));
   },
 };
-
-/** What has been thrown on the road comes back once the ability is ready again. */
-function showWhenReady(rig: Rig, now: Moment, id: string, name: string): void {
-  const joint = rig.at(name);
-  const ready = isReady(now, id);
-  if (!ready && joint.shown) joint.vanish();
-  joint.shown = ready;
-}

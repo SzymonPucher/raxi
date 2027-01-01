@@ -13,6 +13,7 @@ import {
 } from '../src/traffic/TrafficCar';
 import { TrafficLights } from '../src/traffic/TrafficLights';
 import {
+  BACKUP_POOL_COUNT,
   CYCLIST_POOL_COUNT,
   TrafficManager,
   computeCarLaneOffset,
@@ -84,13 +85,13 @@ describe('Traffic distribution (bus & truck 80% reduction)', () => {
     expect(busShare).toBeLessThanOrEqual(0.04);
     expect(truckShare).toBeLessThanOrEqual(0.04);
 
-    // Removed 16 bus/truck slots replaced with sedan, hatchback, van (30 -> 46 of 60)
-    expect(counts.sedan + counts.hatchback + counts.van).toBe(46);
-    expect(regularShare).toBeCloseTo(46 / 60, 5);
+    expect(counts.sedan + counts.hatchback + counts.van).toBe(52);
+    expect(regularShare).toBeCloseTo(52 / 60, 5);
     expect(counts.sedan).toBeGreaterThan(10);
     expect(counts.hatchback).toBeGreaterThan(10);
     expect(counts.van).toBeGreaterThan(10);
-    expect(policeShare).toBeCloseTo(1 / 6, 5);
+    // With more patrols than that one could hardly drive fast at all
+    expect(policeShare).toBeCloseTo(1 / 15, 5);
   });
 
   it('cycles deterministically via pickTrafficKindForPoolIndex across arbitrary indices', () => {
@@ -169,7 +170,8 @@ describe('TrafficManager integration (pool, random slot spawning, cyclists)', ()
     expect(traffic.cars.length).toBe(BALANCE.trafficMaxCount);
     expect(traffic.cyclists.length).toBe(CYCLIST_POOL_COUNT);
     expect(traffic.cyclists.length).toBeGreaterThanOrEqual(8);
-    expect(traffic.group.children.length).toBe(BALANCE.trafficMaxCount + CYCLIST_POOL_COUNT);
+    expect(traffic.backup.length).toBe(BACKUP_POOL_COUNT);
+    expect(traffic.group.children.length).toBe(BALANCE.trafficMaxCount + CYCLIST_POOL_COUNT + BACKUP_POOL_COUNT);
 
     const busCount = traffic.cars.filter((c) => c.spec.kind === 'bus').length;
     const truckCount = traffic.cars.filter((c) => c.spec.kind === 'truck').length;

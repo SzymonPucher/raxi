@@ -68,10 +68,11 @@ export const ACTIVE_POWERS: PowerDef[] = [
   {
     id: 'ghost_cab',
     name: 'Ghost Cab',
-    description: 'Active: 4 s phase through traffic, props & pedestrians with zero damage. 25 s cooldown.',
+    description:
+      'Active: 4 s phase through traffic, props & pedestrians with zero damage, unseen by the police. 25 s cooldown.',
     rarity: 'rare',
     tags: ['safety', 'chaos'],
-    builds: ['button', 'shave'],
+    builds: ['button', 'shave', 'wanted'],
     role: 'fuel',
     maxStacks: 1,
     icon: '👻',
@@ -178,10 +179,11 @@ export const ACTIVE_POWERS: PowerDef[] = [
   {
     id: 'borrowed_siren',
     name: 'Borrowed Siren',
-    description: 'Active: 6 s of blue lights. Everyone pulls over and stops. 18 s cooldown.',
+    description:
+      'Active: 6 s of blue lights. Everyone pulls over and stops, and patrols take you for police. 18 s cooldown.',
     rarity: 'uncommon',
     tags: ['safety', 'chaos'],
-    builds: ['button'],
+    builds: ['button', 'wanted'],
     role: 'fuel',
     maxStacks: 1,
     icon: '🚨',

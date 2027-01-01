@@ -59,6 +59,8 @@ export class PowerManager {
   private readonly timeGiven = new Map<string, number>();
   public activeSlots: Array<ActiveSlotState | null> = [null, null];
   public secondShiftConsumed = false;
+  /** On a break powers work, but the numbers that are worth money or time do not rise */
+  public onBreak = false;
   /** Called for every ability that goes off, echoes included */
   public onActivated: ((ev: GameEvents['power:activated']) => void) | null = null;
 
@@ -74,6 +76,7 @@ export class PowerManager {
     this.timeGiven.clear();
     this.activeSlots = [null, null];
     this.secondShiftConsumed = false;
+    this.onBreak = false;
     this.stats.clearSources();
   }
 
@@ -364,6 +367,18 @@ export class PowerManager {
     return { activated: true, powerId: slot.powerId, duration };
   }
 
+  /** Every ability that is at work ends here and now. */
+  stopAbilities(ctx: PowerCtx): void {
+    for (const slot of this.activeSlots) {
+      if (!slot) continue;
+      slot.echoIn = 0;
+      if (!slot.isActive) continue;
+      slot.isActive = false;
+      slot.activeRemaining = 0;
+      slot.def.active?.onEnd?.(ctx);
+    }
+  }
+
   cooldownOf(slot: ActiveSlotState): number {
     return (slot.def.active?.cooldown ?? 1) * this.stats.get('ability.cooldownMult');
   }
@@ -426,8 +441,7 @@ export class PowerManager {
    * Ticks active abilities & cooldowns (use realDt so bullet time lasts 4 real seconds), then the
    * powers that keep an eye on the situation all the time.
    */
-  tick(dt: number, ctx: PowerCtx, frozen: boolean): void {
-    if (frozen) return;
+  tick(dt: number, ctx: PowerCtx): void {
     tickNumbers(this, ctx.sense, dt);
     this.tickAbilities(dt, ctx);
     for (const entry of this.owned.values()) {

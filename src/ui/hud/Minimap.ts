@@ -2,6 +2,8 @@ import { t } from '../../i18n';
 import { WaitingPassenger } from '../../gameplay/PassengerSpawner';
 import { getTripColorHex } from '../../gameplay/Passenger';
 import { GreenZoneKind, MapDefinition } from '../../world/mapData';
+import { POLICE } from '../../core/config/police';
+import type { Blip, Police } from '../../police/Police';
 import { RoadEdge } from '../../world/RoadGraph';
 
 const MINIMAP_GREEN_FILL: Record<GreenZoneKind, string> = {
@@ -14,6 +16,8 @@ const MINIMAP_GREEN_FILL: Record<GreenZoneKind, string> = {
 };
 
 const MINIMAP_PEDESTRIAN_FILL = '#8d8577';
+/** Blue lights flash so often per second */
+const FLASHES = 2.6;
 
 interface BoundedPolyItem {
   poly: Array<[number, number]>;
@@ -198,6 +202,8 @@ export class Minimap {
     waitingPassengers: WaitingPassenger[];
     destinations: Array<{ x: number; z: number }>;
     inBreakMode: boolean;
+    police: Police;
+    patrolsEverywhere: boolean;
     hiddenByCurse: boolean;
   }): void {
     const ctx = this.ctx;
@@ -460,6 +466,7 @@ export class Minimap {
       ctx.stroke();
     }
 
+    this.drawPolice(params.police, params.patrolsEverywhere, px, pz, scale);
     ctx.restore();
 
     // Player taxi arrow at center (always pointing up)
@@ -475,11 +482,74 @@ export class Minimap {
     ctx.fill();
     ctx.stroke();
 
-    // Rim ring
-    ctx.strokeStyle = params.inBreakMode ? '#00e5ff' : '#ffcc00';
-    ctx.lineWidth = 3;
+    // Rim ring, with blue lights during a chase
+    const { phase } = params.police.wanted;
+    const flash = (performance.now() / 1000) * FLASHES % 1 < 0.5;
+    ctx.strokeStyle = phase === 'chase' ? (flash ? '#2f7bff' : '#e8f0ff') : params.inBreakMode ? '#00e5ff' : '#ffcc00';
+    ctx.lineWidth = phase === 'chase' ? 5 : 3;
     ctx.beginPath();
     ctx.arc(half, half, half - 2.5, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  /** Police cars, what they see while they search, and how close one must not get to a patrol. */
+  private drawPolice(police: Police, everywhere: boolean, px: number, pz: number, scale: number): void {
+    const { ctx } = this;
+    const edge = this.size / 2 - 11;
+    const flash = (performance.now() / 1000) * FLASHES % 1 < 0.5;
+    const area = police.searchArea;
+    if (area) {
+      ctx.fillStyle = 'rgba(64, 132, 255, 0.16)';
+      ctx.beginPath();
+      ctx.arc((area.x - px) * scale, (area.z - pz) * scale, area.radius * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Smoke that they cannot look through
+    ctx.fillStyle = 'rgba(214, 222, 228, 0.4)';
+    for (const { x, z, radius } of police.eyes.clouds) {
+      ctx.beginPath();
+      ctx.arc((x - px) * scale, (z - pz) * scale, radius * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const blips = police.blips(everywhere);
+    for (const blip of blips) this.drawSight(blip, (blip.x - px) * scale, (blip.z - pz) * scale, scale, police.reach);
+    for (const { x, z, kind } of blips) {
+      let bx = (x - px) * scale;
+      let bz = (z - pz) * scale;
+      const away = Math.hypot(bx, bz);
+      if (away > edge) {
+        // Whoever is after the taxi stays in view at the rim
+        if (kind === 'patrol' || kind === 'away') continue;
+        bx *= edge / away;
+        bz *= edge / away;
+      }
+      const hunts = kind === 'chase' || kind === 'block';
+      ctx.fillStyle = hunts && flash ? '#ff3d57' : kind === 'away' ? '#6d86a8' : '#2f7bff';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = hunts ? 1.8 : 1.3;
+      ctx.beginPath();
+      ctx.arc(bx, bz, hunts ? 5 : 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  private drawSight({ dirX, dirZ, kind }: Blip, x: number, z: number, scale: number, reach: number): void {
+    const { ctx } = this;
+    if (kind === 'search') {
+      const ahead = Math.atan2(dirZ, dirX);
+      const half = Math.acos(POLICE.seeAheadCos);
+      ctx.fillStyle = 'rgba(122, 176, 255, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(x, z);
+      ctx.arc(x, z, POLICE.coneLength * scale, ahead - half, ahead + half);
+      ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'patrol') {
+      ctx.fillStyle = 'rgba(122, 176, 255, 0.26)';
+      ctx.beginPath();
+      ctx.arc(x, z, reach * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }

@@ -2,6 +2,7 @@ import type { PowerSound } from '../powers/PowerTypes';
 import { EngineSound, type EngineSoundParams } from './EngineSound';
 import { ImpactSounds } from './ImpactSounds';
 import { POWER_SOUNDS, type SoundTools } from './powerSounds';
+import { Sirens } from './Sirens';
 import accident1Url from '../../audio/accident_1.mp3';
 import accident2Url from '../../audio/accident_2.mp3';
 import clientExitUrl from '../../audio/client_exit.mp3';
@@ -28,6 +29,8 @@ export class AudioManager {
   public readonly engine = new EngineSound();
   /** People against the taxi and the road. */
   public readonly bodies = new ImpactSounds();
+  /** Police cars on a chase */
+  public readonly sirens = new Sirens();
 
   private masterVol = 0.8;
   private sfxVol = 0.85;
@@ -74,6 +77,7 @@ export class AudioManager {
       this.applyVolumes();
       this.engine.start(this.ctx, this.sfxGain);
       this.bodies.start(this.ctx, this.sfxGain);
+      this.sirens.start(this.ctx, this.sfxGain);
 
       // The frame loop stops in a hidden tab, and the engine would drone on at its last speed
       document.addEventListener('visibilitychange', () => {
@@ -218,6 +222,7 @@ export class AudioManager {
     if (!engineParams.active) {
       this.bodies.slide(0);
       this.bodies.grind(0);
+      this.sirens.update([]);
     }
   }
 
@@ -379,6 +384,14 @@ export class AudioManager {
     }[intensity];
     this.playTone(map.f, 32, map.d, 'sawtooth', map.g);
     this.playNoiseBurst(map.d, 550, map.g * 0.8);
+  }
+
+  /** A police car next to the taxi turns on its siren: whoop, whoop. */
+  playWhoop(): void {
+    for (const delay of [0, 0.24]) {
+      this.playTone(560, 1500, 0.2, 'sawtooth', 0.085, delay);
+      this.playTone(563, 1510, 0.2, 'square', 0.06, delay);
+    }
   }
 
   playLandingThump(): void {

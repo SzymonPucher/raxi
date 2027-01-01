@@ -11,6 +11,7 @@ import { PowerPair } from '../../powers/builds';
 import { NUMBERS, numberMax, numberShows } from '../../powers/numbers';
 import { PowerManager } from '../../powers/PowerManager';
 import { PowerSense } from '../../powers/PowerTypes';
+import type { Police } from '../../police/Police';
 import { defaultPowerRegistry } from '../../powers/PowerRegistry';
 import { GameSettings } from '../../save/Storage';
 import { BlinkerSide } from '../../vehicle/ArcadeVehicle';
@@ -19,6 +20,7 @@ import { powerPicture } from '../PowerPicture';
 import { AbilityFace } from './AbilityFace';
 import { Minimap } from './Minimap';
 import { Veils } from './Veils';
+import { TicketInfo, WantedPanel, ticketHtml } from './WantedPanel';
 
 export interface HUDUpdateData {
   shift: Shift;
@@ -43,6 +45,7 @@ export interface HUDUpdateData {
   routeWaypoints: Array<{ x: number; z: number }>;
   waitingPassengers: WaitingPassenger[];
   controlScheme?: 'keyboard' | 'gamepad';
+  police: Police;
 }
 
 export interface LocationLabel {
@@ -191,6 +194,10 @@ export class HUD {
   private readonly popupContainer: HTMLDivElement;
   private readonly pairBox: HTMLDivElement;
   private readonly stopBarEl: HTMLDivElement;
+  private readonly bustBarEl: HTMLDivElement;
+  private readonly bustFillEl: HTMLDivElement;
+  private readonly ticketEl: HTMLDivElement;
+  private readonly wantedPanel = new WantedPanel();
 
   private readonly controlsHintEl: HTMLDivElement;
   private readonly locationPillEl: HTMLDivElement;
@@ -286,7 +293,7 @@ export class HUD {
     this.topCenterRow = topCenterRow;
     this.numbersEl = document.createElement('div');
     this.numbersEl.className = 'hud-numbers';
-    topCenter.append(topCenterRow, this.numbersEl, this.eventBanner, this.timeFloatBox);
+    topCenter.append(topCenterRow, this.wantedPanel.el, this.numbersEl, this.eventBanner, this.timeFloatBox);
     this.root.appendChild(topCenter);
 
     // Top Right
@@ -335,7 +342,16 @@ export class HUD {
     this.stopBarEl = document.createElement('div');
     this.stopBarEl.className = 'hud-stop-bar';
     this.stopBarEl.style.display = 'none';
-    center.append(this.countdownEl, this.popupContainer, this.stopBarEl);
+    this.bustBarEl = document.createElement('div');
+    this.bustBarEl.className = 'hud-stop-bar hud-bust-bar';
+    this.bustBarEl.hidden = true;
+    this.bustBarEl.innerHTML = '<div></div><div class="hud-bar-track"><div class="hud-bar-fill"></div></div>';
+    this.bustFillEl = this.bustBarEl.querySelector('.hud-bar-fill')!;
+    this.label(this.bustBarEl.querySelector('div')!, msg('🚔 THEY HAVE YOU — DRIVE!'));
+    this.ticketEl = document.createElement('div');
+    this.ticketEl.className = 'hud-ticket';
+    this.ticketEl.hidden = true;
+    center.append(this.countdownEl, this.popupContainer, this.stopBarEl, this.bustBarEl, this.ticketEl);
     this.pairBox = document.createElement('div');
     this.pairBox.className = 'hud-pairs';
     this.root.append(center);
@@ -554,6 +570,14 @@ export class HUD {
     setTimeout(() => el.remove(), 1450);
   }
 
+  /** The ticket after the police have stopped the taxi, until it is taken away again with `null`. */
+  showTicket(ticket: TicketInfo | null): void {
+    this.ticketEl.hidden = !ticket;
+    this.ticketEl.classList.toggle('unpaid', ticket?.paid === false);
+    this.ticketEl.innerHTML = ticket ? ticketHtml(ticket) : '';
+    if (ticket) this.popupContainer.replaceChildren();
+  }
+
   /** Two or more powers that do something together, big and with a line of explanation the first time. */
   showPair(pair: PowerPair, isNew: boolean): void {
     if (this.pairBox.childElementCount > 0) {
@@ -692,6 +716,12 @@ export class HUD {
       this.countdownEl.style.display = 'none';
     }
 
+    // Police: fine and search, and how close they are to stopping the taxi for good
+    const { police } = data;
+    this.wantedPanel.update(police, shift.wallet.balance, settings.speedUnits === 'mph');
+    this.bustBarEl.hidden = police.bust < 0.04;
+    if (!this.bustBarEl.hidden) this.bustFillEl.style.width = `${Math.min(100, Math.round(police.bust * 100))}%`;
+
     // Stop progress bar (pickup / dropoff / garage)
     if (data.stopProgress > 0.01) {
       this.stopBarEl.style.display = 'block';
@@ -776,6 +806,8 @@ export class HUD {
       waitingPassengers: data.waitingPassengers,
       destinations: shift.activeFares.map((f) => ({ x: f.destinationX, z: f.destinationZ })),
       inBreakMode: data.inBreakMode,
+      police,
+      patrolsEverywhere: powerManager.getStacks('police_scanner') > 0,
       // The Fine Print brings it back half of the time
       hiddenByCurse: powerManager.isCurseActive('lone_wolf') && (powerManager.bite === 1 || shift.timer.elapsed % 12 < 6),
     });

@@ -150,20 +150,11 @@ export const CURSED_POWERS: PowerDef[] = [
     icon: '🥸',
     statMods: [{ stat: 'score.cashMult', mul: 0.35 }],
     curse: {
-      description: 'CURSE: No license! Passing a police car above 70 km/h costs a $12 fine.',
-      onTick: (ctx, dt) => {
-        const wait = ctx.counter('fake_mustache:wait');
-        if (wait > 0) {
-          ctx.setCounter('fake_mustache:wait', wait - dt);
-          return;
-        }
-        if (ctx.sense.speedKmh <= 70 || !ctx.world.policeNearby(14)) return;
-        ctx.setCounter('fake_mustache:wait', 5);
-        ctx.setCounter('fake_mustache', ctx.counter('fake_mustache') + 1);
-        const fine = ctx.takeCash(12 * ctx.curseBite);
-        ctx.playSound('alarm');
-        ctx.showPopup(fine > 0 ? t('👮 FINE −${fine}', { fine }) : t('👮 JUST A WARNING'), '#ff5252');
-      },
+      description: 'CURSE: No license! Patrols notice you speeding from twice as far, and fines are 50% higher.',
+      statMods: [
+        { stat: 'police.notice', mul: 1 },
+        { stat: 'police.fine', mul: 0.5 },
+      ],
     },
   },
   {
